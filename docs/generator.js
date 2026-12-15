@@ -225,8 +225,8 @@
   }
 
   function renderCellSvg(spec) {
-    const stroke = "#E6ECF5";
-    const accent = "#38E8C6";
+    const stroke = "#F2F0EC";
+    const accent = "#EB6A42";
     if (!spec) return "?";
 
     if (spec.type === "arrow" || spec.type === "lbar" || spec.type === "chevron" || spec.type === "pointer") {
