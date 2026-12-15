@@ -1,0 +1,15 @@
+# Secrets — NEVER commit tokens!
+token.txt
+*.token
+.env
+.env.*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
