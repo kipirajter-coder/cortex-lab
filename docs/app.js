@@ -841,6 +841,7 @@
               </div>
               <button class="btn-primary" id="nextRoundBtn" style="margin-top:10px;">${idx + 1 < rounds.length ? "Дальше" : "Итог"}</button>
             `;
+            exp.scrollIntoView({ behavior: "smooth", block: "nearest" });
             document.getElementById("nextRoundBtn").onclick = () => { idx++; renderRound(); };
           };
         });
@@ -886,6 +887,7 @@
             </div>
             <button class="btn-primary" id="nextRoundBtn" style="margin-top:10px;">${idx + 1 < rounds.length ? "Дальше" : "Итог"}</button>
           `;
+          exp.scrollIntoView({ behavior: "smooth", block: "nearest" });
           document.getElementById("nextRoundBtn").onclick = () => { idx++; renderRound(); };
         };
       });
