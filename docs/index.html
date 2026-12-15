@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Cortex — Ясность и решения</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -20,9 +20,11 @@
         <span class="brand-name">CORTEX</span>
       </div>
       <div class="topbar-actions">
+        <span class="stat-pill" id="pillSparks" title="Искры">✦ 0</span>
+        <span class="stat-pill" id="pillStreak" title="Серия дней">🔥 0</span>
         <button class="pill-btn" id="btnCheckin" type="button" title="Отметить сон и экран">
           <span class="dot-status" id="checkinDot"></span>
-          <span id="checkinSummary">Состояние</span>
+          <span id="checkinSummary">Сон</span>
         </button>
         <button class="pill-btn icon-only" id="btnSound" type="button" title="Звук">
           <span id="soundIcon">🔊</span>
@@ -56,7 +58,7 @@
     </nav>
   </div>
 
-  <!-- Fullscreen Exercise / Check-in Runner -->
+  <!-- Fullscreen Exercise / Chest Runner -->
   <div id="modalOverlay" class="modal-overlay hidden" role="dialog" aria-modal="true">
     <div class="modal-sheet">
       <div class="modal-header">
@@ -64,19 +66,23 @@
           <span class="modal-kicker" id="modalKicker">СЕССИЯ</span>
           <h2 class="modal-title" id="modalTitle">Задание</h2>
         </div>
-        <button class="modal-close" id="modalClose" type="button" aria-label="Закрыть">✕</button>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="combo-pill hidden" id="comboBadge">x2</span>
+          <button class="modal-close" id="modalClose" type="button" aria-label="Закрыть">✕</button>
+        </div>
       </div>
       <div class="modal-progress-wrap hidden" id="modalProgressWrap">
         <div class="modal-progress-bar" id="modalProgressBar"></div>
       </div>
       <div id="modalBody" class="modal-body"></div>
+      <div id="feedbackSheet" class="feedback-sheet hidden"></div>
     </div>
   </div>
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="data.js?v=6"></script>
-  <script src="generator.js?v=6"></script>
-  <script src="app.js?v=6"></script>
+  <script src="data.js?v=7"></script>
+  <script src="generator.js?v=7"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>
