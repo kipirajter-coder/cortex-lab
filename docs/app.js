@@ -4,6 +4,7 @@
   const DATA = window.CORTEX_DATA;
   const GEN = window.CORTEX_GEN;
   const STORAGE_KEY = "cortex_v3_state";
+  const SEEN_KEY = "cortex_v3_seen";
   const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
 
   const DEFAULT_STATE = {
@@ -31,6 +32,7 @@
   };
 
   let state = loadLocalState();
+  let seenIds = loadSeenIds();
   let currentTab = "today";
   let scienceFilter = "all";
   let activeTimers = [];
@@ -131,6 +133,45 @@
     return JSON.parse(JSON.stringify(DEFAULT_STATE));
   }
 
+  function loadSeenIds() {
+    try {
+      const raw = localStorage.getItem(SEEN_KEY);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return arr.slice(-45);
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  function saveSeenIds() {
+    try {
+      const json = JSON.stringify(seenIds.slice(-45));
+      localStorage.setItem(SEEN_KEY, json);
+      if (tg && tg.CloudStorage && json.length < 3800) {
+        tg.CloudStorage.setItem(SEEN_KEY, json, () => {});
+      }
+    } catch (_) {}
+  }
+
+  function markSeen(id) {
+    if (!id) return;
+    seenIds = seenIds.filter((x) => x !== id);
+    seenIds.push(id);
+    if (seenIds.length > 45) seenIds = seenIds.slice(-45);
+    saveSeenIds();
+  }
+
+  function pickUnseen(pool, count) {
+    const unseen = pool.filter((item) => !seenIds.includes(item.id));
+    const shuffledUnseen = unseen.slice().sort(() => Math.random() - 0.5);
+    if (shuffledUnseen.length >= count) {
+      return shuffledUnseen.slice(0, count);
+    }
+    const rest = pool.filter((item) => seenIds.includes(item.id)).sort(() => Math.random() - 0.5);
+    return [...shuffledUnseen, ...rest].slice(0, count);
+  }
+
   function saveState() {
     try {
       const json = JSON.stringify(state);
@@ -152,6 +193,17 @@
               state = mergeState(cloud);
               localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
               render();
+            }
+          } catch (_) {}
+        }
+      });
+      tg.CloudStorage.getItem(SEEN_KEY, (err, val) => {
+        if (!err && val) {
+          try {
+            const arr = JSON.parse(val);
+            if (Array.isArray(arr) && arr.length > seenIds.length) {
+              seenIds = arr.slice(-45);
+              localStorage.setItem(SEEN_KEY, JSON.stringify(seenIds));
             }
           } catch (_) {}
         }
@@ -383,7 +435,7 @@
           <span class="track-tag">${state.skills.focus}%</span>
         </div>
         <p class="track-payoff">Возвращать собранность после долгой ленты коротких видео и отсеивать ложные стимулы.</p>
-        <div class="track-foot"><span>АНТИ-ПРИМАНКА · МАТРИЦЫ · N-BACK</span><strong>ОТКРЫТЬ →</strong></div>
+        <div class="track-foot"><span>ПОИСК СБОЯ · АНТИ-ПРИМАНКА · МАТРИЦЫ</span><strong>ОТКРЫТЬ →</strong></div>
       </article>
     `;
   }
@@ -559,24 +611,31 @@
         haptic("medium");
         const t = el.getAttribute("data-track");
         if (t === "calc") {
-          const sg = pickRandom(DATA.sliderGuessTasks, 1)[0];
-          const qs = pickRandom(DATA.calcScenarios, 3);
+          const useGenSlider = Math.random() < 0.65;
+          const sg = useGenSlider
+            ? GEN.generateSliderGuess("sg-" + Date.now() + "-" + Math.random())
+            : pickUnseen(DATA.sliderGuessTasks, 1)[0];
+          const genCalc = GEN.generateCalcScenario("gc-" + Date.now() + "-" + Math.random());
+          const qs = pickUnseen(DATA.calcScenarios, 2);
           const rounds = [
             { kind: "slider-guess", track: "calc", label: `ИНТЕРАКТИВ 1/4 · ${sg.tag}`, item: sg },
-            ...qs.map((item, i) => ({ kind: "quiz", track: "calc", label: `КЕЙС ${i + 2}/4 · ${item.tag}`, item }))
+            { kind: "quiz", track: "calc", label: `КЕЙС 2/4 · ${genCalc.tag}`, item: genCalc },
+            ...qs.map((item, i) => ({ kind: "quiz", track: "calc", label: `КЕЙС ${i + 3}/4 · ${item.tag}`, item }))
           ];
           runMixedSession("ХОЛОДНЫЙ РАСЧЁТ", "Деньги и шансы", rounds, null);
         } else if (t === "fact") {
-          const cf = pickRandom(DATA.chartFixTasks, 1)[0];
-          const qs = pickRandom(DATA.factScenarios, 3);
+          const cf = Math.random() < 0.7
+            ? GEN.generateChartFix("cf-" + Date.now() + "-" + Math.random())
+            : pickUnseen(DATA.chartFixTasks, 1)[0];
+          const qs = pickUnseen(DATA.factScenarios, 3);
           const rounds = [
             { kind: "chart-fix", track: "fact", label: `ИНТЕРАКТИВ 1/4 · ${cf.tag}`, item: cf },
             ...qs.map((item, i) => ({ kind: "quiz", track: "fact", label: `КЕЙС ${i + 2}/4 · ${item.tag}`, item }))
           ];
           runMixedSession("ЧИСТЫЙ ФАКТ", "Фильтр манипуляций", rounds, null);
         } else if (t === "speech") {
-          const tt = pickRandom(DATA.trimTextTasks, 1)[0];
-          const qs = pickRandom(DATA.speechScenarios, 3);
+          const tt = pickUnseen(DATA.trimTextTasks, 1)[0];
+          const qs = pickUnseen(DATA.speechScenarios, 3);
           const rounds = [
             { kind: "trim-text", track: "speech", label: `ИНТЕРАКТИВ 1/4 · ${tt.tag}`, item: tt },
             ...qs.map((item, i) => ({ kind: "quiz", track: "speech", label: `КЕЙС ${i + 2}/4 · ${item.tag}`, item }))
@@ -697,18 +756,37 @@
         btn.onclick = () => {
           matrixOk = parseInt(btn.getAttribute("data-opt"), 10) === p.correct;
           haptic(matrixOk ? "light" : "medium");
-          runCalcStep();
+          runTrapStep();
         };
       });
     }
 
-    // Step 3: 1 Calc Trap
-    function runCalcStep() {
+    // Step 3: Random Domain Hook (calc generator / fact / speech)
+    function runTrapStep() {
       setModalProgress(0.85);
-      const q = DATA.calcScenarios[0];
+      const roll = Math.random();
+      let q, ctxLabel, trackKey;
+      if (roll < 0.36) {
+        q = Math.random() < 0.65
+          ? GEN.generateCalcScenario("ftue-calc-" + Date.now() + "-" + Math.random())
+          : pickRandom(DATA.calcScenarios, 1)[0];
+        ctxLabel = "ШАГ 3/3 · БЫТОВОЙ РАСЧЁТ";
+        trackKey = "calc";
+      } else if (roll < 0.68) {
+        q = pickRandom(DATA.factScenarios.filter((x) => !x.chart), 1)[0];
+        ctxLabel = "ШАГ 3/3 · ЧИСТЫЙ ФАКТ";
+        trackKey = "fact";
+      } else {
+        q = pickRandom(DATA.speechScenarios, 1)[0];
+        ctxLabel = "ШАГ 3/3 · ТОЧНАЯ МЫСЛЬ";
+        trackKey = "speech";
+      }
       body.innerHTML = `
-        <div class="prompt-context">ШАГ 3/3 · БЫТОВАЯ УЛОВКА</div>
-        <div class="prompt-card"><p class="prompt-main">${q.prompt}</p></div>
+        <div class="prompt-context">${ctxLabel}</div>
+        <div class="prompt-card">
+          <p class="prompt-main">${q.prompt}</p>
+          ${q.question ? `<p style="font-size:13.5px;color:var(--accent);font-weight:700;margin:10px 0 0;">${q.question}</p>` : ""}
+        </div>
         <div class="choices-col">
           ${q.options.map((opt, oi) => `<button class="choice-btn" data-oi="${oi}">${opt}</button>`).join("")}
         </div>
@@ -716,13 +794,14 @@
       body.querySelectorAll("[data-oi]").forEach((btn) => {
         btn.onclick = () => {
           calcOk = parseInt(btn.getAttribute("data-oi"), 10) === q.correct;
+          markSeen(q.id);
           haptic(calcOk ? "light" : "medium");
-          finishFTUE(q);
+          finishFTUE(q, trackKey);
         };
       });
     }
 
-    function finishFTUE(q) {
+    function finishFTUE(q, trackKey) {
       setModalProgress(1);
       const sorted = pvtTimes.slice().sort((a, b) => a - b);
       const median = sorted[1] || sorted[0] || 280;
@@ -734,7 +813,7 @@
         screenBucket: state.checkin.screenBucket
       });
       state.onboarded = true;
-      if (calcOk) bumpSkill("calc", 10);
+      if (calcOk) bumpSkill(trackKey, 10);
       if (matrixOk) bumpSkill("focus", 10);
       bumpSkill("speed", median < 280 ? 15 : 6);
       saveState();
@@ -746,8 +825,8 @@
         ? `Скорость ${median} мс — нормальный темп.`
         : `Скорость ${median} мс — заметна лёгкая усталость.`;
       const trapText = calcOk
-        ? "На скидках не попался."
-        : `А вот на скидке поймался: ${q.explain}`;
+        ? (q.passLine || "На уловке в третьем шаге не попался.")
+        : `На третьем шаге поймался: ${q.explain}`;
 
       body.innerHTML = `
         <div class="hero-card">
@@ -774,10 +853,10 @@
     const useTrim = rng() > 0.35;
 
     const r1 = useSlider
-      ? { kind: "slider-guess", track: "calc", label: "РАУНД 1/4 · ХОЛОДНЫЙ РАСЧЁТ", item: pick(DATA.sliderGuessTasks) }
-      : { kind: "quiz", track: "calc", label: "РАУНД 1/4 · ХОЛОДНЫЙ РАСЧЁТ", item: pick(DATA.calcScenarios) };
+      ? { kind: "slider-guess", track: "calc", label: "РАУНД 1/4 · ХОЛОДНЫЙ РАСЧЁТ", item: GEN.generateSliderGuess("daily-sg-" + today) }
+      : { kind: "quiz", track: "calc", label: "РАУНД 1/4 · ХОЛОДНЫЙ РАСЧЁТ", item: rng() > 0.5 ? GEN.generateCalcScenario("daily-gc-" + today) : pick(DATA.calcScenarios) };
     const r2 = useChart
-      ? { kind: "chart-fix", track: "fact", label: "РАУНД 2/4 · ЧИСТЫЙ ФАКТ", item: pick(DATA.chartFixTasks) }
+      ? { kind: "chart-fix", track: "fact", label: "РАУНД 2/4 · ЧИСТЫЙ ФАКТ", item: GEN.generateChartFix("daily-cf-" + today) }
       : { kind: "quiz", track: "fact", label: "РАУНД 2/4 · ЧИСТЫЙ ФАКТ", item: pick(DATA.factScenarios) };
     const r3 = useTrim
       ? { kind: "trim-text", track: "speech", label: "РАУНД 3/4 · ТОЧНАЯ МЫСЛЬ", item: pick(DATA.trimTextTasks) }
@@ -844,6 +923,7 @@
       const r = rounds[idx];
 
       // Interactive A: Chart Fix
+      if (r.item && r.item.id) markSeen(r.item.id);
       if (r.kind === "chart-fix") {
         const cf = r.item;
         let curMin = cf.startMin;
@@ -1097,10 +1177,17 @@
     renderRound();
   }
 
-  // --- 4. Focus Menu & Anti-Bait / Matrices / N-Back ---
+  // --- 4. Focus Menu & Odd-One-Out / Anti-Bait / Matrices / N-Back ---
   function openFocusMenu() {
     const body = openModal("ТРЕК · ВЫДЕРЖКА", "Выбери формат", false);
     body.innerHTML = `
+      <article class="track-card" id="goOddOne">
+        <div class="track-top">
+          <h3 class="track-name">Поиск сбоя (4×4)</h3>
+          <span class="track-tag">5 сеток</span>
+        </div>
+        <p class="track-payoff">Найди 1 элемент среди 16, который нарушает правило. Быстрая тренировка внимательности.</p>
+      </article>
       <article class="track-card" id="goAntiBait">
         <div class="track-top">
           <h3 class="track-name">Анти-приманка (30 сек)</h3>
@@ -1123,6 +1210,7 @@
         <p class="track-payoff">Удержание позиции и звука на ${state.nbackLevel} шага назад. Тренирует внимание (без мифов про рост Gf).</p>
       </article>
     `;
+    document.getElementById("goOddOne").onclick = () => { haptic("medium"); launchOddOneOut(); };
     document.getElementById("goAntiBait").onclick = () => { haptic("medium"); launchAntiBait(); };
     document.getElementById("goMatrixSet").onclick = () => {
       haptic("medium");
@@ -1134,6 +1222,63 @@
       runMixedSession("ВЫДЕРЖКА", "Прогрессивные матрицы", mats, null);
     };
     document.getElementById("goNBack").onclick = () => { haptic("medium"); launchNBack(); };
+  }
+
+  // Visual Pattern Scan: 4x4 Odd-One-Out
+  function launchOddOneOut() {
+    const rounds = GEN.generateOddOneOut(5, "odd-" + Date.now());
+    let idx = 0, hits = 0;
+    const startedAt = Date.now();
+    const body = openModal("ВЫДЕРЖКА · ВНИМАНИЕ", "Поиск сбоя 4×4", true);
+
+    function renderGrid() {
+      setModalProgress(idx / rounds.length);
+      if (idx >= rounds.length) {
+        const sec = ((Date.now() - startedAt) / 1000).toFixed(1);
+        bumpSkill("focus", hits >= 4 ? 7 : 3);
+        saveState();
+        haptic("success");
+        playTone(540, 140, "sine");
+        body.innerHTML = `
+          <div class="hero-card">
+            <div class="hero-tag">ИТОГ СКАНИРОВАНИЯ</div>
+            <div class="big-num">${hits} <span style="font-size:16px;color:var(--text-2);">/ ${rounds.length}</span></div>
+            <p class="hero-lead">Время на 5 сеток: <strong>${sec} сек</strong>.</p>
+          </div>
+          <button class="btn-primary" id="oddDone">Готово</button>
+        `;
+        document.getElementById("oddDone").onclick = closeModal;
+        return;
+      }
+
+      const r = rounds[idx];
+      let locked = false;
+      body.innerHTML = `
+        <div class="prompt-context">СЕТКА ${idx + 1} ИЗ ${rounds.length} · НАЙДИ 1 ЛИШНИЙ ЭЛЕМЕНТ</div>
+        <div class="odd-grid">
+          ${r.cells.map((c, ci) => `<button type="button" class="odd-cell" data-ci="${ci}">${GEN.renderCellSvg(c)}</button>`).join("")}
+        </div>
+      `;
+      body.querySelectorAll("[data-ci]").forEach((btn) => {
+        btn.onclick = () => {
+          if (locked) return;
+          locked = true;
+          const pick = parseInt(btn.getAttribute("data-ci"), 10);
+          const ok = pick === r.oddIdx;
+          if (ok) hits++;
+          btn.classList.add(ok ? "flash-ok" : "flash-err");
+          if (!ok) {
+            const real = body.querySelector(`[data-ci="${r.oddIdx}"]`);
+            if (real) real.classList.add("flash-ok");
+          }
+          haptic(ok ? "light" : "error");
+          playTone(ok ? 560 : 200, 80, "sine");
+          regTimeout(() => { idx++; renderGrid(); }, 480);
+        };
+      });
+    }
+
+    renderGrid();
   }
 
   // Anti-Bait Sniper (Go/No-Go replacement for boring Stroop)
@@ -1533,7 +1678,9 @@
     `;
     document.getElementById("btnResetAll").onclick = () => {
       state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+      seenIds = [];
       saveState();
+      saveSeenIds();
       haptic("heavy");
       showToast("Прогресс сброшен");
       closeModal();

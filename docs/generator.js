@@ -37,6 +37,10 @@
     return copy;
   }
 
+  function formatRub(n) {
+    return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " ₽";
+  }
+
   function buildUniqueOptions(rng, answer, candidatePool) {
     const seen = new Set([JSON.stringify(answer)]);
     const distractors = [];
@@ -53,7 +57,7 @@
     return { options: all, correct };
   }
 
-  // Family 1: Rotation progression (+45/+90/-90) across rows with distinct shapes
+  // --- 1. Procedural 3x3 Matrices ---
   function genRotation(rng) {
     const shapes = shuffle(rng, ["arrow", "lbar", "chevron", "pointer"]);
     const step = pick(rng, [45, 90, -90, 135]);
@@ -81,14 +85,13 @@
     const { options, correct } = buildUniqueOptions(rng, answer, pool);
     return {
       title: "Вращение в строках",
-      rule: `В каждой строке фигура сдвигается на ${step > 0 ? "+" + step : step}° слева направо. Угол в правом нижнем углу: ${answer.rot}°.`,
+      rule: `В каждой строке фигура поворачивается на ${step > 0 ? "+" + step : step}° слева направо. Итоговый угол в правом нижнем углу: ${answer.rot}°.`,
       cells,
       options,
       correct
     };
   }
 
-  // Family 2: Count & Fill progression
   function genDots(rng) {
     const start = pick(rng, [1, 2]);
     const startFill = rng() > 0.5;
@@ -111,20 +114,16 @@
     const { options, correct } = buildUniqueOptions(rng, answer, pool);
     return {
       title: "Количество и инверсия",
-      rule: `Число точек растёт на +1 по строке и столбцу (ответ: ${answer.n}), а заливка чередуется (полая ↔ закрашенная).`,
+      rule: `Число точек растёт на +1 по строке и столбцу (в ответе ${answer.n}), а заливка чередуется.`,
       cells,
       options,
       correct
     };
   }
 
-  // Family 3: Geometric XOR on 4-spoke cross
   function genXor(rng) {
     const allDirs = ["T", "R", "B", "L"];
-    const randMask = () => {
-      let m = Math.floor(rng() * 14) + 1; // 1..14
-      return m;
-    };
+    const randMask = () => Math.floor(rng() * 14) + 1;
     const toDirs = (mask) => allDirs.filter((_, i) => (mask >> i) & 1);
     const cells = [];
     let ansMask = 0;
@@ -145,15 +144,14 @@
     }
     const { options, correct } = buildUniqueOptions(rng, answer, shuffle(rng, pool));
     return {
-      title: "Геометрический XOR",
-      rule: "В 3-м столбце остаются только те лучи, которые есть в 1-й ИЛИ 2-й ячейке строки, но не в обеих сразу.",
+      title: "Исключающее сложение",
+      rule: "В третьем столбце остаются только те лучи, которые есть в первой ИЛИ второй ячейке строки, но не в обеих сразу.",
       cells,
       options,
       correct
     };
   }
 
-  // Family 4: Dual-axis Outer Shape × Inner Element
   function genDualAxis(rng) {
     const outers = shuffle(rng, ["circle", "square", "hex", "diamond"]);
     const inners = shuffle(rng, ["dot", "bar", "plus", "ring"]);
@@ -181,9 +179,8 @@
     };
   }
 
-  // Family 5: Clockwise Corner Marker + Diagonal Alternation
   function genCorner(rng) {
-    const step = pick(rng, [1, 3]); // +1 clockwise or -1 (3 mod 4)
+    const step = pick(rng, [1, 3]);
     const startPos = Math.floor(rng() * 4);
     const startSlash = rng() > 0.5 ? 1 : -1;
     const cells = [];
@@ -205,8 +202,8 @@
     ];
     const { options, correct } = buildUniqueOptions(rng, answer, pool);
     return {
-      title: "Сдвиг маркера и диагональ",
-      rule: `Точка смещается по углам с шагом ${step === 1 ? "по часовой" : "против часовой"} стрелки, а центральная черта чередуется (/ ↔ \\).`,
+      title: "Сдвиг точки и диагональ",
+      rule: `Точка сдвигается по углам ${step === 1 ? "по часовой" : "против часовой"} стрелки, а центральная черта чередуется.`,
       cells,
       options,
       correct
@@ -218,8 +215,7 @@
     const generators = shuffle(rng, [genRotation, genDots, genXor, genDualAxis, genCorner]);
     const list = [];
     for (let i = 0; i < count; i++) {
-      const gen = generators[i % generators.length];
-      list.push(gen(rng));
+      list.push(generators[i % generators.length](rng));
     }
     return list;
   }
@@ -303,9 +299,249 @@
     return "";
   }
 
+  // --- 2. Parametric Calc Scenario Generator ---
+  function generateCalcScenario(seedStr) {
+    const rng = createRng(seedStr);
+    const kind = Math.floor(rng() * 4);
+
+    if (kind === 0) {
+      // Stacked discounts
+      const goods = [
+        ["Куртка", 10000], ["Наушники", 12000], ["Кроссовки", 8000],
+        ["Рюкзак", 6000], ["Монитор", 20000]
+      ];
+      const pairs = [[30, 20], [20, 25], [30, 10], [40, 20], [25, 20]];
+      const [item, price] = pick(rng, goods);
+      const [d1, d2] = pick(rng, pairs);
+      const after1 = price * (1 - d1 / 100);
+      const finalPrice = Math.round(after1 * (1 - d2 / 100));
+      const naivePrice = Math.round(price * (1 - (d1 + d2) / 100));
+      const stepAlt1 = finalPrice - 200;
+      const stepAlt2 = finalPrice + 400;
+      const stepAlt3 = Math.round(price * (1 - d1 / 100)) - 400;
+      const { options, correct } = buildUniqueOptions(rng, formatRub(finalPrice), [
+        formatRub(naivePrice),
+        formatRub(stepAlt1),
+        formatRub(stepAlt2),
+        formatRub(stepAlt3)
+      ]);
+      return {
+        id: "gcalc-disc-" + Math.floor(rng() * 1e6),
+        tag: "СКИДКИ",
+        prompt: `${item} стоит ${formatRub(price)}. Магазин даёт скидку ${d1}%, а на кассе добавляет ещё −${d2}% от новой цены. Сколько вы заплатите?`,
+        options,
+        correct,
+        passLine: "Со скидками не запутался.",
+        explain: `Сначала скидка ${d1}% от ${formatRub(price)} снижает цену до ${formatRub(after1)}. Затем ${d2}% считают уже от ${formatRub(after1)} — к оплате ${formatRub(finalPrice)}.`
+      };
+    }
+
+    if (kind === 1) {
+      // Drop then Rebound
+      const drop = pick(rng, [20, 30, 40, 50]);
+      const finalPct = Math.round((1 - drop / 100) * (1 + drop / 100) * 100);
+      const loss = 100 - finalPct;
+      const ans = `Ниже на ${loss}%`;
+      const { options, correct } = buildUniqueOptions(rng, ans, [
+        "Вернулась ровно к старту",
+        `Ниже на ${Math.max(2, loss - 5)}%`,
+        `Выше на ${Math.round(loss / 2)}%`,
+        `Ниже на ${loss + 6}%`
+      ]);
+      return {
+        id: "gcalc-drop-" + Math.floor(rng() * 1e6),
+        tag: "ДЕНЬГИ",
+        prompt: `Цена актива сначала упала на ${drop}%, а потом выросла на ${drop}%. Где сейчас ваша сумма относительно старта?`,
+        options,
+        correct,
+        passLine: "Посчитал падение и отскок точно.",
+        explain: `Если было 1 000 ₽, после −${drop}% осталось ${formatRub(1000 * (1 - drop / 100))}. Прирост +${drop}% считается уже от меньшей суммы — выходит ${formatRub(finalPct * 10)}, на ${loss}% ниже старта.`
+      };
+    }
+
+    if (kind === 2) {
+      // Subscription months saved
+      const monthly = pick(rng, [190, 290, 390, 490]);
+      const freeMonths = pick(rng, [2, 3, 4]);
+      const yearly = monthly * (12 - freeMonths);
+      const fullYear = monthly * 12;
+      const ans = `${freeMonths} мес.`;
+      const { options, correct } = buildUniqueOptions(rng, ans, [
+        "1 мес.", "2 мес.", "3 мес.", "4 мес.", "5 мес."
+      ]);
+      return {
+        id: "gcalc-sub-" + Math.floor(rng() * 1e6),
+        tag: "ПОДПИСКА",
+        prompt: `Подписка стоит ${formatRub(monthly)} в месяц, а годовой тариф — ${formatRub(yearly)}. Сколько бесплатных месяцев вы получаете при оплате за год?`,
+        options,
+        correct,
+        passLine: "Экономию на тарифе оценил без ошибки.",
+        explain: `По месяцам за год вышло бы ${formatRub(fullYear)}. Годовая цена ${formatRub(yearly)} экономит ${formatRub(fullYear - yearly)} — это ровно ${freeMonths} месяца.`
+      };
+    }
+
+    // Parallel work rate
+    const workers = pick(rng, [3, 4, 5, 6]);
+    const hours = pick(rng, [2, 3, 4, 5]);
+    const bigN = workers * pick(rng, [10, 15, 20]);
+    const ans = `За ${hours} ч`;
+    const { options, correct } = buildUniqueOptions(rng, ans, [
+      `За ${bigN} ч`,
+      `За ${Math.round(bigN / workers)} ч`,
+      `За ${hours * 2} ч`,
+      `За ${Math.max(1, hours - 1)} ч`
+    ]);
+    return {
+      id: "gcalc-rate-" + Math.floor(rng() * 1e6),
+      tag: "ТЕМП",
+      prompt: `Если ${workers} мастера за ${hours} ч собирают ${workers} шкафа (каждый по одному), за сколько часов ${bigN} мастеров соберут ${bigN} шкафов?`,
+      options,
+      correct,
+      passLine: "Ловушку с параллельной работой обошёл.",
+      explain: `Один мастер собирает 1 шкаф за ${hours} ч. Если ${bigN} мастеров работают одновременно, все ${bigN} шкафов будут готовы за те же ${hours} ч.`
+    };
+  }
+
+  // --- 3. Parametric Slider Guess Generator ---
+  function generateSliderGuess(seedStr) {
+    const rng = createRng(seedStr);
+    const kind = Math.floor(rng() * 3);
+
+    if (kind === 0) {
+      const price = pick(rng, [8000, 10000, 12000, 15000]);
+      const d1 = pick(rng, [20, 30, 40]);
+      const d2 = pick(rng, [10, 20, 25]);
+      const after1 = price * (1 - d1 / 100);
+      const ans = Math.round(after1 * (1 - d2 / 100));
+      const min = Math.round(price * 0.35 / 100) * 100;
+      const max = Math.round(price * 0.85 / 100) * 100;
+      return {
+        id: "gsl-disc-" + Math.floor(rng() * 1e6),
+        tag: "ОЦЕНКА ЦЕНЫ",
+        prompt: `Товар стоит ${formatRub(price)}. Сначала скидка ${d1}%, а на кассе добавляют ещё −${d2}% от новой цены. Выставь итоговую сумму:`,
+        min,
+        max,
+        step: 100,
+        initial: Math.round(price * (1 - (d1 + d2) / 100) / 100) * 100,
+        unit: " ₽",
+        answer: ans,
+        tolerance: 150,
+        explain: `После −${d1}% цена снижается до ${formatRub(after1)}. Затем −${d2}% берут уже от ${formatRub(after1)} — выходит ${formatRub(ans)}.`
+      };
+    }
+
+    if (kind === 1) {
+      const drop = pick(rng, [20, 30, 40, 50]);
+      const finalPct = Math.round((1 - drop / 100) * (1 + drop / 100) * 100);
+      const ans = finalPct - 100; // negative %
+      return {
+        id: "gsl-drop-" + Math.floor(rng() * 1e6),
+        tag: "ПАДЕНИЕ И РОСТ",
+        prompt: `Сумма упала на ${drop}%, а затем выросла на ${drop}%. Где она теперь относительно старта (в %)?`,
+        min: -50,
+        max: 40,
+        step: 1,
+        initial: 0,
+        unit: "%",
+        answer: ans,
+        tolerance: 4,
+        explain: `От 1 000 ₽ после −${drop}% остаётся ${formatRub(1000 * (1 - drop / 100))}. Рост на +${drop}% от меньшей суммы не возвращает к старту — итог ${ans}%.`
+      };
+    }
+
+    const total = 1000;
+    const fp = pick(rng, [3, 5, 8]);
+    const falseAlarms = Math.round((total - 1) * (fp / 100));
+    const ans = Math.max(1, Math.round((1 / (1 + falseAlarms)) * 100));
+    return {
+      id: "gsl-bayes-" + Math.floor(rng() * 1e6),
+      tag: "ОЦЕНКА ШАНСА",
+      prompt: `Тест на редкий брак (1 деталь из 1000) ошибается в ${fp}% случаев на целых деталях, но брак находит всегда. Прибор запищал. Поставь ползунок на реальный шанс брака:`,
+      min: 0,
+      max: 100,
+      step: 1,
+      initial: 50,
+      unit: "%",
+      answer: ans,
+      tolerance: 5,
+      explain: `Из 1000 деталей бракованная только 1, а ложный сигнал дадут ~${falseAlarms} целых деталей. Реальный шанс брака: 1 из ${1 + falseAlarms}, около ${ans}%.`
+    };
+  }
+
+  // --- 4. Parametric Chart-Fix Generator ---
+  function generateChartFix(seedStr) {
+    const rng = createRng(seedStr);
+    const themes = [
+      { title: "Продажи бренда (тыс. шт.)", prompt: "На слайде столбец «Апр» в 5 раз выше «Янв». Опусти начало шкалы до нуля, чтобы увидеть реальный рост.", labels: ["Янв", "Фев", "Мар", "Апр"], base: 96, deltas: [2, 3, 4, 6] },
+      { title: "Расходы отдела (тыс. ₽)", prompt: "В отчёте пугают скачком расходов в 4 раза. Сдвинь шкалу к нулю и проверь настоящий масштаб.", labels: ["Кв 1", "Кв 2", "Кв 3", "Кв 4"], base: 198, deltas: [2, 3, 5, 8] },
+      { title: "Подписчики канала (тыс.)", prompt: "Кажется, что аудитория взлетела в разы за месяц. Поставь шкалу на ноль и посмотри честно.", labels: ["Нед 1", "Нед 2", "Нед 3", "Нед 4"], base: 48, deltas: [1, 1.5, 2, 3] },
+      { title: "Средний чек (₽)", prompt: "Отдел продаж показывает «рекордный рывок» чека. Проверь, что останется при честной шкале от нуля.", labels: ["Пн", "Вт", "Ср", "Чт"], base: 1450, deltas: [20, 30, 45, 70] },
+      { title: "Охваты постов (тыс.)", prompt: "Скриншот обещает четырёхкратный рост охватов. Опусти начало шкалы вниз, чтобы увидеть правду.", labels: ["Мар", "Апр", "Май", "Июн"], base: 78, deltas: [1, 2, 3, 5] }
+    ];
+    const t = pick(rng, themes);
+    const bump = Math.floor(rng() * 3);
+    const values = t.deltas.map((d) => Math.round(t.base + d + bump));
+    const startMin = Math.round(values[0] - Math.max(1, (values[3] - values[0]) * 0.25));
+    const pctGrowth = (((values[3] - values[0]) / values[0]) * 100).toFixed(1);
+
+    return {
+      id: "gcf-" + Math.floor(rng() * 1e6),
+      tag: "МАНИПУЛЯЦИЯ МАСШТАБОМ",
+      prompt: t.prompt,
+      chartTitle: t.title,
+      labels: t.labels,
+      values,
+      startMin,
+      targetMax: Math.max(4, Math.round(values[0] * 0.05)),
+      explain: `При старте шкалы с нуля весь «взрывной рост» оказывается прибавкой всего на +${pctGrowth}% (с ${values[0]} до ${values[3]}).`
+    };
+  }
+
+  // --- 5. Visual Pattern Scan (Odd-One-Out 4x4 for Track Выдержка) ---
+  function generateOddOneOut(count, seedStr) {
+    const rng = createRng(seedStr);
+    const rounds = [];
+    for (let r = 0; r < count; r++) {
+      const mode = r % 3;
+      const oddIdx = Math.floor(rng() * 16);
+      const cells = [];
+      if (mode === 0) {
+        // 15 rotated arrows/bars same angle, 1 shifted by 45 or 90
+        const baseRot = Math.floor(rng() * 8) * 45;
+        const delta = pick(rng, [45, 90, -45]);
+        const shape = pick(rng, ["lbar", "pointer", "chevron"]);
+        for (let i = 0; i < 16; i++) {
+          cells.push({ type: shape, rot: i === oddIdx ? (baseRot + delta + 360) % 360 : baseRot });
+        }
+      } else if (mode === 1) {
+        // 15 dots with N dots, 1 with N+1 or N-1
+        const nBase = pick(rng, [3, 4]);
+        const nOdd = nBase === 3 ? 4 : 3;
+        const fill = rng() > 0.5;
+        for (let i = 0; i < 16; i++) {
+          cells.push({ type: "dots", n: i === oddIdx ? nOdd : nBase, fill });
+        }
+      } else {
+        // 15 corners in pos P, 1 in pos (P+1)%4
+        const pBase = Math.floor(rng() * 4);
+        const pOdd = (pBase + pick(rng, [1, 2])) % 4;
+        const slash = rng() > 0.5 ? 1 : -1;
+        for (let i = 0; i < 16; i++) {
+          cells.push({ type: "corner", pos: i === oddIdx ? pOdd : pBase, slash });
+        }
+      }
+      rounds.push({ cells, oddIdx });
+    }
+    return rounds;
+  }
+
   window.CORTEX_GEN = {
     createRng,
     generateMatrixSet,
-    renderCellSvg
+    renderCellSvg,
+    generateCalcScenario,
+    generateSliderGuess,
+    generateChartFix,
+    generateOddOneOut
   };
 })();

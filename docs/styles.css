@@ -760,6 +760,30 @@ input[type="range"]::-webkit-slider-thumb {
   font-size: 13px;
 }
 
+.odd-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+  max-width: 310px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.odd-cell {
+  aspect-ratio: 1;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  cursor: pointer;
+}
+
+.odd-cell:active { transform: scale(0.95); border-color: var(--accent); }
+.odd-cell.flash-ok { border-color: var(--ok); background: var(--ok-dim); }
+.odd-cell.flash-err { border-color: var(--err); background: var(--err-dim); }
+
 .toast {
   position: fixed;
   bottom: 76px;
