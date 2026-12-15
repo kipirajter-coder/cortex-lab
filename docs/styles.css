@@ -650,6 +650,116 @@ html, body {
   line-height: 1.05;
 }
 
+/* Interactive Mechanics: Chart Fix, Trim Text, Slider Guess */
+.slider-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.slider-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.slider-label {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.slider-val {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+input[type="range"] {
+  -webkit-appearance: none;
+  width: 100%;
+  height: 8px;
+  background: #0B0C0E;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  outline: none;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid #111214;
+  cursor: pointer;
+}
+
+.trim-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px;
+}
+
+.trim-chip {
+  padding: 8px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: opacity 0.12s ease, border-color 0.12s ease;
+}
+
+.trim-chip.cut {
+  opacity: 0.42;
+  text-decoration: line-through;
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.trim-chip.res-ok { border-color: var(--ok); background: var(--ok-dim); opacity: 1; text-decoration: none; }
+.trim-chip.res-miss { border-color: var(--err); background: var(--err-dim); opacity: 1; }
+
+.trim-preview {
+  background: #0D0E10;
+  border-left: 3px solid var(--accent);
+  padding: 10px 12px;
+  border-radius: 0 10px 10px 0;
+  font-size: 13px;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+
+.guess-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.guess-row {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+
 .toast {
   position: fixed;
   bottom: 76px;

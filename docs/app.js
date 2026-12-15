@@ -192,7 +192,7 @@
   // --- SVG Deceptive Chart for Fact Track ---
   function renderFactChart(chart) {
     if (!chart) return "";
-    const w = 280, h = 110, padL = 28, padB = 22, padT = 18;
+    const w = 280, h = 112, padL = 32, padB = 22, padT = 18;
     const min = chart.yMin;
     const max = Math.max(...chart.values) + 1;
     const barW = 34;
@@ -356,7 +356,7 @@
           <span class="track-tag">${state.skills.calc}%</span>
         </div>
         <p class="track-payoff">Не переплачивать на скидках, процентах и не ошибаться в оценке шансов.</p>
-        <div class="track-foot"><span>ДЕНЬГИ · ВЕРОЯТНОСТИ · 4 КЕЙСА</span><strong>НАЧАТЬ →</strong></div>
+        <div class="track-foot"><span>ОЦЕНКА НА ГЛАЗ · 4 КЕЙСА</span><strong>НАЧАТЬ →</strong></div>
       </article>
 
       <article class="track-card" data-track="fact">
@@ -365,7 +365,7 @@
           <span class="track-tag">${state.skills.fact}%</span>
         </div>
         <p class="track-payoff">За секунды замечать подмену в новостях, графиках и рекламе.</p>
-        <div class="track-foot"><span>ГРАФИКИ · МАНИПУЛЯЦИИ · 4 КЕЙСА</span><strong>НАЧАТЬ →</strong></div>
+        <div class="track-foot"><span>ПОЛЗУНОК ШКАЛЫ · 4 КЕЙСА</span><strong>НАЧАТЬ →</strong></div>
       </article>
 
       <article class="track-card" data-track="speech">
@@ -374,7 +374,7 @@
           <span class="track-tag">${state.skills.speech}%</span>
         </div>
         <p class="track-payoff">Писать и спорить ясно, без воды, канцелярита и путаницы в словах.</p>
-        <div class="track-foot"><span>ПЕРЕПИСКА · СМЫСЛ СЛОВ · 4 КЕЙСА</span><strong>НАЧАТЬ →</strong></div>
+        <div class="track-foot"><span>СЖАТИЕ ФРАЗ · СМЫСЛ · 4 КЕЙСА</span><strong>НАЧАТЬ →</strong></div>
       </article>
 
       <article class="track-card" data-track="focus-menu">
@@ -558,10 +558,31 @@
       el.onclick = () => {
         haptic("medium");
         const t = el.getAttribute("data-track");
-        if (t === "calc") launchScenarioDeck(pickRandom(DATA.calcScenarios, 4), "ХОЛОДНЫЙ РАСЧЁТ", "Деньги и риски", "calc");
-        else if (t === "fact") launchScenarioDeck(pickRandom(DATA.factScenarios, 4), "ЧИСТЫЙ ФАКТ", "Фильтр манипуляций", "fact");
-        else if (t === "speech") launchScenarioDeck(pickRandom(DATA.speechScenarios, 4), "ТОЧНАЯ МЫСЛЬ", "Речь и смысл", "speech");
-        else if (t === "focus-menu") openFocusMenu();
+        if (t === "calc") {
+          const sg = pickRandom(DATA.sliderGuessTasks, 1)[0];
+          const qs = pickRandom(DATA.calcScenarios, 3);
+          const rounds = [
+            { kind: "slider-guess", track: "calc", label: `ИНТЕРАКТИВ 1/4 · ${sg.tag}`, item: sg },
+            ...qs.map((item, i) => ({ kind: "quiz", track: "calc", label: `КЕЙС ${i + 2}/4 · ${item.tag}`, item }))
+          ];
+          runMixedSession("ХОЛОДНЫЙ РАСЧЁТ", "Деньги и шансы", rounds, null);
+        } else if (t === "fact") {
+          const cf = pickRandom(DATA.chartFixTasks, 1)[0];
+          const qs = pickRandom(DATA.factScenarios, 3);
+          const rounds = [
+            { kind: "chart-fix", track: "fact", label: `ИНТЕРАКТИВ 1/4 · ${cf.tag}`, item: cf },
+            ...qs.map((item, i) => ({ kind: "quiz", track: "fact", label: `КЕЙС ${i + 2}/4 · ${item.tag}`, item }))
+          ];
+          runMixedSession("ЧИСТЫЙ ФАКТ", "Фильтр манипуляций", rounds, null);
+        } else if (t === "speech") {
+          const tt = pickRandom(DATA.trimTextTasks, 1)[0];
+          const qs = pickRandom(DATA.speechScenarios, 3);
+          const rounds = [
+            { kind: "trim-text", track: "speech", label: `ИНТЕРАКТИВ 1/4 · ${tt.tag}`, item: tt },
+            ...qs.map((item, i) => ({ kind: "quiz", track: "speech", label: `КЕЙС ${i + 2}/4 · ${item.tag}`, item }))
+          ];
+          runMixedSession("ТОЧНАЯ МЫСЛЬ", "Речь и смысл", rounds, null);
+        } else if (t === "focus-menu") openFocusMenu();
       };
     });
 
@@ -742,21 +763,31 @@
     runTapStep();
   }
 
-  // --- 2. Daily Set (4 mixed rounds) ---
+  // --- 2. Daily Set (4 mixed rounds with interactive mechanics) ---
   function launchDailySet() {
     const today = todayKey();
     const rng = GEN.createRng("daily-" + today);
     const pick = (arr) => arr[Math.floor(rng() * arr.length)];
 
-    const calcItem = pick(DATA.calcScenarios);
-    const factItem = pick(DATA.factScenarios);
-    const speechItem = pick(DATA.speechScenarios);
+    const useSlider = rng() > 0.35;
+    const useChart = rng() > 0.35;
+    const useTrim = rng() > 0.35;
+
+    const r1 = useSlider
+      ? { kind: "slider-guess", track: "calc", label: "РАУНД 1/4 · ХОЛОДНЫЙ РАСЧЁТ", item: pick(DATA.sliderGuessTasks) }
+      : { kind: "quiz", track: "calc", label: "РАУНД 1/4 · ХОЛОДНЫЙ РАСЧЁТ", item: pick(DATA.calcScenarios) };
+    const r2 = useChart
+      ? { kind: "chart-fix", track: "fact", label: "РАУНД 2/4 · ЧИСТЫЙ ФАКТ", item: pick(DATA.chartFixTasks) }
+      : { kind: "quiz", track: "fact", label: "РАУНД 2/4 · ЧИСТЫЙ ФАКТ", item: pick(DATA.factScenarios) };
+    const r3 = useTrim
+      ? { kind: "trim-text", track: "speech", label: "РАУНД 3/4 · ТОЧНАЯ МЫСЛЬ", item: pick(DATA.trimTextTasks) }
+      : { kind: "quiz", track: "speech", label: "РАУНД 3/4 · ТОЧНАЯ МЫСЛЬ", item: pick(DATA.speechScenarios) };
     const matItem = GEN.generateMatrixSet(1, "daily-mat-" + today)[0];
 
     const rounds = [
-      { kind: "quiz", track: "calc", label: "РАУНД 1/4 · ХОЛОДНЫЙ РАСЧЁТ", item: calcItem },
-      { kind: "quiz", track: "fact", label: "РАУНД 2/4 · ЧИСТЫЙ ФАКТ", item: factItem },
-      { kind: "quiz", track: "speech", label: "РАУНД 3/4 · ТОЧНАЯ МЫСЛЬ", item: speechItem },
+      r1,
+      r2,
+      r3,
       { kind: "matrix", track: "focus", label: "РАУНД 4/4 · ЛОГИКА", item: matItem }
     ];
 
@@ -811,6 +842,176 @@
       }
 
       const r = rounds[idx];
+
+      // Interactive A: Chart Fix
+      if (r.kind === "chart-fix") {
+        const cf = r.item;
+        let curMin = cf.startMin;
+        let done = false;
+        body.innerHTML = `
+          <div class="prompt-context">${r.label}</div>
+          <div class="prompt-card">
+            <p class="prompt-main">${cf.prompt}</p>
+            <div id="cfChartWrap">${renderFactChart({ title: cf.chartTitle, labels: cf.labels, values: cf.values, yMin: curMin })}</div>
+          </div>
+          <div class="slider-box">
+            <div class="slider-head">
+              <span class="slider-label">Начало шкалы слева</span>
+              <span class="slider-val" id="cfVal">${curMin}</span>
+            </div>
+            <input type="range" id="cfRange" min="0" max="${cf.startMin}" step="1" value="${curMin}" />
+          </div>
+          <button class="btn-primary" id="cfCheckBtn">Зафиксировать масштаб</button>
+          <div id="roundExp" class="hidden"></div>
+        `;
+        const rngEl = document.getElementById("cfRange");
+        rngEl.addEventListener("input", () => {
+          if (done) return;
+          curMin = parseInt(rngEl.value, 10);
+          document.getElementById("cfVal").textContent = curMin;
+          document.getElementById("cfChartWrap").innerHTML = renderFactChart({
+            title: cf.chartTitle, labels: cf.labels, values: cf.values, yMin: curMin
+          });
+        });
+        document.getElementById("cfCheckBtn").onclick = () => {
+          if (done) return;
+          done = true;
+          rngEl.disabled = true;
+          document.getElementById("cfCheckBtn").classList.add("hidden");
+          const ok = curMin <= cf.targetMax;
+          pattern.push(ok);
+          bumpSkill(r.track, ok ? 7 : 1);
+          haptic(ok ? "light" : "medium");
+          playTone(ok ? 540 : 240, 90, "sine");
+          const exp = document.getElementById("roundExp");
+          exp.classList.remove("hidden");
+          exp.innerHTML = `
+            <div class="feedback-box ${ok ? "ok" : "err"}">
+              <strong>${ok ? "Верно." : "Шкала ещё завышена."}</strong> ${cf.explain}
+            </div>
+            <button class="btn-primary" id="nextRoundBtn" style="margin-top:10px;">${idx + 1 < rounds.length ? "Дальше" : "Итог"}</button>
+          `;
+          exp.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          document.getElementById("nextRoundBtn").onclick = () => { idx++; renderRound(); };
+        };
+        return;
+      }
+
+      // Interactive B: Trim Text
+      if (r.kind === "trim-text") {
+        const tt = r.item;
+        const cutSet = new Set();
+        let done = false;
+        body.innerHTML = `
+          <div class="prompt-context">${r.label}</div>
+          <div class="prompt-card"><p class="prompt-main">${tt.prompt}</p></div>
+          <div class="trim-cloud" id="trimCloud">
+            ${tt.chunks.map((c, ci) => `<button type="button" class="trim-chip" data-ci="${ci}">${c.text}</button>`).join("")}
+          </div>
+          <div class="trim-preview" id="trimPreview"></div>
+          <button class="btn-primary" id="ttCheckBtn">Проверить фразу</button>
+          <div id="roundExp" class="hidden"></div>
+        `;
+        function updatePreview() {
+          const kept = tt.chunks.filter((_, i) => !cutSet.has(i)).map((c) => c.text).join(" ");
+          document.getElementById("trimPreview").textContent = kept ? `Итог: «${kept}»` : "Осталось пусто — оставь суть фразы.";
+        }
+        updatePreview();
+        body.querySelectorAll("[data-ci]").forEach((chip) => {
+          chip.onclick = () => {
+            if (done) return;
+            const ci = parseInt(chip.getAttribute("data-ci"), 10);
+            if (cutSet.has(ci)) cutSet.delete(ci);
+            else cutSet.add(ci);
+            chip.classList.toggle("cut", cutSet.has(ci));
+            haptic("light");
+            updatePreview();
+          };
+        });
+        document.getElementById("ttCheckBtn").onclick = () => {
+          if (done) return;
+          done = true;
+          document.getElementById("ttCheckBtn").classList.add("hidden");
+          let mistakes = 0;
+          body.querySelectorAll("[data-ci]").forEach((chip) => {
+            const ci = parseInt(chip.getAttribute("data-ci"), 10);
+            const isJunk = tt.chunks[ci].junk;
+            const wasCut = cutSet.has(ci);
+            if (isJunk === wasCut) chip.classList.add("res-ok");
+            else { mistakes++; chip.classList.add("res-miss"); }
+          });
+          const ok = mistakes <= 1;
+          pattern.push(ok);
+          bumpSkill(r.track, ok ? 7 : 0);
+          haptic(ok ? "light" : "error");
+          playTone(ok ? 540 : 210, 90, "sine");
+          const exp = document.getElementById("roundExp");
+          exp.classList.remove("hidden");
+          exp.innerHTML = `
+            <div class="feedback-box ${ok ? "ok" : "err"}">
+              <strong>${mistakes === 0 ? "Чисто!" : ok ? "Почти чисто." : "Многовато лишнего осталось."}</strong> ${tt.explain}
+            </div>
+            <button class="btn-primary" id="nextRoundBtn" style="margin-top:10px;">${idx + 1 < rounds.length ? "Дальше" : "Итог"}</button>
+          `;
+          exp.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          document.getElementById("nextRoundBtn").onclick = () => { idx++; renderRound(); };
+        };
+        return;
+      }
+
+      // Interactive C: Slider Guess
+      if (r.kind === "slider-guess") {
+        const sg = r.item;
+        let guess = sg.initial;
+        let done = false;
+        body.innerHTML = `
+          <div class="prompt-context">${r.label}</div>
+          <div class="prompt-card"><p class="prompt-main">${sg.prompt}</p></div>
+          <div class="slider-box">
+            <div class="slider-head">
+              <span class="slider-label">Твоя оценка</span>
+              <span class="slider-val" id="sgVal">${guess}${sg.unit}</span>
+            </div>
+            <input type="range" id="sgRange" min="${sg.min}" max="${sg.max}" step="${sg.step}" value="${guess}" />
+          </div>
+          <button class="btn-primary" id="sgCheckBtn">Проверить ответ</button>
+          <div id="roundExp" class="hidden"></div>
+        `;
+        const rngEl = document.getElementById("sgRange");
+        rngEl.addEventListener("input", () => {
+          if (done) return;
+          guess = parseFloat(rngEl.value);
+          document.getElementById("sgVal").textContent = `${guess}${sg.unit}`;
+        });
+        document.getElementById("sgCheckBtn").onclick = () => {
+          if (done) return;
+          done = true;
+          rngEl.disabled = true;
+          document.getElementById("sgCheckBtn").classList.add("hidden");
+          const diff = Math.abs(guess - sg.answer);
+          const ok = diff <= sg.tolerance;
+          pattern.push(ok);
+          bumpSkill(r.track, ok ? 7 : 0);
+          haptic(ok ? "light" : "error");
+          playTone(ok ? 540 : 210, 90, "sine");
+          const exp = document.getElementById("roundExp");
+          exp.classList.remove("hidden");
+          exp.innerHTML = `
+            <div class="guess-compare">
+              <div class="guess-row"><span>Твоя оценка:</span><strong>${guess}${sg.unit}</strong></div>
+              <div class="guess-row"><span>Точный ответ:</span><strong style="color:var(--ok);">${sg.answer}${sg.unit}</strong></div>
+            </div>
+            <div class="feedback-box ${ok ? "ok" : "err"}" style="margin-top:8px;">
+              <strong>${ok ? "В цель!" : "Мимо."}</strong> ${sg.explain}
+            </div>
+            <button class="btn-primary" id="nextRoundBtn" style="margin-top:10px;">${idx + 1 < rounds.length ? "Дальше" : "Итог"}</button>
+          `;
+          exp.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          document.getElementById("nextRoundBtn").onclick = () => { idx++; renderRound(); };
+        };
+        return;
+      }
+
       if (r.kind === "matrix") {
         const p = r.item;
         body.innerHTML = `
