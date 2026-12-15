@@ -35,6 +35,7 @@
   let seenIds = loadSeenIds();
   let currentTab = "today";
   let scienceFilter = "all";
+  let pvtChartMode = "all"; // "all" | "scroll"
   let activeTimers = [];
   let audioCtx = null;
 
@@ -176,8 +177,15 @@
     try {
       const json = JSON.stringify(state);
       localStorage.setItem(STORAGE_KEY, json);
-      if (tg && tg.CloudStorage && json.length < 3800) {
-        tg.CloudStorage.setItem(STORAGE_KEY, json, () => {});
+      if (tg && tg.CloudStorage) {
+        let cloudJson = json;
+        if (cloudJson.length >= 3800) {
+          const trimmed = Object.assign({}, state, { pvtHistory: state.pvtHistory.slice(-45) });
+          cloudJson = JSON.stringify(trimmed);
+        }
+        if (cloudJson.length < 3800) {
+          tg.CloudStorage.setItem(STORAGE_KEY, cloudJson, () => {});
+        }
       }
     } catch (_) {}
   }
@@ -488,28 +496,57 @@
   }
 
   function renderPvtChart() {
-    const hist = state.pvtHistory.slice(-8);
+    const hist = state.pvtHistory;
     if (hist.length < 2) {
       return `<div style="font-size:13px;color:var(--text-2);padding:8px 0;">Сделай хотя бы 2 замера скорости, чтобы увидеть динамику.</div>`;
     }
     const vals = hist.map((h) => h.medianMs);
-    const min = Math.min(...vals) - 20;
-    const max = Math.max(...vals) + 20;
-    const w = 280, h = 76;
+    const firstVal = vals[0];
+    const lastVal = vals[vals.length - 1];
+    let bestIdx = 0;
+    vals.forEach((v, i) => { if (v < vals[bestIdx]) bestIdx = i; });
+    const bestVal = vals[bestIdx];
+
+    const min = Math.min(...vals) - 22;
+    const max = Math.max(...vals) + 22;
+    const isScroll = pvtChartMode === "scroll" && hist.length > 8;
+    const w = isScroll ? Math.max(280, hist.length * 40) : 280;
+    const h = 84;
     const pts = vals.map((v, i) => {
-      const x = (i / (vals.length - 1)) * (w - 28) + 14;
-      const y = h - 14 - ((v - min) / Math.max(1, max - min)) * (h - 30);
-      return { x: +x.toFixed(1), y: +y.toFixed(1), v };
+      const x = (i / (vals.length - 1)) * (w - 32) + 16;
+      const y = h - 16 - ((v - min) / Math.max(1, max - min)) * (h - 34);
+      return { x: +x.toFixed(1), y: +y.toFixed(1), v, i };
     });
     const d = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x},${p.y}`).join(" ");
+    const areaD = `${d} L${pts[pts.length - 1].x},${h - 14} L${pts[0].x},${h - 14} Z`;
+
+    const showLabel = (i) => {
+      if (isScroll || hist.length <= 9) return true;
+      return i === 0 || i === bestIdx || i === pts.length - 1;
+    };
+
     return `
-      <svg viewBox="0 0 ${w} ${h}" width="100%" height="78" style="display:block;">
-        <path d="${d}" fill="none" stroke="#EB6A42" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-        ${pts.map((p) => `
-          <circle cx="${p.x}" cy="${p.y}" r="3.5" fill="#EB6A42"/>
-          <text x="${p.x}" y="${p.y - 7}" text-anchor="middle" fill="#9E9D99" font-size="9" font-family="monospace">${p.v}</text>
-        `).join("")}
-      </svg>
+      <div class="pvt-summary-row">
+        <span>Старт: <strong>${firstVal}</strong></span>
+        <span>Лучший: <strong class="best">${bestVal}</strong></span>
+        <span>Сейчас: <strong>${lastVal} мс</strong></span>
+      </div>
+      <div class="${isScroll ? "pvt-scroll-wrap" : ""}" id="pvtScrollWrap">
+        <svg viewBox="0 0 ${w} ${h}" width="${isScroll ? w : "100%"}" height="86" style="display:block;">
+          <line x1="16" y1="${pts[0].y}" x2="${w - 16}" y2="${pts[0].y}" stroke="#2B2E36" stroke-dasharray="3 3" stroke-width="1"/>
+          <path d="${areaD}" fill="rgba(235, 106, 66, 0.10)"/>
+          <path d="${d}" fill="none" stroke="#EB6A42" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          ${pts.map((p) => {
+            const isBest = p.i === bestIdx;
+            const color = isBest ? "#36B37E" : "#EB6A42";
+            const r = isBest || p.i === 0 || p.i === pts.length - 1 ? 3.8 : 2.3;
+            return `
+              <circle cx="${p.x}" cy="${p.y}" r="${r}" fill="${color}"/>
+              ${showLabel(p.i) ? `<text x="${p.x}" y="${p.y - 7}" text-anchor="middle" fill="${isBest ? "#36B37E" : "#F2F0EC"}" font-size="9" font-weight="${isBest ? "700" : "400"}" font-family="monospace">${p.v}</text>` : ""}
+            `;
+          }).join("")}
+        </svg>
+      </div>
     `;
   }
 
@@ -543,8 +580,12 @@
 
       <section class="card">
         <div class="section-head" style="margin-top:0;margin-bottom:8px;">
-          <h3 class="section-title">Скорость реакции (мс)</h3>
-          <span class="section-meta">меньше = лучше</span>
+          <h3 class="section-title">Скорость реакции (${state.pvtHistory.length})</h3>
+          ${state.pvtHistory.length > 8 ? `
+            <button type="button" id="btnPvtMode" class="pvt-mode-btn ${pvtChartMode === "scroll" ? "active" : ""}">
+              ${pvtChartMode === "scroll" ? "Весь обзор" : "Все цифры →"}
+            </button>
+          ` : `<span class="section-meta">меньше = лучше</span>`}
         </div>
         ${renderPvtChart()}
         <div style="font-size:12.5px;color:var(--text-2);margin-top:8px;line-height:1.45;">
@@ -655,6 +696,17 @@
 
     const aboutBtn = document.getElementById("btnAboutApp");
     if (aboutBtn) aboutBtn.onclick = () => { haptic("light"); openAboutModal(); };
+
+    const pvtModeBtn = document.getElementById("btnPvtMode");
+    if (pvtModeBtn) {
+      pvtModeBtn.onclick = () => {
+        haptic("light");
+        pvtChartMode = pvtChartMode === "all" ? "scroll" : "all";
+        render();
+        const sw = document.getElementById("pvtScrollWrap");
+        if (sw) sw.scrollLeft = sw.scrollWidth;
+      };
+    }
   }
 
   function pickRandom(arr, count) {
@@ -984,17 +1036,21 @@
         let done = false;
         body.innerHTML = `
           <div class="prompt-context">${r.label}</div>
-          <div class="prompt-card"><p class="prompt-main">${tt.prompt}</p></div>
+          <div class="prompt-card">
+            <p class="prompt-main" style="color:var(--accent);font-weight:700;">${tt.prompt}</p>
+            <div class="trim-preview" id="trimPreview"></div>
+          </div>
           <div class="trim-cloud" id="trimCloud">
             ${tt.chunks.map((c, ci) => `<button type="button" class="trim-chip" data-ci="${ci}">${c.text}</button>`).join("")}
           </div>
-          <div class="trim-preview" id="trimPreview"></div>
           <button class="btn-primary" id="ttCheckBtn">Проверить фразу</button>
           <div id="roundExp" class="hidden"></div>
         `;
         function updatePreview() {
           const kept = tt.chunks.filter((_, i) => !cutSet.has(i)).map((c) => c.text).join(" ");
-          document.getElementById("trimPreview").textContent = kept ? `Итог: «${kept}»` : "Осталось пусто — оставь суть фразы.";
+          document.getElementById("trimPreview").innerHTML = kept
+            ? `<span style="color:var(--text-2);font-size:11.5px;font-family:var(--mono);display:block;margin-bottom:2px;">ИТОГОВАЯ ФРАЗА</span>«${kept}»`
+            : `<span style="color:var(--err);">Осталось пусто — оставь суть фразы.</span>`;
         }
         updatePreview();
         body.querySelectorAll("[data-ci]").forEach((chip) => {
@@ -1017,8 +1073,15 @@
             const ci = parseInt(chip.getAttribute("data-ci"), 10);
             const isJunk = tt.chunks[ci].junk;
             const wasCut = cutSet.has(ci);
-            if (isJunk === wasCut) chip.classList.add("res-ok");
-            else { mistakes++; chip.classList.add("res-miss"); }
+            chip.classList.remove("cut");
+            if (isJunk && wasCut) {
+              chip.classList.add("res-cut-ok");
+            } else if (!isJunk && !wasCut) {
+              chip.classList.add("res-kept-ok");
+            } else {
+              mistakes++;
+              chip.classList.add("res-miss");
+            }
           });
           const ok = mistakes <= 1;
           pattern.push(ok);
@@ -1029,7 +1092,7 @@
           exp.classList.remove("hidden");
           exp.innerHTML = `
             <div class="feedback-box ${ok ? "ok" : "err"}">
-              <strong>${mistakes === 0 ? "Чисто!" : ok ? "Почти чисто." : "Многовато лишнего осталось."}</strong> ${tt.explain}
+              <strong>${mistakes === 0 ? "Чисто!" : ok ? "Почти чисто." : "Многовато лишнего."}</strong> ${tt.explain}
             </div>
             <button class="btn-primary" id="nextRoundBtn" style="margin-top:10px;">${idx + 1 < rounds.length ? "Дальше" : "Итог"}</button>
           `;
@@ -1426,7 +1489,7 @@
         sleepBucket: state.checkin.sleepBucket,
         screenBucket: state.checkin.screenBucket
       });
-      if (state.pvtHistory.length > 25) state.pvtHistory.shift();
+      if (state.pvtHistory.length > 150) state.pvtHistory.shift();
       bumpSkill("speed", median <= 265 ? 10 : median <= 325 ? 5 : 1);
       saveState();
       haptic("success");
