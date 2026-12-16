@@ -44,3 +44,11 @@ def load_webapp_url() -> str:
                 if val:
                     return val
     return DEFAULT_WEBAPP_URL
+
+
+def load_tz_offset() -> int:
+    raw = os.getenv("BOT_TZ_OFFSET", "3").strip()
+    try:
+        return int(raw)
+    except ValueError:
+        return 3

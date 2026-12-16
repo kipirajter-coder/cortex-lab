@@ -1,13 +1,53 @@
 import asyncio
 import logging
+from contextlib import suppress
+from datetime import datetime, timedelta, timezone
 
 from aiogram import Bot, Dispatcher
-from aiogram.exceptions import TelegramRetryAfter
+from aiogram.exceptions import TelegramForbiddenError, TelegramRetryAfter
 
-from bot.config import load_bot_token, load_webapp_url
+from bot.config import ROOT_DIR, load_bot_token, load_tz_offset, load_webapp_url
 from bot.handlers import miniapp, start
-from bot.keyboards.inline import build_menu_button
+from bot.keyboards.inline import build_menu_button, get_reminder_keyboard
 from bot.middlewares.throttling import ThrottlingMiddleware
+from bot.services.database import BotDatabase
+
+
+async def reminder_loop(
+    bot: Bot,
+    webapp_url: str,
+    db: BotDatabase,
+    tz_offset: int,
+    bot_username: str = "",
+) -> None:
+    """Checks once a minute for users scheduled for a daily nudge."""
+    while True:
+        try:
+            now_local = datetime.now(timezone.utc) + timedelta(hours=tz_offset)
+            today_str = now_local.strftime("%Y-%m-%d")
+            hour = now_local.hour
+            due_users = db.get_due_reminders(today_str, hour)
+            for uid in due_users:
+                try:
+                    await bot.send_message(
+                        chat_id=uid,
+                        text="🔥 <b>Cortex ждёт 1 урок сегодня</b>\n\nПройди короткий раунд на трассе, чтобы продлить серию и забрать награду.",
+                        reply_markup=get_reminder_keyboard(webapp_url, bot_username=bot_username),
+                        parse_mode="HTML",
+                    )
+                    db.mark_reminded(uid, today_str)
+                except TelegramForbiddenError:
+                    db.set_notify(uid, False)
+                except TelegramRetryAfter as e:
+                    await asyncio.sleep(e.retry_after)
+                except Exception as exc:
+                    logging.warning("Reminder failed for %s: %s", uid, exc)
+                await asyncio.sleep(0.05)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logging.warning("Reminder loop tick error: %s", exc)
+        await asyncio.sleep(60)
 
 
 async def main() -> None:
@@ -18,24 +58,40 @@ async def main() -> None:
 
     token = load_bot_token()
     webapp_url = load_webapp_url()
+    tz_offset = load_tz_offset()
+    db = BotDatabase(ROOT_DIR / "bot" / "cortex_bot.db")
 
     bot = Bot(token=token)
     dp = Dispatcher()
+    dp["db"] = db
 
     dp.message.middleware(ThrottlingMiddleware(0.7))
     dp.include_router(start.router)
     dp.include_router(miniapp.router)
 
+    bot_username = ""
     try:
-        await bot.set_chat_menu_button(menu_button=build_menu_button(webapp_url))
         me = await bot.get_me()
-        logging.info("Bot @%s started. Mini App URL: %s", me.username, webapp_url)
+        bot_username = me.username or ""
+        dp["bot_username"] = bot_username
+        await bot.set_chat_menu_button(
+            menu_button=build_menu_button(webapp_url, bot_username=bot_username)
+        )
+        logging.info("Bot @%s started. Mini App URL: %s", bot_username, webapp_url)
     except TelegramRetryAfter as e:
         await asyncio.sleep(e.retry_after)
     except Exception as exc:
         logging.warning("Menu button setup skipped: %s", exc)
 
-    await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+    reminder_task = asyncio.create_task(
+        reminder_loop(bot, webapp_url, db, tz_offset, bot_username=bot_username)
+    )
+    try:
+        await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+    finally:
+        reminder_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await reminder_task
 
 
 if __name__ == "__main__":

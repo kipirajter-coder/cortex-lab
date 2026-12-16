@@ -1470,6 +1470,7 @@
           <h3 class="section-title">Настройки</h3>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;">
+          <button class="btn-secondary" id="btnShareResult" type="button">Поделиться результатом</button>
           <button class="btn-secondary" id="btnProgSound" type="button">
             Звуковые эффекты: ${state.soundEnabled ? "Включены 🔊" : "Выключены 🔇"}
           </button>
@@ -1639,6 +1640,19 @@
     document.querySelectorAll("[data-filter]").forEach((p) => {
       p.onclick = () => { sfx("tap"); haptic("light"); scienceFilter = p.getAttribute("data-filter"); render(); };
     });
+
+    const shareBtn = document.getElementById("btnShareResult");
+    if (shareBtn) {
+      shareBtn.onclick = () => {
+        sfx("tap");
+        haptic("light");
+        const bestPvt = state.pvtHistory.length
+          ? `${Math.min(...state.pvtHistory.map((p) => p.avg))} мс`
+          : "—";
+        const msg = `Cortex · Серия: ${state.streak} дн. · Опыт: ${totalXp(state)} XP · Идеально: ${state.campaign.perfect.length} · Лучшая реакция: ${bestPvt}`;
+        shareTextOrUrl(msg, getShareUrl(null));
+      };
+    }
 
     const aboutBtn = document.getElementById("btnAboutApp");
     if (aboutBtn) aboutBtn.onclick = () => { sfx("tap"); haptic("light"); openAboutModal(); };
@@ -2082,6 +2096,9 @@
 
         const grid = pattern.map((ok) => (ok ? "🟩" : "🟥")).join(" ");
         const isGolden = accPct === 100;
+        const shareBtnHtml = completeMeta && completeMeta.shareText
+          ? `<button class="btn-secondary" id="sessShare" type="button" style="margin-top:8px;">${completeMeta.shareLabel || "Поделиться"}</button>`
+          : "";
         const pane = setModalScene(`
           ${renderStreakFlameScene(streakRes)}
           <div class="hero-card" ${isGolden ? 'style="border-color:var(--gold);"' : ""}>
@@ -2093,8 +2110,17 @@
           </div>
           ${renderFinaleAccuracy(sessionXp, accPct, `x${maxCombo}`, true)}
           <button class="btn-primary ${isGolden ? "ok-btn" : ""}" id="sessDone" type="button">Забрать опыт</button>
+          ${shareBtnHtml}
         `, true);
         pane.querySelector("#sessDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
+        const sessShareBtn = pane.querySelector("#sessShare");
+        if (sessShareBtn && completeMeta) {
+          sessShareBtn.onclick = () => {
+            sfx("tap");
+            haptic("light");
+            shareTextOrUrl(completeMeta.shareText, completeMeta.shareUrl);
+          };
+        }
         return;
       }
 
@@ -2868,6 +2894,32 @@
     drawIntro();
   }
 
+  function getShareUrl(duelSeed) {
+    const botParam = new URLSearchParams(window.location.search).get("bot");
+    if (botParam && duelSeed) {
+      return `https://t.me/${encodeURIComponent(botParam)}?start=duel_${encodeURIComponent(duelSeed)}`;
+    }
+    if (botParam) {
+      return `https://t.me/${encodeURIComponent(botParam)}`;
+    }
+    const base = window.location.origin + window.location.pathname;
+    return duelSeed ? `${base}?duel=${encodeURIComponent(duelSeed)}` : base;
+  }
+
+  function shareTextOrUrl(text, url) {
+    const fullText = url ? `${text}\n${url}` : text;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(fullText).catch(() => {});
+    }
+    const inTelegramClient = !!(tg && tg.openTelegramLink && (tg.initData || (tg.platform && tg.platform !== "unknown")));
+    if (inTelegramClient && url && !/^https?:\/\/(localhost|127\.0\.0\.1)/i.test(url)) {
+      const tgShare = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
+      tg.openTelegramLink(tgShare);
+      return;
+    }
+    showToast("Результат и ссылка скопированы");
+  }
+
   // --- 6. Seeded Duel ---
   function launchDuel(incomingSeed) {
     const seed = incomingSeed || Math.random().toString(36).slice(2, 9);
@@ -2888,10 +2940,16 @@
       const sec = Math.round((Date.now() - startedAt) / 1000);
       const boxes = stats.pattern.map((x) => (x ? "🟩" : "🟥")).join(" ");
       const msg = `Cortex · Дуэль ${seed}\n${boxes} · ${stats.correctCount}/5 за ${sec} сек`;
+      const shareUrl = getShareUrl(seed);
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(msg).catch(() => {});
+        navigator.clipboard.writeText(`${msg}\n${shareUrl}`).catch(() => {});
       }
       showToast(`Дуэль ${seed} (${sec}с): итог скопирован`);
+      return {
+        shareLabel: "Отправить дуэль другу",
+        shareText: msg,
+        shareUrl
+      };
     });
   }
 
@@ -3333,7 +3391,11 @@
 
     render();
 
-    const duelSeed = new URLSearchParams(window.location.search).get("duel");
+    const startParam = tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param
+      ? String(tg.initDataUnsafe.start_param)
+      : "";
+    const duelSeed = new URLSearchParams(window.location.search).get("duel")
+      || (startParam.startsWith("duel_") ? startParam.slice(5) : "");
     if (duelSeed) {
       state.onboarded = true;
       saveState();
