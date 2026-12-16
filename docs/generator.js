@@ -332,7 +332,8 @@
         options,
         correct,
         passLine: "Со скидками не запутался.",
-        explain: `Сначала скидка ${d1}% от ${formatRub(price)} снижает цену до ${formatRub(after1)}. Затем ${d2}% считают уже от ${formatRub(after1)} — к оплате ${formatRub(finalPrice)}.`
+        explain: `Сначала скидка ${d1}% от ${formatRub(price)} снижает цену до ${formatRub(after1)}. Затем ${d2}% считают уже от ${formatRub(after1)} — к оплате ${formatRub(finalPrice)}.`,
+        visual: { type: "flow", steps: [{ val: formatRub(price), sub: "Старт" }, { val: formatRub(after1), sub: `−${d1}%` }, { val: "?", sub: `ещё −${d2}%`, accent: true }] }
       };
     }
 
@@ -355,7 +356,8 @@
         options,
         correct,
         passLine: "Посчитал падение и отскок точно.",
-        explain: `Если было 1 000 ₽, после −${drop}% осталось ${formatRub(1000 * (1 - drop / 100))}. Прирост +${drop}% считается уже от меньшей суммы — выходит ${formatRub(finalPct * 10)}, на ${loss}% ниже старта.`
+        explain: `Если было 1 000 ₽, после −${drop}% осталось ${formatRub(1000 * (1 - drop / 100))}. Прирост +${drop}% считается уже от меньшей суммы — выходит ${formatRub(finalPct * 10)}, на ${loss}% ниже старта.`,
+        visual: { type: "flow", steps: [{ val: "100%", sub: "Старт" }, { val: `${100 - drop}%`, sub: `−${drop}%`, err: true }, { val: "?", sub: `+${drop}% от остатка`, accent: true }] }
       };
     }
 
@@ -376,7 +378,8 @@
         options,
         correct,
         passLine: "Экономию на тарифе оценил без ошибки.",
-        explain: `По месяцам за год вышло бы ${formatRub(fullYear)}. Годовая цена ${formatRub(yearly)} экономит ${formatRub(fullYear - yearly)} — это ровно ${freeMonths} месяца.`
+        explain: `По месяцам за год вышло бы ${formatRub(fullYear)}. Годовая цена ${formatRub(yearly)} экономит ${formatRub(fullYear - yearly)} — это ровно ${freeMonths} месяца.`,
+        visual: { type: "scale", left: `12 × ${formatRub(monthly)}`, leftSub: "По месяцам", mid: "vs", right: `${formatRub(yearly)} / год`, rightSub: "Годовой тариф" }
       };
     }
 
@@ -398,7 +401,8 @@
       options,
       correct,
       passLine: "Ловушку с параллельной работой обошёл.",
-      explain: `Один мастер собирает 1 шкаф за ${hours} ч. Если ${bigN} мастеров работают одновременно, все ${bigN} шкафов будут готовы за те же ${hours} ч.`
+      explain: `Один мастер собирает 1 шкаф за ${hours} ч. Если ${bigN} мастеров работают одновременно, все ${bigN} шкафов будут готовы за те же ${hours} ч.`,
+      visual: { type: "scale", left: `${workers} чел → ${workers} шт`, leftSub: `${hours} ч работы`, mid: "▶", right: `${bigN} чел → ${bigN} шт`, rightSub: "Одновременно" }
     };
   }
 
@@ -426,7 +430,8 @@
         unit: " ₽",
         answer: ans,
         tolerance: 150,
-        explain: `После −${d1}% цена снижается до ${formatRub(after1)}. Затем −${d2}% берут уже от ${formatRub(after1)} — выходит ${formatRub(ans)}.`
+        explain: `После −${d1}% цена снижается до ${formatRub(after1)}. Затем −${d2}% берут уже от ${formatRub(after1)} — выходит ${formatRub(ans)}.`,
+        visual: { type: "flow", steps: [{ val: formatRub(price), sub: "Старт" }, { val: formatRub(after1), sub: `−${d1}%` }, { val: "?", sub: `−${d2}% от ${formatRub(after1)}`, accent: true }] }
       };
     }
 
@@ -445,7 +450,8 @@
         unit: "%",
         answer: ans,
         tolerance: 4,
-        explain: `От 1 000 ₽ после −${drop}% остаётся ${formatRub(1000 * (1 - drop / 100))}. Рост на +${drop}% от меньшей суммы не возвращает к старту — итог ${ans}%.`
+        explain: `От 1 000 ₽ после −${drop}% остаётся ${formatRub(1000 * (1 - drop / 100))}. Рост на +${drop}% от меньшей суммы не возвращает к старту — итог ${ans}%.`,
+        visual: { type: "flow", steps: [{ val: "100%", sub: "Старт" }, { val: `${100 - drop}%`, sub: `−${drop}%`, err: true }, { val: "?", sub: `+${drop}% от остатка`, accent: true }] }
       };
     }
 
@@ -464,7 +470,8 @@
         unit: "%",
         answer: pct,
         tolerance: 2,
-        explain: `${formatRub(fee)} от ${formatRub(price)} — это ровно ${pct}% переплаты сразу на старте под видом обязательной услуги.`
+        explain: `${formatRub(fee)} от ${formatRub(price)} — это ровно ${pct}% переплаты сразу на старте под видом обязательной услуги.`,
+        visual: { type: "scale", left: `Цена ${formatRub(price)}`, leftSub: "Под видом 0%", mid: "+", right: formatRub(fee), rightSub: "Страховка сразу" }
       };
     }
 
@@ -483,7 +490,8 @@
       unit: "%",
       answer: ans,
       tolerance: 5,
-      explain: `Из 1000 деталей брак всего 1, а ложный сигнал дадут ~${falseAlarms} целых деталей. Реальный шанс: 1 из ${1 + falseAlarms}, около ${ans}%.`
+      explain: `Из 1000 деталей брак всего 1, а ложный сигнал дадут ~${falseAlarms} целых деталей. Реальный шанс: 1 из ${1 + falseAlarms}, около ${ans}%.`,
+      visual: { type: "dot-grid", total: Math.min(64, 1 + falseAlarms), bad: 1, fp: falseAlarms, badLbl: "1 брак", fpLbl: `~${falseAlarms} ложных` }
     };
   }
 
@@ -501,7 +509,8 @@
       isTruth,
       explain: isTruth
         ? `После +${up}% цена стала ${100 + up}. Скидка ${claimedDown}% забирает ровно ${up} — возврат к 100.`
-        : `После +${up}% цена стала ${100 + up}. Чтобы вернуться к 100, нужна скидка ровно ${equivalentDown}%, а −${claimedDown}% опустит ниже старта.`
+        : `После +${up}% цена стала ${100 + up}. Чтобы вернуться к 100, нужна скидка ровно ${equivalentDown}%, а −${claimedDown}% опустит ниже старта.`,
+      visual: { type: "flow", steps: [{ val: "100", sub: "Старт" }, { val: `${100 + up}`, sub: `+${up}%` }, { val: "100?", sub: `−${claimedDown}%`, accent: true }] }
     };
   }
 

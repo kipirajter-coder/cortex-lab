@@ -5,7 +5,7 @@
   const GEN = window.CORTEX_GEN;
   const STORAGE_KEY = "cortex_v3_state";
   const SEEN_KEY = "cortex_v3_seen";
-  const DAILY_XP_GOAL = 40;
+  const DAILY_LESSON_GOAL = 1;
   const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
 
   function hasCloudStorage() {
@@ -23,7 +23,7 @@
     unlockedArt: [],
     dailyQuest: {
       date: "",
-      xpToday: 0,
+      lessonsToday: 0,
       chestClaimed: false
     },
     campaign: {
@@ -87,7 +87,7 @@
   function ensureDailyQuest() {
     const today = todayKey();
     if (!state.dailyQuest || state.dailyQuest.date !== today) {
-      state.dailyQuest = { date: today, xpToday: 0, chestClaimed: false };
+      state.dailyQuest = { date: today, lessonsToday: 0, chestClaimed: false };
     }
   }
 
@@ -209,7 +209,9 @@
       unlockedArt: Array.isArray(p.unlockedArt) ? Array.from(new Set(p.unlockedArt)).slice(0, 8) : [],
       dailyQuest: {
         date: String(dq.date || ""),
-        xpToday: Math.max(0, Number(dq.xpToday) || 0),
+        lessonsToday: dq.lessonsToday !== undefined
+          ? Math.max(0, Number(dq.lessonsToday) || 0)
+          : ((Number(dq.xpToday) || 0) >= 40 ? 1 : 0),
         chestClaimed: !!dq.chestClaimed
       },
       campaign: {
@@ -348,14 +350,18 @@
     state.lastDailyDate = today;
   }
 
-  function addDailyXp(gain) {
+  function markDailyExerciseDone() {
     ensureDailyQuest();
-    const prev = state.dailyQuest.xpToday;
-    state.dailyQuest.xpToday += Math.max(0, gain);
-    if (prev < DAILY_XP_GOAL && state.dailyQuest.xpToday >= DAILY_XP_GOAL) {
+    const wasDone = state.dailyQuest.lessonsToday >= DAILY_LESSON_GOAL;
+    state.dailyQuest.lessonsToday += 1;
+    if (!wasDone) {
       markDailyActivity();
+      saveState();
       showToast("Цель дня закрыта — серия 🔥 продлена!");
+      return true;
     }
+    saveState();
+    return false;
   }
 
   function awardStepXp(trackKey, ok, comboCount) {
@@ -364,7 +370,6 @@
     const bonus = ok ? Math.min(Math.max(0, (comboCount || 1) - 1), 4) * 2 : 0;
     const gain = ok ? 10 + bonus : 3;
     state.xp[key] = (state.xp[key] || 0) + gain;
-    addDailyXp(gain);
     saveState();
     const newLvl = getLevelInfo(state.xp[key]).level;
     return { gain, levelUp: newLvl > prevLvl ? newLvl : 0 };
@@ -374,7 +379,6 @@
     const key = state.xp[trackKey] !== undefined ? trackKey : "focus";
     const gain = Math.max(0, Math.floor(amount || 0));
     state.xp[key] = (state.xp[key] || 0) + gain;
-    addDailyXp(gain);
     saveState();
     return gain;
   }
@@ -555,6 +559,124 @@
         </svg>
       </div>
     `;
+  }
+
+  // --- Visual Diagram Renderer for Scenarios & Truth/Trap ---
+  function renderVisual(vis) {
+    if (!vis) return "";
+
+    if (vis.type === "flow") {
+      return `
+        <div class="vis-box">
+          <div class="vis-flow">
+            ${vis.steps.map((s, i) => `
+              ${i > 0 ? `<span class="vis-arrow">→</span>` : ""}
+              <div class="vis-step ${s.accent ? "accent" : s.ok ? "ok" : s.err ? "err" : ""}">
+                <div class="vis-step-val">${s.val}</div>
+                <div class="vis-step-sub">${s.sub}</div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    if (vis.type === "scale") {
+      return `
+        <div class="vis-box">
+          <div class="vis-scale">
+            <div class="vis-scale-card">
+              <div class="vis-scale-main">${vis.left}</div>
+              ${vis.leftSub ? `<div class="vis-scale-sub">${vis.leftSub}</div>` : ""}
+            </div>
+            <div class="vis-scale-mid">${vis.mid || "vs"}</div>
+            <div class="vis-scale-card">
+              <div class="vis-scale-main">${vis.right}</div>
+              ${vis.rightSub ? `<div class="vis-scale-sub">${vis.rightSub}</div>` : ""}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (vis.type === "bars") {
+      return `
+        <div class="vis-box">
+          <div class="vis-bars">
+            ${vis.rows.map((row) => `
+              <div class="vis-bar-row">
+                <div class="vis-bar-top">
+                  <span>${row.label}</span>
+                  <strong>${row.text}</strong>
+                </div>
+                <div class="vis-bar-track">
+                  <div class="vis-bar-fill ${row.accent ? "accent" : row.ok ? "ok" : row.err ? "err" : ""}" style="width:${Math.max(6, Math.min(100, row.pct))}%;"></div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    if (vis.type === "coins") {
+      return `
+        <div class="vis-box">
+          <div class="vis-coins">
+            ${vis.items.map((c) => `<span class="vis-coin">${c}</span>`).join("")}
+            <span class="vis-arrow">→</span>
+            <span class="vis-coin q">${vis.next || "?"}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    if (vis.type === "dot-grid") {
+      const n = Math.min(64, Math.max(10, vis.total || 40));
+      const badN = Math.min(n, vis.bad || 1);
+      const fpN = Math.min(n - badN, vis.fp || 0);
+      const dots = [];
+      for (let i = 0; i < n; i++) {
+        const cls = i < badN ? "bad" : i < badN + fpN ? "fp" : "";
+        dots.push(`<span class="vis-dot ${cls}"></span>`);
+      }
+      return `
+        <div class="vis-box">
+          <div class="vis-dots">${dots.join("")}</div>
+          <div class="vis-legend">
+            <span style="color:var(--err);">■ ${vis.badLbl}</span>
+            <span style="color:var(--gold);">■ ${vis.fpLbl}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    if (vis.type === "dual-line") {
+      return `
+        <div class="vis-box">
+          <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;margin-bottom:4px;">
+            <span style="color:#EB6A42;">● ${vis.labelA || "График А"}</span>
+            <span style="color:#4FA8E8;">● ${vis.labelB || "График Б"}</span>
+          </div>
+          <svg viewBox="0 0 260 66" width="100%" height="66" style="display:block;">
+            <line x1="12" y1="58" x2="248" y2="58" stroke="#2B2E36" stroke-width="1"/>
+            <polyline points="16,52 62,43 108,35 154,28 200,19 242,10" fill="none" stroke="#EB6A42" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <polyline points="16,56 62,48 108,39 154,32 200,24 242,14" fill="none" stroke="#4FA8E8" stroke-width="2.2" stroke-dasharray="4 3" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+      `;
+    }
+
+    if (vis.type === "cut-axis") {
+      return renderFactChart({
+        title: "Ось обрезана снизу",
+        labels: vis.labels || ["Янв", "Фев", "Мар", "Апр"],
+        values: vis.values || [95.5, 96.2, 97.1, 98.4],
+        yMin: vis.yMin || 95
+      });
+    }
+
+    return "";
   }
 
   // --- Topbar & Campaign Lesson Builder ---
@@ -876,9 +998,9 @@
     }
 
     ensureDailyQuest();
-    const xpToday = state.dailyQuest.xpToday;
-    const goalPct = Math.min(100, Math.round((xpToday / DAILY_XP_GOAL) * 100));
-    const goalReady = xpToday >= DAILY_XP_GOAL;
+    const lessonsToday = state.dailyQuest.lessonsToday;
+    const goalPct = lessonsToday >= DAILY_LESSON_GOAL ? 100 : 0;
+    const goalReady = lessonsToday >= DAILY_LESSON_GOAL;
     const chestClaimed = state.dailyQuest.chestClaimed;
 
     // Determine visible chapters: always show chapters 1..maxUnlocked+1 (up to 8), plus Infinite Arena once ch8 chest claimed
@@ -909,7 +1031,7 @@
         <div class="daily-goal-info">
           <div class="daily-goal-head">
             <span class="daily-goal-title">Цель дня для серии 🔥</span>
-            <span class="daily-goal-xp">${Math.min(xpToday, DAILY_XP_GOAL)} / ${DAILY_XP_GOAL} XP</span>
+            <span class="daily-goal-xp">${goalReady ? "1 / 1 урок · Готово" : "Пройди 1 урок целиком (0/1)"}</span>
           </div>
           <div class="xp-track"><div class="xp-fill" style="width:${goalPct}%;${goalReady ? "background:var(--ok);" : ""}"></div></div>
         </div>
@@ -1291,7 +1413,7 @@
     if (dailyChestBtn) {
       dailyChestBtn.onclick = () => {
         ensureDailyQuest();
-        if (state.dailyQuest.xpToday < DAILY_XP_GOAL && !state.dailyQuest.chestClaimed) return;
+        if (state.dailyQuest.lessonsToday < DAILY_LESSON_GOAL && !state.dailyQuest.chestClaimed) return;
         sfx("tap");
         haptic("medium");
         launchChestModal("daily", null);
@@ -1680,6 +1802,7 @@
         <div class="prompt-card">
           <p class="prompt-main">${q.prompt}</p>
           ${q.question ? `<p style="font-size:13.5px;color:var(--accent);font-weight:700;margin:10px 0 0;">${q.question}</p>` : ""}
+          ${renderVisual(q.visual)}
         </div>
         <div class="choices-col">
           ${q.options.map((opt, oi) => `<button class="choice-btn" data-oi="${oi}">${opt}</button>`).join("")}
@@ -1791,6 +1914,7 @@
           bonusSparks += 3;
         }
         state.sparks = (state.sparks || 0) + 5 + extraPolygonPerfect;
+        markDailyExerciseDone();
         saveState();
 
         sfx("win");
@@ -1822,7 +1946,10 @@
         const tf = r.item;
         body.innerHTML = `
           <div class="prompt-context">${r.label}</div>
-          <div class="prompt-card"><p class="prompt-main">${tf.statement}</p></div>
+          <div class="prompt-card">
+            <p class="prompt-main">${tf.statement}</p>
+            ${renderVisual(tf.visual)}
+          </div>
           <div class="truth-grid">
             <button type="button" class="truth-btn" data-tf="1"><span style="font-size:22px;">✓</span><span>Правда</span></button>
             <button type="button" class="truth-btn" data-tf="0"><span style="font-size:22px;">✕</span><span>Ловушка</span></button>
@@ -2042,7 +2169,10 @@
         let done = false;
         body.innerHTML = `
           <div class="prompt-context">${r.label}</div>
-          <div class="prompt-card"><p class="prompt-main">${sg.prompt}</p></div>
+          <div class="prompt-card">
+            <p class="prompt-main">${sg.prompt}</p>
+            ${renderVisual(sg.visual)}
+          </div>
           <div class="slider-box">
             <div class="slider-head">
               <span class="slider-label">Твоя оценка</span>
@@ -2117,6 +2247,7 @@
           <p class="prompt-main">${item.prompt}</p>
           ${item.question ? `<p style="font-size:13.5px;color:var(--accent);font-weight:700;margin:10px 0 0;">${item.question}</p>` : ""}
           ${renderFactChart(item.chart)}
+          ${!item.chart ? renderVisual(item.visual) : ""}
         </div>
         <div class="choices-col">
           ${item.options.map((opt, oi) => `<button class="choice-btn" data-oi="${oi}">${opt}</button>`).join("")}
@@ -2180,6 +2311,7 @@
         const res = completeCampaignLesson(completeLessonId, isPerfect);
         if (res.perfectBonus) bonusSparks += res.perfectBonus;
       }
+      markDailyExerciseDone();
       saveState();
       sfx("win");
       launchConfetti();
@@ -2206,7 +2338,10 @@
       const tf = pool[idx];
       body.innerHTML = `
         <div class="prompt-context">ТЕЗИС ${idx + 1} ИЗ ${pool.length} · ${tf.tag}</div>
-        <div class="prompt-card"><p class="prompt-main">${tf.statement}</p></div>
+        <div class="prompt-card">
+          <p class="prompt-main">${tf.statement}</p>
+          ${renderVisual(tf.visual)}
+        </div>
         <div class="truth-grid">
           <button type="button" class="truth-btn" data-btf="1"><span style="font-size:22px;">✓</span><span>Правда</span></button>
           <button type="button" class="truth-btn" data-btf="0"><span style="font-size:22px;">✕</span><span>Ловушка</span></button>
@@ -2318,6 +2453,7 @@
           if (res.perfectBonus) bonusSparks += res.perfectBonus;
         }
         state.sparks = (state.sparks || 0) + 5;
+        markDailyExerciseDone();
         saveState();
         sfx("win");
         launchConfetti();
@@ -2405,6 +2541,7 @@
           if (res.perfectBonus) bonusSparks += res.perfectBonus;
         }
         state.sparks = (state.sparks || 0) + 5;
+        markDailyExerciseDone();
         saveState();
         sfx("win");
         launchConfetti();
@@ -2541,6 +2678,7 @@
 
       const xpGain = awardBonusXp("speed", median <= 265 ? 35 : median <= 325 ? 25 : 15);
       state.sparks = (state.sparks || 0) + 5;
+      markDailyExerciseDone();
       saveState();
       sfx("win");
       launchConfetti();
@@ -2697,6 +2835,7 @@
             if (res.perfectBonus) bonusSparks += res.perfectBonus;
           }
           state.sparks = (state.sparks || 0) + 5;
+          markDailyExerciseDone();
           saveState();
           sfx("win");
           launchConfetti();
@@ -3020,7 +3159,8 @@
       pillStreak.addEventListener("click", () => {
         sfx("tap");
         ensureDailyQuest();
-        showToast(`Серия: ${state.streak} дн. · Сегодня: ${state.dailyQuest.xpToday}/${DAILY_XP_GOAL} XP`);
+        const done = state.dailyQuest.lessonsToday >= DAILY_LESSON_GOAL;
+        showToast(`Серия: ${state.streak} дн. · Сегодня: ${done ? "цель закрыта ✓" : "остался 1 урок целиком"}`);
       });
     }
 
