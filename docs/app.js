@@ -1619,12 +1619,20 @@
   }
 
   function renderPolygonTab() {
+    const recCorsiD = state.records.corsiDirect ? `${state.records.corsiDirect} пл.` : "—";
+    const recCorsiR = state.records.corsiReverse ? `${state.records.corsiReverse} пл.` : "—";
+    const recSchulte5 = state.records.schulte5Ms ? `${(state.records.schulte5Ms / 1000).toFixed(1)} с` : "—";
+    const recGorbov = state.records.gorbovMs ? `${(state.records.gorbovMs / 1000).toFixed(1)} с` : "—";
+
     const tracks = [
       { key: "speed", attr: "pvt-track", name: "Скорость реакции (PVT)", payoff: "Чистый тест внимания в миллисекундах — проверяй, как сон меняет твой темп.", foot: `ЗАМЕРОВ: ${state.pvtHistory.length}`, cta: "ЗАМЕРИТЬ →" },
       { key: "calc", attr: "calc", name: "Холодный расчёт", payoff: "Скидки, проценты, переплаты по рассрочке и ползунок оценки.", foot: "СВОБОДНЫЙ СЕТ · 4 РАУНДА", cta: "НАЧАТЬ →" },
       { key: "fact", attr: "fact", name: "Чистый факт", payoff: "Починка обрезанных графиков, проверка заголовков и статистики.", foot: "ШКАЛА ГРАФИКА + 3 КЕЙСА", cta: "НАЧАТЬ →" },
       { key: "speech", attr: "speech", name: "Точная мысль", payoff: "Вычёркивание воды и канцелярита + смысл сложных слов.", foot: "СЖАТИЕ ТЕКСТА + 3 КЕЙСА", cta: "НАЧАТЬ →" },
-      { key: "focus", attr: "focus-menu", name: "Выдержка и память", payoff: "Поиск сбоя 4×4, Анти-приманка, Матрицы 3×3 и Dual N-Back со звуком.", foot: "4 РЕЖИМА НА ВЫБОР", cta: "ОТКРЫТЬ →" }
+      { key: "focus", attr: "focus-menu", name: "Выдержка и память", payoff: "Поиск сбоя 4×4, Анти-приманка, Матрицы 3×3 и Dual N-Back со звуком.", foot: "4 РЕЖИМА НА ВЫБОР", cta: "ОТКРЫТЬ →" },
+      { key: "focus", attr: "corsi", name: "Светлячок (Corsi)", payoff: "Пространственная память: повторяй вспышки плиток по порядку или задом наперёд.", foot: `РЕКОРД: ${recCorsiD} / ${recCorsiR}`, cta: "ЗАПУСТИТЬ →" },
+      { key: "focus", attr: "stroop", name: "Струп-переключатель", payoff: "Торможение импульса: правило резко переключается между цветом букв и словом.", foot: `РЕКОРД: ${state.records.stroopScore ? `${state.records.stroopScore} ОЧК.` : "ПОКА НЕТ"} · 20 ШАГОВ`, cta: "СТАРТ →" },
+      { key: "speed", attr: "schulte", name: "Таблица Шульте / Горбова", payoff: "Скорость поиска чисел периферийным зрением: сетки 4×4, 5×5 и ряд Горбова.", foot: `5×5: ${recSchulte5} · ГОРБОВ: ${recGorbov}`, cta: "НА РЕКОРД →" }
     ];
 
     const lastPvt = state.pvtHistory[state.pvtHistory.length - 1];
@@ -1681,15 +1689,6 @@
         <span class="section-meta">вне очереди трассы</span>
       </div>
 
-      <button class="survival-banner" data-action="survival" type="button">
-        <div class="survival-banner-top">
-          <span class="mini-tile-kicker" style="color:var(--accent);">БЕСКОНЕЧНЫЙ РЕЖИМ · 3 ЖИЗНИ ♥♥♥</span>
-          <span class="survival-rec-pill">${state.records.survivalWave ? `Рекорд: волна ${state.records.survivalWave}` : "На рекорд"}</span>
-        </div>
-        <div class="survival-banner-title">🔥 Выживание: микс без финала</div>
-        <div class="survival-banner-sub">Счёт, чат-ловушки, матрицы, сбой 4×4 и Струп — каждые 5 волн сложнее</div>
-      </button>
-
       <div class="split-row">
         <button class="mini-tile blitz-tile" data-action="blitz" type="button">
           <span class="mini-tile-kicker" style="color:var(--accent);">На время · 45 сек</span>
@@ -1700,24 +1699,6 @@
           <span class="mini-tile-kicker" style="color:var(--ice);">Соревнование</span>
           <span class="mini-tile-title">⚔️ Дуэль по сиду</span>
           <span class="mini-tile-sub">${lastPvt ? `PVT: ${lastPvt.medianMs} мс` : "Общий код раунда"}</span>
-        </button>
-      </div>
-
-      <div class="trio-grid">
-        <button class="trio-tile" data-action="corsi" type="button">
-          <span class="trio-kicker" style="color:var(--ice);">ПАМЯТЬ</span>
-          <span class="trio-title">✨ Светлячок</span>
-          <span class="trio-sub">${state.records.corsiDirect || state.records.corsiReverse ? `Рекорд: ${state.records.corsiDirect || "—"}/${state.records.corsiReverse || "—"}` : "Прямой и обратный"}</span>
-        </button>
-        <button class="trio-tile" data-action="stroop" type="button">
-          <span class="trio-kicker" style="color:var(--gold);">КОНТРОЛЬ</span>
-          <span class="trio-title">🎨 Струп-смена</span>
-          <span class="trio-sub">${state.records.stroopScore ? `${state.records.stroopScore} очк.` : "Смена правила"}</span>
-        </button>
-        <button class="trio-tile" data-action="schulte" type="button">
-          <span class="trio-kicker" style="color:var(--ok);">СКАН</span>
-          <span class="trio-title">🔢 Шульте</span>
-          <span class="trio-sub">${state.records.schulte5Ms ? `${(state.records.schulte5Ms / 1000).toFixed(1)} с (5×5)` : "4×4 · 5×5 · Горбов"}</span>
         </button>
       </div>
 
@@ -1956,12 +1937,12 @@
         </div>
         <div class="records-grid">
           <div class="record-cell">
-            <span class="record-lbl">Выживание</span>
-            <strong class="record-val" style="color:var(--accent);">${state.records.survivalWave ? `Волна ${state.records.survivalWave}` : "—"}</strong>
+            <span class="record-lbl">Светлячок (1→N)</span>
+            <strong class="record-val" style="color:var(--ice);">${state.records.corsiDirect ? `${state.records.corsiDirect} пл.` : "—"}</strong>
           </div>
           <div class="record-cell">
-            <span class="record-lbl">Светлячок</span>
-            <strong class="record-val">${state.records.corsiDirect || state.records.corsiReverse ? `${state.records.corsiDirect || "—"}/${state.records.corsiReverse || "—"}` : "—"}</strong>
+            <span class="record-lbl">Светлячок (N→1)</span>
+            <strong class="record-val" style="color:var(--accent);">${state.records.corsiReverse ? `${state.records.corsiReverse} пл.` : "—"}</strong>
           </div>
           <div class="record-cell">
             <span class="record-lbl">Шульте 5×5</span>
@@ -2144,10 +2125,6 @@
         const act = el.getAttribute("data-action");
         if (act === "duel") launchDuel();
         else if (act === "blitz") launchBlitz(null);
-        else if (act === "corsi") launchCorsi();
-        else if (act === "stroop") launchStroopSwitch();
-        else if (act === "schulte") launchSchulte();
-        else if (act === "survival") launchSurvival();
       };
     });
 
@@ -2188,6 +2165,9 @@
           runMixedSession("ПОЛИГОН · РЕЧЬ", "Ясность и смысл", rounds, null);
         } else if (t === "focus-menu") openFocusMenu();
         else if (t === "pvt-track") launchPVT(5);
+        else if (t === "corsi") launchCorsi();
+        else if (t === "stroop") launchStroopSwitch();
+        else if (t === "schulte") launchSchulte();
       };
     });
 
@@ -4701,336 +4681,6 @@
     }
 
     renderIntro();
-  }
-
-  // --- 11. Endless Procedural Survival ("Выживание · 3 жизни") ---
-  function launchSurvival() {
-    const waveKinds = ["calc", "chat-trap", "truth-trap", "matrix", "odd-one", "pair-match", "stroop"];
-    let wave = 1;
-    let wavesCleared = 0;
-    let lives = 3;
-    let combo = 0;
-    let maxCombo = 0;
-    let earnedXp = 0;
-    let bonusSparks = 0;
-    let prevKind = "";
-    let waveIv = null;
-    openModal("БЕСКОНЕЧНЫЙ МАРАФОН · 3 ЖИЗНИ", "Выживание", true);
-
-    function stopWaveClock() {
-      if (waveIv) { clearInterval(waveIv); waveIv = null; }
-    }
-
-    function renderHearts() {
-      return [0, 1, 2].map((i) => `<span class="surv-heart ${i < lives ? "alive" : "lost"}">♥</span>`).join("");
-    }
-
-    function finishSurvival() {
-      stopWaveClock();
-      setModalProgress(1, wavesCleared > 0);
-      setBlitzTimer(null);
-      const isNewRec = wavesCleared > (state.records.survivalWave || 0);
-      if (isNewRec) state.records.survivalWave = wavesCleared;
-      if (wavesCleared > 0) state.sparks = (state.sparks || 0) + 5;
-      const streakRes = wavesCleared > 0 ? markDailyExerciseDone() : { extended: false, prevStreak: state.streak, newStreak: state.streak };
-      saveState();
-      sfx("win");
-      if (wavesCleared >= 3) launchConfetti();
-      haptic("success");
-      const fin = setModalScene(`
-        ${renderStreakFlameScene(streakRes)}
-        <div class="hero-card" ${isNewRec ? 'style="border-color:var(--gold);"' : ""}>
-          <div class="hero-tag" ${isNewRec ? 'style="color:var(--gold);"' : ""}>
-            ${isNewRec && wavesCleared > 0 ? "👑 НОВЫЙ РЕКОРД" : "ЗАБЕГ ЗАВЕРШЁН"} · +${(wavesCleared > 0 ? 5 : 0) + bonusSparks} ✦
-          </div>
-          <div class="big-num">${wavesCleared} <span style="font-size:16px;color:var(--text-2);">волн пройдено</span></div>
-          <p class="hero-lead">Максимальное комбо: <strong>x${maxCombo}</strong> · Рекорд: <strong>волна ${state.records.survivalWave}</strong>.</p>
-        </div>
-        ${renderFinaleAccuracy(earnedXp, wavesCleared + 3 > 0 ? Math.round((wavesCleared / (wavesCleared + 3)) * 100) : 0, `x${maxCombo}`, true)}
-        <div style="display:flex;flex-direction:column;gap:8px;width:100%;">
-          <button class="btn-primary" id="survDone" type="button">Забрать опыт</button>
-          <button class="btn-secondary" id="survRetry" type="button">Снова в Выживание</button>
-        </div>
-      `, true);
-      fin.querySelector("#survDone").onclick = () => { sfx("tap"); closeModal(); };
-      fin.querySelector("#survRetry").onclick = () => { sfx("tap"); launchSurvival(); };
-    }
-
-    function nextWave() {
-      stopWaveClock();
-      if (lives <= 0) { finishSurvival(); return; }
-      const tier = Math.min(4, 1 + Math.floor((wave - 1) / 5));
-      const pool = waveKinds.filter((k) => k !== prevKind);
-      const kind = pool[Math.floor(Math.random() * pool.length)];
-      prevKind = kind;
-      const seed = `surv-${wave}-${Date.now()}-${Math.random()}`;
-      const baseSec = tier === 1 ? 18 : tier === 2 ? 15 : tier === 3 ? 13 : 10;
-      const limitSec = kind === "pair-match" ? baseSec + 6 : kind === "stroop" ? Math.max(5, Math.round(baseSec * 0.45)) : baseSec;
-      let secLeft = limitSec;
-      let waveDone = false;
-      setModalProgress(((wave - 1) % 5) / 5, wave > 1);
-      setBlitzTimer(`${secLeft}с`);
-
-      let innerHtml = "";
-      let roundItem = null;
-      let trackKey = "focus";
-      let explainFallback = "Смотри на цифры, условия и правило без спешки.";
-
-      if (kind === "calc") {
-        roundItem = GEN.generateCalcScenario(seed, tier);
-        trackKey = "calc";
-        explainFallback = roundItem.explain;
-        innerHtml = `
-          <div class="prompt-card">
-            <p class="prompt-main">${roundItem.prompt}</p>
-            ${renderVisual(roundItem.visual)}
-          </div>
-          <div class="choices-col">${roundItem.options.map((opt, oi) => `<button type="button" class="choice-btn" data-oi="${oi}">${opt}</button>`).join("")}</div>
-        `;
-      } else if (kind === "chat-trap") {
-        roundItem = GEN.generateChatTrap(seed, tier);
-        trackKey = "fact";
-        explainFallback = roundItem.explain;
-        innerHtml = `
-          <div class="prompt-card" style="padding:11px 13px;"><p class="prompt-main" style="font-size:14.5px;margin:0;">${roundItem.prompt}</p></div>
-          <div class="chat-thread">
-            ${roundItem.messages.map((m, mi) => `
-              <button type="button" class="chat-bubble ${m.side === "out" ? "out" : "in"}" data-cmsg="${mi}">
-                <span class="chat-meta"><span>${m.sender}</span><span>${m.time}</span></span>
-                <span class="chat-text">${m.text}</span>
-              </button>
-            `).join("")}
-          </div>
-        `;
-      } else if (kind === "truth-trap") {
-        roundItem = GEN.generateTruthTrap(seed);
-        trackKey = "fact";
-        explainFallback = roundItem.explain;
-        innerHtml = `
-          <div class="prompt-card"><p class="prompt-main">${roundItem.statement}</p>${renderVisual(roundItem.visual)}</div>
-          <div class="truth-grid">
-            <button type="button" class="truth-btn" data-stf="1"><span style="font-size:22px;">✓</span><span>Правда</span></button>
-            <button type="button" class="truth-btn" data-stf="0"><span style="font-size:22px;">✕</span><span>Ловушка</span></button>
-          </div>
-        `;
-      } else if (kind === "matrix") {
-        roundItem = GEN.generateMatrixSet(1, seed, tier)[0];
-        trackKey = "focus";
-        explainFallback = roundItem.rule;
-        innerHtml = `
-          <div class="matrix-grid">${roundItem.cells.map((c) => `<div class="matrix-cell ${c === null ? "missing" : ""}">${GEN.renderCellSvg(c)}</div>`).join("")}</div>
-          <div class="options-grid-4">${roundItem.options.map((opt, oi) => `<button type="button" class="option-svg-btn" data-opt="${oi}">${GEN.renderCellSvg(opt)}</button>`).join("")}</div>
-        `;
-      } else if (kind === "odd-one") {
-        roundItem = GEN.generateOddOneOut(1, seed)[0];
-        trackKey = "focus";
-        explainFallback = "Одна ячейка нарушает поворот, число точек или позицию.";
-        innerHtml = `
-          <div class="odd-grid">${roundItem.cells.map((c, ci) => `<button type="button" class="odd-cell" data-ci="${ci}">${GEN.renderCellSvg(c)}</button>`).join("")}</div>
-        `;
-      } else if (kind === "pair-match") {
-        roundItem = GEN.generatePairMatch(seed, tier);
-        trackKey = "speech";
-        explainFallback = roundItem.explain;
-        const leftItems = roundItem.pairs.map((pair, idx) => ({ text: pair[0], id: idx })).sort(() => Math.random() - 0.5);
-        const rightItems = roundItem.pairs.map((pair, idx) => ({ text: pair[1], id: idx })).sort(() => Math.random() - 0.5);
-        roundItem._left = leftItems;
-        roundItem._right = rightItems;
-        innerHtml = `
-          <div class="prompt-card" style="padding:11px 13px;"><p class="prompt-main" style="font-size:14.5px;margin:0;">${roundItem.prompt}</p></div>
-          <div class="pairs-board">
-            <div class="pairs-col">${leftItems.map((it, di) => `<button type="button" class="pair-tile" data-sl="${di}">${it.text}</button>`).join("")}</div>
-            <div class="pairs-col">${rightItems.map((it, di) => `<button type="button" class="pair-tile" data-sr="${di}">${it.text}</button>`).join("")}</div>
-          </div>
-        `;
-      } else {
-        roundItem = GEN.generateStroopCard(seed);
-        trackKey = "focus";
-        explainFallback = roundItem.rule === "ink" ? "Нужен цвет букв, а не смысл слова." : "Нужно само слово, а не цвет букв.";
-        innerHtml = `
-          <div class="stroop-rule-pill ${roundItem.rule}">${roundItem.ruleLabel}</div>
-          <div class="prompt-card stroop-stage"><div class="stroop-word" style="color:${roundItem.displayHex};">${roundItem.displayWord}</div></div>
-          <div class="stroop-grid-4">
-            ${roundItem.colors.map((c) => `<button type="button" class="stroop-color-btn" data-sk="${c.key}"><span class="stroop-dot" style="background:${c.hex};"></span><span>${c.word}</span></button>`).join("")}
-          </div>
-        `;
-      }
-
-      const pane = setModalScene(`
-        <div class="surv-hud">
-          <div class="surv-hearts">${renderHearts()}</div>
-          <div class="surv-wave-pill">ВОЛНА ${wave} · УР. ${tier}</div>
-        </div>
-        ${innerHtml}
-        <div id="survOutcomeSlot"></div>
-      `, wave > 1);
-
-      function handleWaveResult(ok, customExplain) {
-        if (waveDone) return;
-        waveDone = true;
-        stopWaveClock();
-        setBlitzTimer(null);
-        if (ok) {
-          wavesCleared += 1;
-          combo += 1;
-          if (combo > maxCombo) maxCombo = combo;
-          earnedXp += awardStepXp(trackKey, true, combo).gain;
-          if (wavesCleared % 5 === 0) {
-            bonusSparks += 3;
-            state.sparks = (state.sparks || 0) + 3;
-            saveState();
-            showToast(`🔥 ${wavesCleared} волн! +3 ✦ Искры · Уровень вырос`);
-          }
-          setComboBadge(combo);
-          sfx("ok", combo);
-          haptic("light");
-          wave += 1;
-          regTimeout(nextWave, 380);
-        } else {
-          lives -= 1;
-          combo = 0;
-          setComboBadge(0);
-          earnedXp += awardStepXp(trackKey, false, 0).gain;
-          sfx("err");
-          haptic("error");
-          const heartsEl = pane.querySelector(".surv-hearts");
-          if (heartsEl) heartsEl.innerHTML = renderHearts();
-          if (lives <= 0) {
-            regTimeout(finishSurvival, 520);
-          } else {
-            const slot = pane.querySelector("#survOutcomeSlot");
-            slot.innerHTML = `
-              <div class="surv-hurt-card">
-                <div style="font-weight:800;color:var(--err);margin-bottom:4px;">Минус жизнь · осталось ${lives} ♥</div>
-                <div style="font-size:12.5px;color:var(--text-2);line-height:1.4;margin-bottom:10px;">${customExplain || explainFallback}</div>
-                <button type="button" class="btn-primary err-btn" id="survNextBtn">К волне ${wave + 1} →</button>
-              </div>
-            `;
-            pane.querySelector("#survNextBtn").onclick = () => { sfx("tap"); wave += 1; nextWave(); };
-          }
-        }
-      }
-
-      waveIv = regInterval(() => {
-        secLeft -= 1;
-        setBlitzTimer(`${Math.max(0, secLeft)}с`);
-        if (secLeft <= 0) handleWaveResult(false, "Время на волну вышло!");
-      }, 1000);
-
-      if (kind === "calc") {
-        pane.querySelectorAll("[data-oi]").forEach((btn) => {
-          btn.onclick = () => {
-            if (waveDone) return;
-            const pick = parseInt(btn.getAttribute("data-oi"), 10);
-            const ok = pick === roundItem.correct;
-            pane.querySelectorAll("[data-oi]").forEach((b, bi) => {
-              if (bi === roundItem.correct) b.classList.add("correct");
-              else if (bi === pick && !ok) b.classList.add("wrong");
-            });
-            handleWaveResult(ok, roundItem.explain);
-          };
-        });
-      } else if (kind === "chat-trap") {
-        pane.querySelectorAll("[data-cmsg]").forEach((btn) => {
-          btn.onclick = () => {
-            if (waveDone) return;
-            const pick = parseInt(btn.getAttribute("data-cmsg"), 10);
-            const ok = pick === roundItem.trapIdx;
-            pane.querySelectorAll("[data-cmsg]").forEach((b, bi) => {
-              if (bi === roundItem.trapIdx) b.classList.add("correct");
-              else if (bi === pick && !ok) b.classList.add("wrong");
-            });
-            handleWaveResult(ok, roundItem.explain);
-          };
-        });
-      } else if (kind === "truth-trap") {
-        pane.querySelectorAll("[data-stf]").forEach((btn) => {
-          btn.onclick = () => {
-            if (waveDone) return;
-            const ok = (btn.getAttribute("data-stf") === "1") === roundItem.isTruth;
-            btn.classList.add(ok ? "correct" : "wrong");
-            handleWaveResult(ok, roundItem.explain);
-          };
-        });
-      } else if (kind === "matrix") {
-        pane.querySelectorAll("[data-opt]").forEach((btn) => {
-          btn.onclick = () => {
-            if (waveDone) return;
-            const pick = parseInt(btn.getAttribute("data-opt"), 10);
-            const ok = pick === roundItem.correct;
-            pane.querySelectorAll("[data-opt]").forEach((b, bi) => {
-              if (bi === roundItem.correct) b.classList.add("correct");
-              else if (bi === pick && !ok) b.classList.add("wrong");
-            });
-            handleWaveResult(ok, roundItem.rule);
-          };
-        });
-      } else if (kind === "odd-one") {
-        pane.querySelectorAll("[data-ci]").forEach((btn) => {
-          btn.onclick = () => {
-            if (waveDone) return;
-            const pick = parseInt(btn.getAttribute("data-ci"), 10);
-            const ok = pick === roundItem.oddIdx;
-            btn.classList.add(ok ? "flash-ok" : "flash-err");
-            handleWaveResult(ok, explainFallback);
-          };
-        });
-      } else if (kind === "pair-match") {
-        let selLeft = null;
-        let matched = 0;
-        let mistakes = 0;
-        pane.querySelectorAll("[data-sl]").forEach((btn) => {
-          btn.onclick = () => {
-            if (waveDone || btn.classList.contains("matched")) return;
-            pane.querySelectorAll("[data-sl]").forEach((b) => b.classList.remove("selected"));
-            btn.classList.add("selected");
-            selLeft = parseInt(btn.getAttribute("data-sl"), 10);
-            sfx("tap");
-          };
-        });
-        pane.querySelectorAll("[data-sr]").forEach((btn) => {
-          btn.onclick = () => {
-            if (waveDone || btn.classList.contains("matched") || selLeft === null) return;
-            const sr = parseInt(btn.getAttribute("data-sr"), 10);
-            const lBtn = pane.querySelector(`[data-sl="${selLeft}"]`);
-            if (roundItem._left[selLeft].id === roundItem._right[sr].id) {
-              lBtn.classList.remove("selected");
-              lBtn.classList.add("matched");
-              btn.classList.add("matched");
-              selLeft = null;
-              matched += 1;
-              sfx("ok", matched);
-              if (matched === roundItem.pairs.length) handleWaveResult(true, roundItem.explain);
-            } else {
-              mistakes += 1;
-              lBtn.classList.remove("selected");
-              selLeft = null;
-              triggerShake(btn);
-              sfx("err");
-              if (mistakes >= 2) handleWaveResult(false, "Две ошибки при подборе пар.");
-            }
-          };
-        });
-      } else {
-        pane.querySelectorAll("[data-sk]").forEach((btn) => {
-          btn.onclick = () => {
-            if (waveDone) return;
-            const ok = btn.getAttribute("data-sk") === roundItem.answerKey;
-            btn.classList.add(ok ? "flash-ok" : "flash-err");
-            handleWaveResult(ok, explainFallback);
-          };
-        });
-      }
-    }
-
-    const intro = setModalScene(`
-      <div class="prompt-card">
-        <div class="prompt-context" style="margin-bottom:6px;">РЕКОРД: ${state.records.survivalWave ? `ВОЛНА ${state.records.survivalWave}` : "ПЕРВЫЙ ЗАБЕГ"}</div>
-        <p class="prompt-main">3 жизни ♥♥♥ на бесконечную серию разных задач с таймером. Каждые 5 волн растут сложность и награда ✦.</p>
-      </div>
-      <button class="btn-primary" id="survStart" type="button">Начать Выживание</button>
-    `, false);
-    intro.querySelector("#survStart").onclick = () => { getAudioCtx(); sfx("tap"); nextWave(); };
   }
 
   // --- 8. 3-Phase Rigged SVG Chest & Art Gallery Inspection ---

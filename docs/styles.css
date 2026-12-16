@@ -1851,59 +1851,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26p
 }
 .duel-compare-row strong { color: var(--text); }
 
-/* === Cortex 6.0: Polygon Trainers, Chat-Trap, Order-Chain, Survival & Records === */
-.survival-banner {
-  width: 100%;
-  text-align: left;
-  padding: 13px 15px;
-  border-radius: 17px;
-  border: 2px solid rgba(235, 106, 66, 0.55);
-  background: linear-gradient(135deg, rgba(235, 106, 66, 0.16) 0%, var(--surface) 75%);
-  color: var(--text);
-  cursor: pointer;
-  margin-bottom: 10px;
-  box-shadow: inset 0 1px 0 var(--bevel), 0 4px 0 #090A0D;
-  transition: transform 0.1s ease;
-}
-.survival-banner:active { transform: translateY(2px); box-shadow: 0 2px 0 #090A0D; }
-.survival-banner-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
-.survival-rec-pill {
-  font-family: var(--mono);
-  font-size: 10.5px;
-  font-weight: 800;
-  color: var(--gold);
-  background: rgba(242, 184, 75, 0.14);
-  border: 1px solid rgba(242, 184, 75, 0.4);
-  border-radius: 999px;
-  padding: 2px 8px;
-}
-.survival-banner-title { font-size: 16px; font-weight: 800; margin-bottom: 2px; }
-.survival-banner-sub { font-size: 12px; color: var(--text-2); line-height: 1.35; }
-
-.trio-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-bottom: 12px;
-}
-.trio-tile {
-  text-align: left;
-  padding: 10px 9px;
-  border-radius: 14px;
-  border: 2px solid var(--border);
-  background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface) 100%);
-  color: var(--text);
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  box-shadow: inset 0 1px 0 var(--bevel), 0 4px 0 #090A0D;
-}
-.trio-tile:active { transform: translateY(2px); box-shadow: 0 2px 0 #090A0D; border-color: var(--accent); }
-.trio-kicker { font-family: var(--mono); font-size: 9.5px; font-weight: 800; letter-spacing: 0.04em; }
-.trio-title { font-size: 12.5px; font-weight: 800; line-height: 1.2; }
-.trio-sub { font-size: 10.5px; color: var(--text-2); line-height: 1.25; }
-
+/* === Cortex 6.0: Chat-Trap, Order-Chain, Corsi, Stroop, Schulte & Records === */
 .records-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -2107,28 +2055,6 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26p
   background: rgba(235, 106, 66, 0.65);
 }
 .schulte-cell.done-cell { opacity: 0.24; box-shadow: none; transform: scale(0.95); cursor: default; }
-
-/* Survival Mode HUD */
-.surv-hud { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.surv-hearts { display: flex; gap: 5px; font-size: 19px; line-height: 1; }
-.surv-heart.alive { color: var(--err); text-shadow: 0 0 8px rgba(229, 83, 83, 0.45); }
-.surv-heart.lost { color: var(--border); }
-.surv-wave-pill {
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 800;
-  color: var(--gold);
-  background: rgba(242, 184, 75, 0.12);
-  border: 1px solid rgba(242, 184, 75, 0.35);
-  border-radius: 999px;
-  padding: 4px 10px;
-}
-.surv-hurt-card {
-  border-radius: 14px;
-  border: 1.5px solid var(--err);
-  background: rgba(229, 83, 83, 0.1);
-  padding: 12px 13px;
-}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
