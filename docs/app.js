@@ -1070,6 +1070,7 @@
       return copy.slice(0, n);
     };
     const byId = (arr, ids) => ids.map((id) => arr.find((x) => x.id === id)).filter(Boolean);
+    const one = (arr, id, fallbackIdx = 0) => arr.find((x) => x.id === id) || arr[fallbackIdx] || arr[0];
 
     if (lessonId === "1-1") {
       const qs = byId(DATA.calcScenarios, ["calc-1", "calc-6", "calc-13", "calc-14"]);
@@ -1170,40 +1171,128 @@
     const cf = pick(DATA.chartFixTasks, 1)[0];
     const mat = GEN.generateMatrixSet(1, "mat-" + lessonId, Math.min(4, Math.ceil(chNum / 2)))[0];
 
+    if (lessonId === "4-2") {
+      return [
+        { kind: "quiz", track: "calc", label: "1/5 · НЕВОЗВРАТНЫЕ ТРАТЫ", item: one(DATA.calcScenarios, "calc-4", 3) },
+        { kind: "quiz", track: "fact", label: "2/5 · КИНОТЕАТР", item: one(DATA.factScenarios, "fact-16", 4) },
+        { kind: "quiz", track: "speech", label: "3/5 · СТАДНЫЙ ДОВОД", item: one(DATA.speechScenarios, "sp-22", 5) },
+        { kind: "quiz", track: "fact", label: "4/5 · ЯКОРЬ ЦЕНЫ", item: one(DATA.factScenarios, "fact-19", 6) },
+        { kind: "truth-trap", track: "fact", label: "5/5 · ИЛЛЮЗИЯ ТАРИФА", item: one(DATA.truthTrapTasks, "tf-22", 10) }
+      ];
+    }
+    if (lessonId === "4-3") {
+      const mats43 = GEN.generateMatrixSet(4, "c43-m-" + lessonId, 2);
+      const odd43 = GEN.generateOddOneOut(1, "c43-o-" + lessonId)[0];
+      return [
+        ...mats43.map((m, i) => ({ kind: "matrix", track: "focus", label: `МАТРИЦА ${i + 1}/5`, item: m })),
+        { kind: "odd-one", track: "focus", label: "5/5 · СКАН 4×4", item: odd43 }
+      ];
+    }
     if (chNum === 4) {
       return [
-        { kind: "quiz", track: "calc", label: "1/5 · РЕШЕНИЕ", item: DATA.calcScenarios[3] },
-        { kind: "quiz", track: "calc", label: "2/5 · ТАРИФЫ", item: DATA.calcScenarios[8] },
-        { kind: "matrix", track: "focus", label: "3/5 · МАТРИЦА", item: mat },
-        { kind: "truth-trap", track: "calc", label: "4/5 · ЛОВУШКА", item: DATA.truthTrapTasks[11] },
-        { kind: "slider-guess", track: "calc", label: "5/5 · ОЦЕНКА", item: GEN.generateSliderGuess("c4-" + lessonId, false) }
+        { kind: "quiz", track: "calc", label: "1/5 · РАССРОЧКА", item: one(DATA.calcScenarios, "calc-9", 8) },
+        { kind: "quiz", track: "fact", label: "2/5 · ЗНАМЕНАТЕЛЬ", item: one(DATA.factScenarios, "fact-15", 7) },
+        { kind: "quiz", track: "speech", label: "3/5 · ТОЧНОЕ СЛОВО", item: one(DATA.speechScenarios, "sp-17", 8) },
+        { kind: "matrix", track: "focus", label: "4/5 · МАТРИЦА", item: mat },
+        { kind: "slider-guess", track: "calc", label: "5/5 · ОЦЕНКА", item: GEN.generateSliderGuess("c44-" + lessonId, false) }
+      ];
+    }
+    if (lessonId === "5-2") {
+      return [
+        { kind: "quiz", track: "calc", label: "1/5 · КЕШБЭК И БАЛЛЫ", item: one(DATA.calcScenarios, "calc-19", 0) },
+        { kind: "quiz", track: "calc", label: "2/5 · ДОСТАВКА", item: one(DATA.calcScenarios, "calc-16", 1) },
+        { kind: "quiz", track: "calc", label: "3/5 · ПОДПИСКА", item: one(DATA.calcScenarios, "calc-15", 2) },
+        { kind: "slider-guess", track: "calc", label: "4/5 · СТРАХОВКА", item: one(DATA.sliderGuessTasks, "sg-4", 3) },
+        { kind: "quiz", track: "calc", label: "5/5 · СКРЫТЫЕ ПЛАТЕЖИ", item: GEN.generateCalcScenario("c52-" + lessonId, 3) }
+      ];
+    }
+    if (lessonId === "5-3") {
+      return [
+        { kind: "trim-text", track: "speech", label: "1/5 · ОТЧЁТ ЗА ДЕНЬ", item: one(DATA.trimTextTasks, "tt-10", 9) },
+        { kind: "trim-text", track: "speech", label: "2/5 · БАГ-РЕПОРТ", item: one(DATA.trimTextTasks, "tt-12", 11) },
+        { kind: "trim-text", track: "speech", label: "3/5 · ВАКАНСИЯ", item: one(DATA.trimTextTasks, "tt-13", 12) },
+        { kind: "trim-text", track: "speech", label: "4/5 · РЕЗЮМЕ", item: one(DATA.trimTextTasks, "tt-18", 17) },
+        { kind: "quiz", track: "speech", label: "5/5 · СРОК В ЧАТЕ", item: one(DATA.speechScenarios, "sp-11", 10) }
       ];
     }
     if (chNum === 5) {
       return [
-        { kind: "quiz", track: "calc", label: "1/5 · ПЕРЕПЛАТА", item: DATA.calcScenarios[16] || cPool[0] },
-        { kind: "trim-text", track: "speech", label: "2/5 · РЕДАКТУРА", item: trim },
-        { kind: "pair-match", track: "calc", label: "3/5 · ПАРЫ РАСЧЁТА", item: DATA.pairMatchTasks[4] },
-        { kind: "slider-guess", track: "calc", label: "4/5 · СКИДКИ", item: DATA.sliderGuessTasks[3] || GEN.generateSliderGuess("c5-" + lessonId, false) },
-        { kind: "quiz", track: "calc", label: "5/5 · МАРЖА", item: DATA.calcScenarios[17] || cPool[1] }
+        { kind: "pair-match", track: "calc", label: "1/5 · ПАРЫ РАСЧЁТА", item: one(DATA.pairMatchTasks, "pm-5", 4) },
+        { kind: "quiz", track: "calc", label: "2/5 · МАРЖА И НАЦЕНКА", item: one(DATA.calcScenarios, "calc-18", 0) },
+        { kind: "quiz", track: "calc", label: "3/5 · БАЗА СРАВНЕНИЯ", item: one(DATA.calcScenarios, "calc-21", 1) },
+        { kind: "quiz", track: "calc", label: "4/5 · ГОДОВОЙ БЮДЖЕТ", item: one(DATA.calcScenarios, "calc-22", 2) },
+        { kind: "slider-guess", track: "calc", label: "5/5 · ПАДЕНИЕ И РОСТ", item: one(DATA.sliderGuessTasks, "sg-3", 2) }
+      ];
+    }
+    if (lessonId === "6-2") {
+      return [
+        { kind: "quiz", track: "calc", label: "1/5 · ПРАВИЛО 72", item: one(DATA.calcScenarios, "calc-20", 4) },
+        { kind: "slider-guess", track: "calc", label: "2/5 · ОЦЕНКА РИСКА", item: GEN.generateSliderGuess("c62-s1", true) },
+        { kind: "quiz", track: "calc", label: "3/5 · УДВОЕНИЕ", item: one(DATA.calcScenarios, "calc-5", 4) },
+        { kind: "truth-trap", track: "calc", label: "4/5 · ОБРАТНЫЙ ПРОЦЕНТ", item: GEN.generateTruthTrap("c62-t") },
+        { kind: "slider-guess", track: "calc", label: "5/5 · ДВЕ СКИДКИ", item: GEN.generateSliderGuess("c62-s2", false) }
       ];
     }
     if (chNum === 6 && lessonId !== "6-1") {
       return [
-        { kind: "quiz", track: "calc", label: "1/5 · УДВОЕНИЕ", item: DATA.calcScenarios[19] || DATA.calcScenarios[4] },
-        { kind: "slider-guess", track: "calc", label: "2/5 · ПРОЦЕНТЫ", item: GEN.generateSliderGuess("c6-" + lessonId, true) },
-        { kind: "quiz", track: "calc", label: "3/5 · ТЕМП", item: GEN.generateCalcScenario("c6g-" + lessonId, 3) },
-        { kind: "truth-trap", track: "calc", label: "4/5 · БЫСТРЫЙ СЧЁТ", item: GEN.generateTruthTrap("c6t-" + lessonId) },
-        { kind: "matrix", track: "focus", label: "5/5 · ЛОГИКА", item: mat }
+        { kind: "quiz", track: "calc", label: "1/5 · СРЕДНЯЯ СКОРОСТЬ", item: one(DATA.calcScenarios, "calc-17", 0) },
+        { kind: "quiz", track: "calc", label: "2/5 · КОМИССИЯ", item: GEN.generateCalcScenario("c64-g1", 3) },
+        { kind: "truth-trap", track: "calc", label: "3/5 · +50% И −50%", item: one(DATA.truthTrapTasks, "tf-21", 0) },
+        { kind: "quiz", track: "calc", label: "4/5 · ИНФЛЯЦИЯ", item: GEN.generateCalcScenario("c64-g2", 4) },
+        { kind: "matrix", track: "focus", label: "5/5 · ЛОГИКА 3×3", item: mat }
+      ];
+    }
+    if (lessonId === "7-2") {
+      return [
+        { kind: "quiz", track: "fact", label: "1/5 · ОШИБКА ВЫЖИВШЕГО", item: one(DATA.factScenarios, "fact-5", 4) },
+        { kind: "quiz", track: "fact", label: "2/5 · ПРИЧИНА И СВЯЗЬ", item: one(DATA.factScenarios, "fact-6", 5) },
+        { kind: "quiz", track: "fact", label: "3/5 · ОТКАТ К НОРМЕ", item: one(DATA.factScenarios, "fact-14", 13) },
+        { kind: "quiz", track: "fact", label: "4/5 · ПАРАДОКС СИМПСОНА", item: one(DATA.factScenarios, "fact-17", 0) },
+        { kind: "quiz", track: "fact", label: "5/5 · ТИШИНА НУЛЕЙ", item: one(DATA.factScenarios, "fact-18", 1) }
+      ];
+    }
+    if (lessonId === "7-3") {
+      const mats73 = GEN.generateMatrixSet(4, "c73-m-" + lessonId, 4);
+      const odd73 = GEN.generateOddOneOut(1, "c73-o-" + lessonId)[0];
+      return [
+        ...mats73.map((m, i) => ({ kind: "matrix", track: "focus", label: `МАТРИЦА ${i + 1}/5 · ПРОФИ`, item: m })),
+        { kind: "odd-one", track: "focus", label: "5/5 · СКАН 4×4", item: odd73 }
       ];
     }
     if (chNum === 7) {
       return [
-        { kind: "quiz", track: "fact", label: "1/5 · СКРЫТАЯ ГРУППА", item: DATA.factScenarios[16] || DATA.factScenarios[4] },
-        { kind: "quiz", track: "fact", label: "2/5 · НЕВОЗВРАТНЫЕ ТРАТЫ", item: DATA.factScenarios[15] || DATA.factScenarios[5] },
-        { kind: "pair-match", track: "fact", label: "3/5 · НАУКА О МОЗГЕ", item: DATA.pairMatchTasks[6] },
-        { kind: "matrix", track: "focus", label: "4/5 · МАТРИЦА", item: GEN.generateMatrixSet(1, "c7-m-" + lessonId, 4)[0] },
-        { kind: "quiz", track: "fact", label: "5/5 · ЛОЖНАЯ ТОЧНОСТЬ", item: DATA.factScenarios[19] || DATA.factScenarios[13] }
+        { kind: "pair-match", track: "fact", label: "1/5 · ГИГИЕНА МОЗГА", item: one(DATA.pairMatchTasks, "pm-7", 6) },
+        { kind: "quiz", track: "fact", label: "2/5 · КОНТРОЛЬ ПЛАЦЕБО", item: one(DATA.factScenarios, "fact-4", 3) },
+        { kind: "truth-trap", track: "fact", label: "3/5 · НЕДОСЫП И РЕАКЦИЯ", item: one(DATA.truthTrapTasks, "tf-5", 4) },
+        { kind: "truth-trap", track: "fact", label: "4/5 · ЭФФЕКТ ТЕСТА", item: one(DATA.truthTrapTasks, "tf-19", 18) },
+        { kind: "truth-trap", track: "fact", label: "5/5 · ЛЕНТА ПЕРЕД СНОМ", item: one(DATA.truthTrapTasks, "tf-23", 22) }
+      ];
+    }
+    if (lessonId === "8-1") {
+      return [
+        { kind: "pair-match", track: "speech", label: "1/5 · ПАРЫ ПЕРЕГОВОРОВ", item: one(DATA.pairMatchTasks, "pm-8", 7) },
+        { kind: "quiz", track: "speech", label: "2/5 · ЗАЩИТА ЦЕНЫ", item: one(DATA.speechScenarios, "sp-16", 15) },
+        { kind: "quiz", track: "speech", label: "3/5 · ПОДМЕНА ТЕЗИСА", item: one(DATA.speechScenarios, "sp-19", 16) },
+        { kind: "quiz", track: "speech", label: "4/5 · ЛОЖНАЯ РАЗВИЛКА", item: one(DATA.speechScenarios, "sp-20", 17) },
+        { kind: "quiz", track: "speech", label: "5/5 · ДЕЛОВОЙ ТОН", item: one(DATA.speechScenarios, "sp-21", 18) }
+      ];
+    }
+    if (lessonId === "8-2") {
+      return [
+        { kind: "chart-fix", track: "fact", label: "1/5 · ПОЧИНИ ОСИ", item: one(DATA.chartFixTasks, "cf-6", 0) },
+        { kind: "slider-guess", track: "calc", label: "2/5 · РЕДКИЙ ШАНС", item: one(DATA.sliderGuessTasks, "sg-1", 0) },
+        { kind: "trim-text", track: "speech", label: "3/5 · ЧЁТКИЙ АПДЕЙТ", item: one(DATA.trimTextTasks, "tt-19", 0) },
+        { kind: "quiz", track: "fact", label: "4/5 · ЛОЖНАЯ ТОЧНОСТЬ", item: one(DATA.factScenarios, "fact-20", 0) },
+        { kind: "quiz", track: "speech", label: "5/5 · ПАРОНИМЫ", item: one(DATA.speechScenarios, "sp-18", 0) }
+      ];
+    }
+    if (chNum === 8) {
+      return [
+        { kind: "quiz", track: "calc", label: "1/5 · ПРОФИ-РАСЧЁТ", item: GEN.generateCalcScenario("c84-c-" + lessonId, 4) },
+        { kind: "quiz", track: "fact", label: "2/5 · СКРЫТАЯ ГРУППА", item: one(DATA.factScenarios, "fact-17", 0) },
+        { kind: "quiz", track: "speech", label: "3/5 · ПОДМЕНА В СПОРЕ", item: one(DATA.speechScenarios, "sp-19", 0) },
+        { kind: "matrix", track: "focus", label: "4/5 · МАТРИЦА ПРОФИ", item: GEN.generateMatrixSet(1, "c84-m-" + lessonId, 4)[0] },
+        { kind: "truth-trap", track: "calc", label: "5/5 · ФИНАЛЬНЫЙ ТЕЗИС", item: one(DATA.truthTrapTasks, "tf-24", 0) }
       ];
     }
     const tier = Math.min(4, Math.ceil(chNum / 2));
@@ -2035,8 +2124,9 @@
       shareBtn.onclick = () => {
         sfx("tap");
         haptic("light");
-        const bestPvt = state.pvtHistory.length
-          ? `${Math.min(...state.pvtHistory.map((p) => p.avg))} мс`
+        const validPvt = state.pvtHistory.map((p) => Number(p && (p.medianMs ?? p.avg))).filter((n) => Number.isFinite(n) && n > 0);
+        const bestPvt = validPvt.length
+          ? `${Math.min(...validPvt)} мс`
           : "—";
         const msg = `Cortex · Серия: ${state.streak} дн. · Опыт: ${totalXp(state)} XP · Идеально: ${state.campaign.perfect.length} · Лучшая реакция: ${bestPvt}`;
         shareTextOrUrl(msg, getShareUrl(null));
@@ -3381,53 +3471,7 @@
     });
   }
 
-  // --- 6b. Goal Survey & Custom Playlist Programs ---
-  function openGoalSurveyModal(fromPolygon) {
-    openModal("ПЕРСОНАЛИЗАЦИЯ · 1 ШАГ", "Зачем тебе Cortex?", false);
-    const pane = setModalScene(`
-      <p style="margin:0 0 12px;font-size:13.5px;color:var(--text-2);line-height:1.45;">
-        Выбери главную цель — сразу соберём твою первую программу тренировок во вкладке «Полигон».
-      </p>
-      <div class="goal-list">
-        ${GOAL_OPTIONS.map((g) => `
-          <button type="button" class="goal-card" data-pick-goal="${g.key}">
-            <div>
-              <div class="goal-title">${g.title}</div>
-              <div class="goal-sub">${g.sub}</div>
-            </div>
-            <span class="goal-arrow">→</span>
-          </button>
-        `).join("")}
-      </div>
-      <button type="button" class="btn-secondary" id="btnGoalSkip" style="margin-top:6px;">
-        ${fromPolygon ? "Отмена" : "Пропустить"}
-      </button>
-    `, false);
-
-    pane.querySelectorAll("[data-pick-goal]").forEach((btn) => {
-      btn.onclick = () => {
-        const gKey = btn.getAttribute("data-pick-goal");
-        state.goal = gKey;
-        state.goalDismissed = false;
-        ensureStarterProgram(gKey);
-        saveState();
-        trackEvent("onboarding_goal", { goal: gKey });
-        sfx("ok", 1);
-        haptic("success");
-        showToast("Программа собрана во вкладке «Полигон»!");
-        closeModal();
-      };
-    });
-
-    pane.querySelector("#btnGoalSkip").onclick = () => {
-      if (!fromPolygon) {
-        state.goalDismissed = true;
-        saveState();
-      }
-      sfx("tap");
-      closeModal();
-    };
-  }
+  // --- 6b. Custom Playlist Programs ---
 
   function buildRoundFromBlock(blockId, idxLabel) {
     if (blockId === "calc") {
@@ -3517,6 +3561,8 @@
     const gallery = DATA.artGallery || [];
 
     function renderBuilder() {
+      const modalBody = document.getElementById("modalBody");
+      const prevScroll = modalBody ? modalBody.scrollTop : 0;
       const coverSrc = getProgramCoverSrc(draft, draft.customImg);
       const roundsCount = draft.tempo === "dense" ? draft.blocks.length * 2 : draft.blocks.length;
       const pane = setModalScene(`
@@ -3583,6 +3629,7 @@
         <button class="btn-primary" id="pbSave" type="button">${existing ? "Сохранить изменения" : "Создать программу"}</button>
         ${existing ? `<button class="btn-secondary" id="pbDelete" type="button" style="color:var(--err);border-color:rgba(229,83,83,0.4);">Удалить программу</button>` : ""}
       `, false);
+      if (modalBody && prevScroll > 0) modalBody.scrollTop = prevScroll;
 
       const titleInp = pane.querySelector("#pbTitleInput");
       titleInp.oninput = () => {
