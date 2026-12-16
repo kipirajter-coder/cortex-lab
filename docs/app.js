@@ -12,6 +12,10 @@
     return !!(tg && tg.CloudStorage && tg.isVersionAtLeast && tg.isVersionAtLeast("6.9"));
   }
 
+  function reducedMotion() {
+    return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+
   const DEFAULT_STATE = {
     onboarded: false,
     soundEnabled: true,
@@ -27,12 +31,12 @@
       chestClaimed: false
     },
     campaign: {
-      completed: [],      // e.g. ["1-1", "1-2"]
-      perfect: [],        // e.g. ["1-1"]
-      claimedChests: []   // e.g. ["ch1"]
+      completed: [],
+      perfect: [],
+      claimedChests: []
     },
     checkin: {
-      sleepBucket: "6-7", // "<6" | "6-7" | "7-8" | "8+"
+      sleepBucket: "6-7",
       screenBucket: "1-2",
       workout: false,
       creatine: false
@@ -57,19 +61,44 @@
   let activeIntervals = [];
   let confettiRaf = null;
   let shouldScrollActive = true;
+  let lastRenderedTab = "";
   let audioCtx = null;
 
-  // --- Campaign Chapters Definition (8 Chapters + Infinite Arena) ---
+  // --- Campaign Chapters Definition (8 Chapters + Color Profiles) ---
   const CHAPTER_META = [
-    { num: 1, title: "Холодный старт", sub: "Базовые скидки, бытовые числа и импульс", artId: "art-1" },
-    { num: 2, title: "Фильтр шума", sub: "Шкалы графиков и уловки рекламы", artId: "art-2" },
-    { num: 3, title: "Ясная речь", sub: "Сжатие текста и точный смысл слов", artId: "art-3" },
-    { num: 4, title: "Против толпы", sub: "Стадные решения, анти-приманка и матрицы", artId: "art-4" },
-    { num: 5, title: "Экономика внимания", sub: "Тарифы-приманки, поиск сбоя и тезисы", artId: "art-5" },
-    { num: 6, title: "Цена шанса", sub: "Сложный рост, редкие события и блиц", artId: "art-6" },
-    { num: 7, title: "Скрытые связи", sub: "Ошибка выжившего и Dual N-Back", artId: "art-7" },
-    { num: 8, title: "Мастер ясности", sub: "Комплексные кейсы и финальный блиц", artId: "art-8" }
+    { num: 1, title: "Холодный старт", sub: "Базовые скидки, бытовые числа и импульс", artId: "art-1", color: "#E8A838" },
+    { num: 2, title: "Фильтр шума", sub: "Шкалы графиков и уловки рекламы", artId: "art-2", color: "#E25B5B" },
+    { num: 3, title: "Ясная речь", sub: "Сжатие текста и точный смысл слов", artId: "art-3", color: "#EB6A42" },
+    { num: 4, title: "Против толпы", sub: "Стадные решения, анти-приманка и матрицы", artId: "art-4", color: "#4FA8E8" },
+    { num: 5, title: "Экономика внимания", sub: "Тарифы-приманки, поиск сбоя и тезисы", artId: "art-5", color: "#F5B041" },
+    { num: 6, title: "Цена шанса", sub: "Сложный рост, редкие события и блиц", artId: "art-6", color: "#7C96D6" },
+    { num: 7, title: "Скрытые связи", sub: "Ошибка выжившего и Dual N-Back", artId: "art-7", color: "#36B37E" },
+    { num: 8, title: "Мастер ясности", sub: "Комплексные кейсы и финальный блиц", artId: "art-8", color: "#A678E8" }
   ];
+
+  // --- Vector SVG Icons ---
+  function nodeIconSvg(kind) {
+    const stroke = "currentColor";
+    const icons = {
+      lock: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="${stroke}" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V7.5a4 4 0 018 0V11"/></svg>`,
+      check: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="${stroke}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5 9.5-9.5"/></svg>`,
+      crown: `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M3 18h18v2H3v-2zm0-2l2-9 4.5 4L12 5l2.5 6L19 7l2 9H3z"/></svg>`,
+      star: `<svg viewBox="0 0 20 20" width="12" height="12" fill="currentColor"><path d="M10 1.5l2.4 5 5.6.8-4 3.9 1 5.5L10 14l-5 2.7 1-5.5-4-3.9 5.6-.8L10 1.5z"/></svg>`,
+      scale: `<svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="${stroke}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7 20h10M5 8h14"/><path d="M5 8l-2.5 5a3 3 0 005 0L5 8zm14 0l-2.5 5a3 3 0 005 0L19 8z"/></svg>`,
+      truth: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="${stroke}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l3 3 5-5"/><path d="M14 15l6 6m0-6l-6 6"/></svg>`,
+      matrix: `<svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="${stroke}" stroke-width="2.1"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" stroke-dasharray="2 2"/></svg>`,
+      bolt: `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M13 2L4.5 13.5h6L9.5 22l9-12h-6L13 2z"/></svg>`,
+      chart: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="${stroke}" stroke-width="2.2" stroke-linecap="round"><path d="M4 19h16"/><rect x="6" y="12" width="3" height="7" rx="1" fill="currentColor" stroke="none"/><rect x="11" y="8" width="3" height="11" rx="1" fill="currentColor" stroke="none"/><rect x="16" y="4" width="3" height="15" rx="1" fill="currentColor" stroke="none"/></svg>`,
+      pairs: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="${stroke}" stroke-width="2.1" stroke-linecap="round"><rect x="3" y="5" width="7" height="5" rx="1.5"/><rect x="14" y="5" width="7" height="5" rx="1.5"/><rect x="3" y="14" width="7" height="5" rx="1.5"/><rect x="14" y="14" width="7" height="5" rx="1.5"/><path d="M10 7.5h4M10 16.5h4"/></svg>`,
+      target: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="${stroke}" stroke-width="2.1"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></svg>`,
+      trim: `<svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="${stroke}" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M4 12h16M4 17h7"/><path d="M16 15l4 4m0-4l-4 4"/></svg>`,
+      speech: `<svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="${stroke}" stroke-width="2.1" stroke-linejoin="round"><path d="M4 6a2 2 0 012-2h12a2 2 0 012 2v9a2 2 0 01-2 2H9l-4 3v-3H6a2 2 0 01-2-2V6z"/></svg>`,
+      chest: `<svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="${stroke}" stroke-width="2.1" stroke-linejoin="round"><rect x="3" y="9" width="18" height="11" rx="2.5"/><path d="M3 10c0-3.5 18-3.5 18 0"/><path d="M3 13h18"/><rect x="10" y="11" width="4" height="4" rx="1" fill="currentColor" stroke="none"/></svg>`,
+      soundOn: `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h3.5L11 4v12l-4.5-4H3V8z" fill="currentColor"/><path d="M14.2 6.8a4.5 4.5 0 010 6.4M16.5 4.5a7.5 7.5 0 010 11"/></svg>`,
+      soundOff: `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h3.5L11 4v12l-4.5-4H3V8z" fill="currentColor"/><path d="M14 7.5l4 5m0-5l-4 5"/></svg>`
+    };
+    return icons[kind] || icons.bolt;
+  }
 
   // --- Date Helpers ---
   function todayKey() {
@@ -176,7 +205,7 @@
     } catch (_) {}
   }
 
-  // --- Persistence & CloudStorage Sync ---
+  // --- Persistence & CloudStorage ---
   function totalXp(st) {
     const xp = (st && st.xp) || {};
     return (xp.calc || 0) + (xp.fact || 0) + (xp.speech || 0) + (xp.focus || 0) + (xp.speed || 0);
@@ -331,6 +360,7 @@
 
   function markDailyActivity() {
     const today = todayKey();
+    const prevStreak = state.streak;
     if (!state.lastDailyDate) {
       state.streak = 1;
     } else if (state.lastDailyDate === today) {
@@ -348,6 +378,7 @@
       }
     }
     state.lastDailyDate = today;
+    return prevStreak;
   }
 
   function markDailyExerciseDone() {
@@ -355,13 +386,12 @@
     const wasDone = state.dailyQuest.lessonsToday >= DAILY_LESSON_GOAL;
     state.dailyQuest.lessonsToday += 1;
     if (!wasDone) {
-      markDailyActivity();
+      const prevStreak = markDailyActivity();
       saveState();
-      showToast("Цель дня закрыта — серия 🔥 продлена!");
-      return true;
+      return { extended: true, prevStreak, newStreak: state.streak };
     }
     saveState();
-    return false;
+    return { extended: false, prevStreak: state.streak, newStreak: state.streak };
   }
 
   function awardStepXp(trackKey, ok, comboCount) {
@@ -396,7 +426,7 @@
     return { isFirstComplete, perfectBonus };
   }
 
-  // --- Timers, Confetti & Animations ---
+  // --- Timers, Particles & Micro-Physics ---
   function regTimeout(fn, ms) {
     const id = setTimeout(fn, ms);
     activeTimers.push(id);
@@ -433,12 +463,12 @@
 
   function animateNumber(el, target, prefix, suffix) {
     if (!el) return;
-    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (reducedMotion()) {
       el.textContent = `${prefix}${target}${suffix}`;
       return;
     }
     const start = performance.now();
-    const dur = 420;
+    const dur = 440;
     function tick(now) {
       const p = Math.min(1, (now - start) / dur);
       const eased = 1 - Math.pow(1 - p, 3);
@@ -462,7 +492,7 @@
   }
 
   function launchConfetti() {
-    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (reducedMotion()) return;
     const cvs = document.getElementById("confettiCanvas");
     if (!cvs) return;
     stopConfetti();
@@ -470,27 +500,26 @@
     cvs.height = window.innerHeight;
     cvs.classList.remove("hidden");
     const ctx = cvs.getContext("2d");
-    const colors = ["#EB6A42", "#F5B041", "#36B37E", "#4FA8E8", "#F2F0EC"];
+    const colors = ["#EB6A42", "#F5B041", "#36B37E", "#4FA8E8", "#F4F2ED"];
     const cx = cvs.width / 2;
     const cy = cvs.height * 0.34;
-    const particles = Array.from({ length: 34 }).map(() => {
+    const particles = Array.from({ length: 40 }).map(() => {
       const ang = Math.random() * Math.PI * 2;
-      const spd = 2.4 + Math.random() * 5.2;
+      const spd = 2.6 + Math.random() * 5.8;
       return {
-        x: cx + (Math.random() - 0.5) * 40,
-        y: cy + (Math.random() - 0.5) * 20,
+        x: cx + (Math.random() - 0.5) * 44,
+        y: cy + (Math.random() - 0.5) * 24,
         vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 2.6,
-        size: 4 + Math.random() * 4.5,
+        vy: Math.sin(ang) * spd - 2.9,
+        size: 4.5 + Math.random() * 4.5,
         color: colors[Math.floor(Math.random() * colors.length)],
-        life: 1,
         rot: Math.random() * 6.28
       };
     });
     const started = performance.now();
     function frame(now) {
       const elapsed = now - started;
-      if (elapsed > 1150) {
+      if (elapsed > 1200) {
         stopConfetti();
         return;
       }
@@ -500,9 +529,8 @@
         p.y += p.vy;
         p.vy += 0.19;
         p.rot += 0.14;
-        p.life = Math.max(0, 1 - elapsed / 1150);
         ctx.save();
-        ctx.globalAlpha = p.life;
+        ctx.globalAlpha = Math.max(0, 1 - elapsed / 1200);
         ctx.translate(p.x, p.y);
         ctx.rotate(p.rot);
         ctx.fillStyle = p.color;
@@ -523,7 +551,38 @@
     el._t = setTimeout(() => el.classList.add("hidden"), 2500);
   }
 
-  // --- Shared SVG Fact Chart Renderer ---
+  // --- Animated Streak Flame Micro-Scene ---
+  function renderStreakFlameScene(streakRes) {
+    if (!streakRes || !streakRes.extended) return "";
+    const prev = streakRes.prevStreak;
+    const next = streakRes.newStreak;
+    return `
+      <div class="streak-hero-scene">
+        <svg viewBox="0 0 44 50" width="42" height="48" aria-hidden="true">
+          <g class="flame-outer">
+            <path d="M22 3C26 12 37 17 37 29a15 15 0 01-30 0c0-8 4.5-14 9-18-.4 4.2 1.8 6.5 3.6 7.5C20 12 21 7 22 3z" fill="#EB6A42"/>
+          </g>
+          <g class="flame-inner">
+            <path d="M22 17c2.4 5 7.5 8 7.5 14a7.5 7.5 0 01-15 0c0-4 2.5-7 4.5-9-.2 2.2 1 3.4 2 4 .2-3.2.6-6 1-9z" fill="#F5B041"/>
+          </g>
+        </svg>
+        <div style="flex:1;">
+          <div style="font-family:var(--mono);font-size:10px;color:var(--accent);font-weight:800;letter-spacing:0.06em;">СЕРИЯ ПРОДЛЕНА</div>
+          <div style="font-size:15px;font-weight:800;display:flex;align-items:baseline;gap:6px;margin-top:2px;">
+            <span class="streak-drum-wrap">
+              <span class="streak-drum">
+                <span>${prev}</span>
+                <span>${next}</span>
+              </span>
+            </span>
+            <span>дн. подряд</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // --- Shared SVG Fact Chart & Explanatory Visual Diagrams ---
   function renderFactChart(chart) {
     if (!chart) return "";
     const w = 264, h = 112;
@@ -540,28 +599,33 @@
       const bh = frac * innerH;
       const x = padL + (i + 0.5) * (innerW / vals.length) - bw / 2;
       const y = padT + (innerH - bh);
-      const fill = i === vals.length - 1 ? "#EB6A42" : "#3E434F";
+      const fill = i === vals.length - 1 ? "url(#barHotGrad)" : "#3E434F";
       return `
-        <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${fill}" />
-        <text x="${(x + bw / 2).toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle" fill="#F2F0EC" font-size="9.5" font-family="monospace">${v}</text>
-        <text x="${(x + bw / 2).toFixed(1)}" y="${h - 6}" text-anchor="middle" fill="#9E9D99" font-size="9">${chart.labels[i]}</text>
+        <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3.5" fill="${fill}" />
+        <text x="${(x + bw / 2).toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle" fill="#F4F2ED" font-size="9.5" font-family="monospace">${v}</text>
+        <text x="${(x + bw / 2).toFixed(1)}" y="${h - 6}" text-anchor="middle" fill="#A0A3AD" font-size="9">${chart.labels[i]}</text>
       `;
     }).join("");
 
     return `
-      <div style="margin-top:10px;background:#0D0E10;border:1.5px solid #262A32;border-radius:11px;padding:8px 8px 4px;">
+      <div class="vis-box" style="padding:9px 9px 5px;">
         <div style="font-family:var(--mono);font-size:10px;color:var(--text-2);margin-bottom:4px;">${chart.title} (старт оси: ${min})</div>
         <svg viewBox="0 0 ${w} ${h}" width="100%" height="110" style="display:block;">
+          <defs>
+            <linearGradient id="barHotGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#F58E54"/>
+              <stop offset="100%" stop-color="#EB6A42"/>
+            </linearGradient>
+          </defs>
           <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${h - padB}" stroke="#2B2E36" stroke-width="1"/>
           <line x1="${padL}" y1="${h - padB}" x2="${w - padR}" y2="${h - padB}" stroke="#2B2E36" stroke-width="1"/>
-          <text x="${padL - 4}" y="${h - padB}" text-anchor="end" fill="#9E9D99" font-size="9" font-family="monospace">${min}</text>
+          <text x="${padL - 4}" y="${h - padB}" text-anchor="end" fill="#A0A3AD" font-size="9" font-family="monospace">${min}</text>
           ${bars}
         </svg>
       </div>
     `;
   }
 
-  // --- Visual Diagram Renderer for Scenarios & Truth/Trap ---
   function renderVisual(vis) {
     if (!vis) return "";
 
@@ -660,8 +724,8 @@
           </div>
           <svg viewBox="0 0 260 66" width="100%" height="66" style="display:block;">
             <line x1="12" y1="58" x2="248" y2="58" stroke="#2B2E36" stroke-width="1"/>
-            <polyline points="16,52 62,43 108,35 154,28 200,19 242,10" fill="none" stroke="#EB6A42" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-            <polyline points="16,56 62,48 108,39 154,32 200,24 242,14" fill="none" stroke="#4FA8E8" stroke-width="2.2" stroke-dasharray="4 3" stroke-linecap="round" stroke-linejoin="round"/>
+            <polyline class="pvt-line-anim" points="16,52 62,43 108,35 154,28 200,19 242,10" fill="none" stroke="#EB6A42" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <polyline class="pvt-line-anim" points="16,56 62,48 108,39 154,32 200,24 242,14" fill="none" stroke="#4FA8E8" stroke-width="2.2" stroke-dasharray="4 3" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </div>
       `;
@@ -679,84 +743,105 @@
     return "";
   }
 
-  // --- Topbar & Campaign Lesson Builder ---
+  // --- Topbar & Ambient Chapter Tint ---
   function renderTopbar() {
-    const sparksEl = document.getElementById("pillSparks");
-    if (sparksEl) sparksEl.textContent = `✦ ${state.sparks || 0}`;
+    const sparksVal = document.getElementById("pillSparksVal");
+    if (sparksVal) sparksVal.textContent = String(state.sparks || 0);
 
-    const streakEl = document.getElementById("pillStreak");
-    if (streakEl) {
-      streakEl.textContent = state.freezes > 0
-        ? `🔥 ${state.streak} ❄${state.freezes}`
-        : `🔥 ${state.streak}`;
+    const streakVal = document.getElementById("pillStreakVal");
+    if (streakVal) {
+      streakVal.textContent = state.freezes > 0
+        ? `${state.streak} ❄${state.freezes}`
+        : String(state.streak);
     }
 
     const modalSound = document.getElementById("btnModalSound");
-    if (modalSound) modalSound.textContent = state.soundEnabled ? "🔊" : "🔇";
+    if (modalSound) {
+      modalSound.innerHTML = nodeIconSvg(state.soundEnabled ? "soundOn" : "soundOff");
+    }
+
+    const shell = document.getElementById("app");
+    if (shell) {
+      let activeCh = 1;
+      for (const m of CHAPTER_META) {
+        const nodes = buildChapterNodes(m.num);
+        const unfinished = nodes.some((n) =>
+          n.kind === "chest"
+            ? !state.campaign.claimedChests.includes(n.id)
+            : !state.campaign.completed.includes(n.id)
+        );
+        if (unfinished) {
+          activeCh = m.num;
+          break;
+        }
+        activeCh = m.num;
+      }
+      shell.className = `app-shell ch-theme-${activeCh}`;
+    }
   }
 
   function buildChapterNodes(chNum) {
     const defs = {
       1: [
-        { id: "1-1", off: "off-c", icon: "⚖️", label: "Урок 1 · Скидки", sub: "Проценты и покупки", kind: "lesson" },
-        { id: "1-2", off: "off-l", icon: "✓", label: "Урок 2 · Правда/Ловушка", sub: "Быстрая проверка мифов", kind: "lesson" },
-        { id: "1-3", off: "off-c", icon: "◈", label: "Урок 3 · Первые матрицы", sub: "Поиск закономерностей", kind: "lesson" },
-        { id: "1-4", off: "off-r", icon: "⚡", label: "Урок 4 · Разгон", sub: "Смешанный тест + ползунок", kind: "lesson" }
+        { id: "1-1", off: "off-c", icon: "scale", label: "Урок 1 · Скидки", sub: "Проценты и покупки", kind: "lesson" },
+        { id: "1-2", off: "off-l", icon: "truth", label: "Урок 2 · Правда/Ловушка", sub: "Быстрая проверка мифов", kind: "lesson" },
+        { id: "1-3", off: "off-c", icon: "matrix", label: "Урок 3 · Первые матрицы", sub: "Поиск закономерностей", kind: "lesson" },
+        { id: "1-4", off: "off-r", icon: "bolt", label: "Урок 4 · Разгон", sub: "Смешанный тест + ползунок", kind: "lesson" }
       ],
       2: [
-        { id: "2-1", off: "off-c", icon: "📊", label: "Урок 1 · Масштаб", sub: "Подмены на графиках", kind: "lesson" },
-        { id: "2-2", off: "off-l", icon: "🧩", label: "Урок 2 · Пары фактов", sub: "Уловки в новостях и цифрах", kind: "lesson" },
-        { id: "2-3", off: "off-c", icon: "🎯", label: "Урок 3 · Реклама", sub: "Отделяем реальный риск", kind: "lesson" },
-        { id: "2-4", off: "off-r", icon: "⚖️", label: "Урок 4 · Итог главы", sub: "Графики + кейсы", kind: "lesson" }
+        { id: "2-1", off: "off-c", icon: "chart", label: "Урок 1 · Масштаб", sub: "Подмены на графиках", kind: "lesson" },
+        { id: "2-2", off: "off-l", icon: "pairs", label: "Урок 2 · Пары фактов", sub: "Уловки в новостях и цифрах", kind: "lesson" },
+        { id: "2-3", off: "off-c", icon: "target", label: "Урок 3 · Реклама", sub: "Отделяем реальный риск", kind: "lesson" },
+        { id: "2-4", off: "off-r", icon: "scale", label: "Урок 4 · Итог главы", sub: "Графики + кейсы", kind: "lesson" }
       ],
       3: [
-        { id: "3-1", off: "off-c", icon: "✂️", label: "Урок 1 · Без воды", sub: "Чистим канцелярит", kind: "lesson" },
-        { id: "3-2", off: "off-l", icon: "💬", label: "Урок 2 · Смысл слов", sub: "Точные формулировки", kind: "lesson" },
-        { id: "3-3", off: "off-c", icon: "🧩", label: "Урок 3 · Пары смысла", sub: "Штампы против сути", kind: "lesson" },
-        { id: "3-4", off: "off-r", icon: "🗣️", label: "Урок 4 · Споры и дело", sub: "Сильные ответы + сжатие", kind: "lesson" }
+        { id: "3-1", off: "off-c", icon: "trim", label: "Урок 1 · Без воды", sub: "Чистим канцелярит", kind: "lesson" },
+        { id: "3-2", off: "off-l", icon: "speech", label: "Урок 2 · Смысл слов", sub: "Точные формулировки", kind: "lesson" },
+        { id: "3-3", off: "off-c", icon: "pairs", label: "Урок 3 · Пары смысла", sub: "Штампы против сути", kind: "lesson" },
+        { id: "3-4", off: "off-r", icon: "speech", label: "Урок 4 · Споры и дело", sub: "Сильные ответы + сжатие", kind: "lesson" }
       ],
       4: [
-        { id: "4-1", off: "off-c", icon: "🎯", label: "Урок 1 · Анти-приманка", sub: "Игнорируй кликбейт", kind: "antibait" },
-        { id: "4-2", off: "off-l", icon: "⚖️", label: "Урок 2 · Стадный эффект", sub: "Невозвратные траты и толпа", kind: "lesson" },
-        { id: "4-3", off: "off-c", icon: "◈", label: "Урок 3 · Логика 3×3", sub: "Сет матриц", kind: "lesson" },
-        { id: "4-4", off: "off-r", icon: "⚡", label: "Урок 4 · Проверка", sub: "Сложный микс главы", kind: "lesson" }
+        { id: "4-1", off: "off-c", icon: "target", label: "Урок 1 · Анти-приманка", sub: "Игнорируй кликбейт", kind: "antibait" },
+        { id: "4-2", off: "off-l", icon: "scale", label: "Урок 2 · Стадный эффект", sub: "Невозвратные траты и толпа", kind: "lesson" },
+        { id: "4-3", off: "off-c", icon: "matrix", label: "Урок 3 · Логика 3×3", sub: "Сет матриц", kind: "lesson" },
+        { id: "4-4", off: "off-r", icon: "bolt", label: "Урок 4 · Проверка", sub: "Сложный микс главы", kind: "lesson" }
       ],
       5: [
-        { id: "5-1", off: "off-c", icon: "🔍", label: "Урок 1 · Поиск сбоя", sub: "5 сеток 4×4 на внимание", kind: "odd" },
-        { id: "5-2", off: "off-l", icon: "💳", label: "Урок 2 · Скрытая цена", sub: "Тарифы, подписки и кэшбэк", kind: "lesson" },
-        { id: "5-3", off: "off-c", icon: "✂️", label: "Урок 3 · Жёсткий редактор", sub: "Сжатие длинных текстов", kind: "lesson" },
-        { id: "5-4", off: "off-r", icon: "🧩", label: "Урок 4 · Пары денег", sub: "Бытовая математика", kind: "lesson" }
+        { id: "5-1", off: "off-c", icon: "matrix", label: "Урок 1 · Поиск сбоя", sub: "5 сеток 4×4 на внимание", kind: "odd" },
+        { id: "5-2", off: "off-l", icon: "scale", label: "Урок 2 · Скрытая цена", sub: "Тарифы, подписки и кэшбэк", kind: "lesson" },
+        { id: "5-3", off: "off-c", icon: "trim", label: "Урок 3 · Жёсткий редактор", sub: "Сжатие длинных текстов", kind: "lesson" },
+        { id: "5-4", off: "off-r", icon: "pairs", label: "Урок 4 · Пары денег", sub: "Бытовая математика", kind: "lesson" }
       ],
       6: [
-        { id: "6-1", off: "off-c", icon: "🎲", label: "Урок 1 · Редкие шансы", sub: "Вероятности без иллюзий", kind: "lesson" },
-        { id: "6-2", off: "off-l", icon: "📈", label: "Урок 2 · Удвоение", sub: "Ползунки и сложный рост", kind: "lesson" },
-        { id: "6-3", off: "off-c", icon: "⚡", label: "Урок 3 · Блиц 45с", sub: "Быстрые тезисы на время", kind: "blitz" },
-        { id: "6-4", off: "off-r", icon: "⚖️", label: "Урок 4 · Итог главы", sub: "Холодный расчёт", kind: "lesson" }
+        { id: "6-1", off: "off-c", icon: "target", label: "Урок 1 · Редкие шансы", sub: "Вероятности без иллюзий", kind: "lesson" },
+        { id: "6-2", off: "off-l", icon: "chart", label: "Урок 2 · Удвоение", sub: "Ползунки и сложный рост", kind: "lesson" },
+        { id: "6-3", off: "off-c", icon: "bolt", label: "Урок 3 · Блиц 45с", sub: "Быстрые тезисы на время", kind: "blitz" },
+        { id: "6-4", off: "off-r", icon: "scale", label: "Урок 4 · Итог главы", sub: "Холодный расчёт", kind: "lesson" }
       ],
       7: [
-        { id: "7-1", off: "off-c", icon: "🧠", label: `Урок 1 · Dual ${state.nbackLevel}-Back`, sub: "Память позиции и звука", kind: "nback" },
-        { id: "7-2", off: "off-l", icon: "📉", label: "Урок 2 · Ошибка выжившего", sub: "Причина ≠ совпадение", kind: "lesson" },
-        { id: "7-3", off: "off-c", icon: "◈", label: "Урок 3 · Сложные матрицы", sub: "Двойные правила 3×3", kind: "lesson" },
-        { id: "7-4", off: "off-r", icon: "🧩", label: "Урок 4 · Гигиена мозга", sub: "Пары науки и фактов", kind: "lesson" }
+        { id: "7-1", off: "off-c", icon: "target", label: `Урок 1 · Dual ${state.nbackLevel}-Back`, sub: "Память позиции и звука", kind: "nback" },
+        { id: "7-2", off: "off-l", icon: "chart", label: "Урок 2 · Ошибка выжившего", sub: "Причина ≠ совпадение", kind: "lesson" },
+        { id: "7-3", off: "off-c", icon: "matrix", label: "Урок 3 · Сложные матрицы", sub: "Двойные правила 3×3", kind: "lesson" },
+        { id: "7-4", off: "off-r", icon: "pairs", label: "Урок 4 · Гигиена мозга", sub: "Пары науки и фактов", kind: "lesson" }
       ],
       8: [
-        { id: "8-1", off: "off-c", icon: "⚔️", label: "Урок 1 · Переговоры", sub: "Пары манипуляций и речь", kind: "lesson" },
-        { id: "8-2", off: "off-l", icon: "📊", label: "Урок 2 · Полный разбор", sub: "График + слайдер + текст", kind: "lesson" },
-        { id: "8-3", off: "off-c", icon: "⚡", label: "Урок 3 · Большой блиц", sub: "12 тезисов на темп", kind: "blitz" },
-        { id: "8-4", off: "off-r", icon: "👑", label: "Урок 4 · Финал кампании", sub: "Главный микс всех сфер", kind: "lesson" }
+        { id: "8-1", off: "off-c", icon: "speech", label: "Урок 1 · Переговоры", sub: "Пары манипуляций и речь", kind: "lesson" },
+        { id: "8-2", off: "off-l", icon: "chart", label: "Урок 2 · Полный разбор", sub: "График + слайдер + текст", kind: "lesson" },
+        { id: "8-3", off: "off-c", icon: "bolt", label: "Урок 3 · Большой блиц", sub: "12 тезисов на темп", kind: "blitz" },
+        { id: "8-4", off: "off-r", icon: "crown", label: "Урок 4 · Финал кампании", sub: "Главный микс всех сфер", kind: "lesson" }
       ]
     };
 
     const lessons = defs[chNum] || [
-      { id: `${chNum}-1`, off: "off-c", icon: "⚡", label: "Арена · Микс", sub: "Процедурный сет", kind: "lesson" },
-      { id: `${chNum}-2`, off: "off-l", icon: "🔍", label: "Арена · Скан 4×4", sub: "Поиск сбоя на время", kind: "odd" },
-      { id: `${chNum}-3`, off: "off-c", icon: "⚡", label: "Арена · Блиц", sub: "45 сек на логику", kind: "blitz" },
-      { id: `${chNum}-4`, off: "off-r", icon: "👑", label: "Арена · Мастер", sub: "Сложные задачи", kind: "lesson" }
+      { id: `${chNum}-1`, off: "off-c", icon: "bolt", label: "Арена · Микс", sub: "Процедурный сет", kind: "lesson" },
+      { id: `${chNum}-2`, off: "off-l", icon: "matrix", label: "Арена · Скан 4×4", sub: "Поиск сбоя на время", kind: "odd" },
+      { id: `${chNum}-3`, off: "off-c", icon: "bolt", label: "Арена · Блиц", sub: "45 сек на логику", kind: "blitz" },
+      { id: `${chNum}-4`, off: "off-r", icon: "crown", label: "Арена · Мастер", sub: "Сложные задачи", kind: "lesson" }
     ];
 
     return [
       ...lessons.map((l) => Object.assign({}, l, { chNum })),
-      { id: `ch${chNum}`, chNum, off: "off-c", icon: "🎁", label: chNum <= 8 ? `Сундук Главы ${chNum}` : "Сундук Арены", sub: chNum <= 8 ? "Картина + 25–35 ✦" : "Награда + 25–35 ✦", kind: "chest" }
+      { id: `ch${chNum}`, chNum, off: "off-c", icon: "chest", label: chNum <= 8 ? `Сундук Главы ${chNum}` : "Сундук Арены", sub: chNum <= 8 ? "Картина + 25–35 ✦" : "Награда + 25–35 ✦", kind: "chest" }
     ];
   }
 
@@ -801,7 +886,6 @@
         { kind: "matrix", track: "focus", label: "5/5 · ЛОГИКА", item: GEN.generateMatrixSet(1, "c14-m")[0] }
       ];
     }
-
     if (lessonId === "2-1") {
       return [
         { kind: "quiz", track: "fact", label: "1/5 · ГРАФИК", item: DATA.factScenarios[0] },
@@ -832,7 +916,6 @@
         { kind: "matrix", track: "focus", label: "5/5 · ЛОГИКА", item: GEN.generateMatrixSet(1, "c24-m")[0] }
       ];
     }
-
     if (lessonId === "3-1") {
       return [
         ...DATA.trimTextTasks.slice(0, 4).map((item, i) => ({ kind: "trim-text", track: "speech", label: `${i + 1}/5 · УБРАТЬ ВОДУ`, item })),
@@ -856,22 +939,17 @@
         { kind: "trim-text", track: "speech", label: "5/5 · СООБЩЕНИЕ", item: DATA.trimTextTasks[6] }
       ];
     }
-
     if (lessonId === "6-1") {
-      const bayes = DATA.calcScenarios.find((x) => x.id === "calc-3");
-      const sgBayes = DATA.sliderGuessTasks.find((x) => x.id === "sg-1");
       return [
-        { kind: "quiz", track: "calc", label: "1/4 · БАЗОВАЯ ДОЛЯ", item: bayes },
-        { kind: "slider-guess", track: "calc", label: "2/4 · ПОЛЗУНОК ШАНСА", item: sgBayes },
+        { kind: "quiz", track: "calc", label: "1/4 · БАЗОВАЯ ДОЛЯ", item: DATA.calcScenarios.find((x) => x.id === "calc-3") },
+        { kind: "slider-guess", track: "calc", label: "2/4 · ПОЛЗУНОК ШАНСА", item: DATA.sliderGuessTasks.find((x) => x.id === "sg-1") },
         { kind: "quiz", track: "calc", label: "3/4 · СЕРИЯ МОНЕТЫ", item: DATA.calcScenarios[7] },
         { kind: "truth-trap", track: "calc", label: "4/4 · ИЛЛЮЗИЯ СЕРИИ", item: DATA.truthTrapTasks[1] }
       ];
     }
 
-    // Flexible curated+procedural mix for chapters 4, 5, 6, 7, 8 & Infinite Arena
     const cPool = pick(DATA.calcScenarios, 2);
     const fPool = pick(DATA.factScenarios, 2);
-    const sPool = pick(DATA.speechScenarios, 2);
     const ttPool = pick(DATA.truthTrapTasks, 2);
     const pm = pick(DATA.pairMatchTasks, 1)[0];
     const trim = pick(DATA.trimTextTasks, 1)[0];
@@ -914,7 +992,6 @@
         { kind: "quiz", track: "fact", label: "5/5 · ОТКАТ К НОРМЕ", item: DATA.factScenarios[13] }
       ];
     }
-    // Chapter 8 or Arena procedural chapter
     return [
       { kind: "slider-guess", track: "calc", label: "1/5 · ОЦЕНКА", item: GEN.generateSliderGuess("a-" + lessonId, chNum >= 6) },
       { kind: "chart-fix", track: "fact", label: "2/5 · ГРАФИК", item: rng() > 0.5 ? GEN.generateChartFix("acf-" + lessonId) : cf },
@@ -931,7 +1008,15 @@
     document.querySelectorAll(".nav-btn").forEach((b) => {
       b.classList.toggle("active", b.getAttribute("data-tab") === currentTab);
     });
+
     const main = document.getElementById("mainContent");
+    if (lastRenderedTab !== currentTab) {
+      main.classList.remove("tab-enter");
+      void main.offsetWidth;
+      main.classList.add("tab-enter");
+      lastRenderedTab = currentTab;
+    }
+
     if (currentTab === "today") main.innerHTML = renderCampaignTab();
     else if (currentTab === "tracks") main.innerHTML = renderPolygonTab();
     else main.innerHTML = renderProgressTab();
@@ -945,7 +1030,7 @@
           shouldScrollActive = false;
           const activeBtn = document.querySelector(".route-node-btn.active, .route-node-btn.chest-ready");
           if (activeBtn) {
-            try { activeBtn.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_) {}
+            try { activeBtn.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "center" }); } catch (_) {}
           }
         }
       });
@@ -953,7 +1038,10 @@
   }
 
   function drawChapterPaths() {
-    document.querySelectorAll(".route-stage").forEach((stage) => {
+    document.querySelectorAll(".chapter-section").forEach((sec) => {
+      const chColor = sec.getAttribute("data-ch-color") || "#EB6A42";
+      const stage = sec.querySelector(".route-stage");
+      if (!stage) return;
       const svg = stage.querySelector(".route-svg");
       const btns = Array.from(stage.querySelectorAll(".route-node-btn"));
       if (!svg || btns.length < 2) return;
@@ -976,9 +1064,12 @@
         const b = pts[i + 1];
         const midY = (a.y + b.y) / 2;
         const d = `M ${a.x.toFixed(1)},${a.y.toFixed(1)} C ${a.x.toFixed(1)},${midY.toFixed(1)} ${b.x.toFixed(1)},${midY.toFixed(1)} ${b.x.toFixed(1)},${b.y.toFixed(1)}`;
-        const stroke = a.done ? "#36B37E" : "#2C3039";
-        const dash = a.done ? "" : `stroke-dasharray="6 6"`;
-        paths += `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="4" stroke-linecap="round" ${dash} opacity="${a.done ? "0.75" : "0.9"}" />`;
+        if (a.done) {
+          paths += `<path d="${d}" fill="none" stroke="${chColor}" stroke-width="11" stroke-linecap="round" opacity="0.20" />`;
+          paths += `<path d="${d}" fill="none" stroke="#36B37E" stroke-width="4.5" stroke-linecap="round" opacity="0.92" />`;
+        } else {
+          paths += `<path d="${d}" fill="none" stroke="#2D323E" stroke-width="4" stroke-linecap="round" stroke-dasharray="6 7" />`;
+        }
       }
       svg.innerHTML = paths;
     });
@@ -1003,7 +1094,6 @@
     const goalReady = lessonsToday >= DAILY_LESSON_GOAL;
     const chestClaimed = state.dailyQuest.chestClaimed;
 
-    // Determine visible chapters: always show chapters 1..maxUnlocked+1 (up to 8), plus Infinite Arena once ch8 chest claimed
     let chaptersToShow = CHAPTER_META.slice();
     const claimed = state.campaign.claimedChests;
     let extraArenaNum = 9;
@@ -1013,19 +1103,16 @@
         num: extraArenaNum,
         title: `Арена #${extraArenaNum - 8}`,
         sub: "Бесконечная трасса · процедурные сеты",
-        artId: art.id
+        artId: art.id,
+        color: CHAPTER_META[(extraArenaNum - 1) % CHAPTER_META.length].color
       });
       extraArenaNum++;
       if (extraArenaNum > 30) break;
     }
 
-    // Flatten nodes sequentially so exactly ONE node is `.active` / `.chest-ready`
-    const allChapters = chaptersToShow.map((meta) => {
-      const nodes = buildChapterNodes(meta.num);
-      return { meta, nodes };
-    });
-
+    const allChapters = chaptersToShow.map((meta) => ({ meta, nodes: buildChapterNodes(meta.num) }));
     let foundNext = false;
+
     return `
       <section class="daily-goal-card">
         <div class="daily-goal-info">
@@ -1041,11 +1128,12 @@
           class="daily-chest-mini ${chestClaimed ? "done" : goalReady ? "ready" : ""}"
           ${!goalReady && !chestClaimed ? "disabled" : ""}
           title="Сундук дня">
-          ${chestClaimed ? "✓" : "🎁"}
+          ${nodeIconSvg(chestClaimed ? "check" : "chest")}
         </button>
       </section>
 
       ${allChapters.map(({ meta, nodes }) => {
+        const themeIdx = ((meta.num - 1) % 8) + 1;
         const art = (DATA.artGallery || []).find((a) => a.id === meta.artId) || DATA.artGallery[0];
         const doneInCh = nodes.filter((n) =>
           n.kind === "chest"
@@ -1054,7 +1142,7 @@
         ).length;
 
         return `
-          <section class="chapter-section" id="chapter-${meta.num}">
+          <section class="chapter-section ch-theme-${themeIdx}" id="chapter-${meta.num}" data-ch-color="${meta.color}">
             <div class="chapter-banner">
               <div class="chapter-media">
                 <div class="chapter-bg" style="background-image:url('${art.img}');"></div>
@@ -1093,7 +1181,7 @@
                     tagText = isChest ? "ОТКРЫТЬ" : "СТАРТ";
                   }
 
-                  const iconDisplay = isPerfect ? "👑" : isDone ? "✓" : disabled ? "🔒" : n.icon;
+                  const iconName = isPerfect ? "crown" : isDone ? "check" : disabled ? "lock" : n.icon;
                   return `
                     <div class="route-node-wrap ${n.off}">
                       <button
@@ -1105,8 +1193,8 @@
                         ${disabled ? "disabled" : ""}
                         aria-label="${n.label}">
                         ${tagText ? `<span class="route-start-tag">${tagText}</span>` : ""}
-                        ${isPerfect ? `<span class="route-crown-tag">★</span>` : ""}
-                        <span>${iconDisplay}</span>
+                        ${isPerfect ? `<span class="route-crown-tag">${nodeIconSvg("star")}</span>` : ""}
+                        ${nodeIconSvg(iconName)}
                       </button>
                       <div class="route-node-label">${n.label}</div>
                       <div class="route-node-sub">${isPerfect ? "Идеально · 100%" : isDone ? "Пройдено" : n.sub}</div>
@@ -1138,14 +1226,14 @@
       </div>
 
       <div class="split-row">
-        <button class="mini-tile" data-action="blitz" type="button">
-          <span class="mini-tile-kicker">На время · 45 сек</span>
-          <span class="mini-tile-title">Блиц-проверка</span>
+        <button class="mini-tile blitz-tile" data-action="blitz" type="button">
+          <span class="mini-tile-kicker" style="color:var(--accent);">На время · 45 сек</span>
+          <span class="mini-tile-title">⚡ Блиц-проверка</span>
           <span class="mini-tile-sub">Правда или Ловушка</span>
         </button>
-        <button class="mini-tile" data-action="duel" type="button">
-          <span class="mini-tile-kicker">Соревнование</span>
-          <span class="mini-tile-title">Дуэль по сиду</span>
+        <button class="mini-tile duel-tile" data-action="duel" type="button">
+          <span class="mini-tile-kicker" style="color:var(--ice);">Соревнование</span>
+          <span class="mini-tile-title">⚔️ Дуэль по сиду</span>
           <span class="mini-tile-sub">${lastPvt ? `PVT: ${lastPvt.medianMs} мс` : "Общий код раунда"}</span>
         </button>
       </div>
@@ -1206,14 +1294,14 @@
       const lx = cx + (rMax + 20) * Math.cos(a);
       const ly = cy + (rMax + 16) * Math.sin(a) + 3;
       const lvl = getLevelInfo(state.xp[ax.key] || 0).level;
-      return `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" fill="#9E9D99" font-size="10" font-weight="600">${ax.label} ·${lvl}</text>`;
+      return `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" fill="#A0A3AD" font-size="10" font-weight="700">${ax.label} ·${lvl}</text>`;
     }).join("");
 
     return `
       <svg viewBox="0 0 260 228" width="100%" height="214" style="display:block;margin:0 auto;">
         ${rings}
         ${spokes}
-        <polygon points="${dataPts}" fill="rgba(235, 106, 66, 0.22)" stroke="#EB6A42" stroke-width="2.2"/>
+        <polygon class="radar-poly-anim" points="${dataPts}" fill="rgba(235, 106, 66, 0.24)" stroke="#EB6A42" stroke-width="2.4"/>
         ${labels}
       </svg>
     `;
@@ -1258,15 +1346,16 @@
       <div class="${isScroll ? "pvt-scroll-wrap" : ""}" id="pvtScrollWrap">
         <svg viewBox="0 0 ${w} ${h}" width="${isScroll ? w : "100%"}" height="86" style="display:block;">
           <line x1="16" y1="${pts[0].y}" x2="${w - 16}" y2="${pts[0].y}" stroke="#2B2E36" stroke-dasharray="3 3" stroke-width="1"/>
-          <path d="${areaD}" fill="rgba(235, 106, 66, 0.10)"/>
-          <path d="${d}" fill="none" stroke="#EB6A42" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="${areaD}" fill="rgba(235, 106, 66, 0.12)"/>
+          <path class="pvt-line-anim" d="${d}" fill="none" stroke="#EB6A42" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
           ${pts.map((p) => {
             const isBest = p.i === bestIdx;
             const color = isBest ? "#36B37E" : "#EB6A42";
             const r = isBest || p.i === 0 || p.i === pts.length - 1 ? 3.8 : 2.3;
             return `
+              ${isBest ? `<circle class="best-beacon" cx="${p.x}" cy="${p.y}" r="4.5" fill="none" stroke="#36B37E" stroke-width="1.6"/>` : ""}
               <circle cx="${p.x}" cy="${p.y}" r="${r}" fill="${color}"/>
-              ${showLabel(p.i) ? `<text x="${p.x}" y="${p.y - 7}" text-anchor="middle" fill="${isBest ? "#36B37E" : "#F2F0EC"}" font-size="9" font-weight="${isBest ? "700" : "400"}" font-family="monospace">${p.v}</text>` : ""}
+              ${showLabel(p.i) ? `<text x="${p.x}" y="${p.y - 7}" text-anchor="middle" fill="${isBest ? "#36B37E" : "#F4F2ED"}" font-size="9" font-weight="${isBest ? "800" : "600"}" font-family="monospace">${p.v}</text>` : ""}
             `;
           }).join("")}
         </svg>
@@ -1300,9 +1389,26 @@
 
     return `
       <section class="card">
+        <div class="kpi-trio">
+          <div class="kpi-cell">
+            <div class="kpi-val" style="color:var(--accent);">${totalXp(state)}</div>
+            <div class="kpi-lbl">Всего XP</div>
+          </div>
+          <div class="kpi-cell">
+            <div class="kpi-val" style="color:var(--gold);">${state.campaign.perfect.length}</div>
+            <div class="kpi-lbl">Идеально 👑</div>
+          </div>
+          <div class="kpi-cell">
+            <div class="kpi-val" style="color:var(--ok);">${unlockedCount}/${gallery.length}</div>
+            <div class="kpi-lbl">Картин</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
         <div class="section-head" style="margin-top:0;">
           <h3 class="section-title">Профиль навыков</h3>
-          <span class="section-meta">${totalXp(state)} XP · 👑 ${state.campaign.perfect.length}</span>
+          <span class="section-meta">по уровням треков</span>
         </div>
         ${renderRadarSvg()}
       </section>
@@ -1330,7 +1436,7 @@
           <h3 class="section-title">Защита серии и Искры</h3>
           <span class="section-meta">✦ ${state.sparks} · ❄ ${state.freezes}/2</span>
         </div>
-        <p style="font-size:12.5px;color:var(--text-2);margin:0 0 10px;line-height:1.4;">
+        <p style="font-size:12.5px;color:var(--text-2);margin:0 0 10px;line-height:1.42;">
           Заморозка автоматически сохранит твой стрик, если ты пропустишь один день.
         </p>
         <button class="btn-secondary" id="btnBuyFreeze" type="button" ${canBuyFreeze ? "" : "disabled"}>
@@ -1347,7 +1453,7 @@
           ${gallery.map((art, idx) => {
             const has = state.unlockedArt.includes(art.id);
             if (!has) {
-              return `<div class="art-tile locked"><span>🔒</span><span>Глава ${idx + 1} · Сундук</span></div>`;
+              return `<div class="art-tile locked">${nodeIconSvg("lock")}<span>Глава ${idx + 1} · Сундук</span></div>`;
             }
             return `
               <button type="button" class="art-tile" data-art="${art.id}">
@@ -1429,22 +1535,15 @@
         sfx("tap");
         haptic("medium");
 
-        if (kind === "chest") {
-          launchChestModal("chapter", ch);
-        } else if (kind === "odd") {
-          launchOddOneOut(id);
-        } else if (kind === "antibait") {
-          launchAntiBait(id);
-        } else if (kind === "nback") {
-          launchNBack(id);
-        } else if (kind === "blitz") {
-          launchBlitz(id);
-        } else {
+        if (kind === "chest") launchChestModal("chapter", ch);
+        else if (kind === "odd") launchOddOneOut(id);
+        else if (kind === "antibait") launchAntiBait(id);
+        else if (kind === "nback") launchNBack(id);
+        else if (kind === "blitz") launchBlitz(id);
+        else {
           const rounds = buildLessonRounds(ch, id);
           runMixedSession(`ГЛАВА ${ch}`, btn.closest(".route-node-wrap").querySelector(".route-node-label").textContent, rounds, (stats) => {
-            const isPerfect = stats.correctCount === stats.totalSteps;
-            const res = completeCampaignLesson(id, isPerfect);
-            return res;
+            return completeCampaignLesson(id, stats.correctCount === stats.totalSteps);
           });
         }
       };
@@ -1495,11 +1594,8 @@
             ...qs.map((item, i) => ({ kind: "quiz", track: "speech", label: `КЕЙС ${i + 2}/4 · ${item.tag}`, item }))
           ];
           runMixedSession("ПОЛИГОН · РЕЧЬ", "Ясность и смысл", rounds, null);
-        } else if (t === "focus-menu") {
-          openFocusMenu();
-        } else if (t === "pvt-track") {
-          launchPVT(5);
-        }
+        } else if (t === "focus-menu") openFocusMenu();
+        else if (t === "pvt-track") launchPVT(5);
       };
     });
 
@@ -1524,11 +1620,7 @@
       tile.onclick = () => {
         const id = tile.getAttribute("data-art");
         const art = (DATA.artGallery || []).find((a) => a.id === id);
-        if (art) {
-          sfx("tap");
-          haptic("light");
-          openArtModal(art);
-        }
+        if (art) { sfx("tap"); haptic("light"); openArtModal(art); }
       };
     });
 
@@ -1545,12 +1637,7 @@
     }
 
     document.querySelectorAll("[data-filter]").forEach((p) => {
-      p.onclick = () => {
-        sfx("tap");
-        haptic("light");
-        scienceFilter = p.getAttribute("data-filter");
-        render();
-      };
+      p.onclick = () => { sfx("tap"); haptic("light"); scienceFilter = p.getAttribute("data-filter"); render(); };
     });
 
     const aboutBtn = document.getElementById("btnAboutApp");
@@ -1573,9 +1660,67 @@
     return arr.slice().sort(() => Math.random() - 0.5).slice(0, count);
   }
 
-  // --- Modal Management & Feedback Sheet ---
+  // --- Two-Buffer Slide Engine & Living Modal Controls ---
+  function applyStagger(pane) {
+    const items = pane.querySelectorAll(".choice-btn, .truth-btn, .pair-tile, .option-svg-btn, .finale-card");
+    items.forEach((el, idx) => {
+      el.setAttribute("data-stagger", "1");
+      el.style.setProperty("--stagger-i", String(idx));
+    });
+  }
+
+  function setModalScene(html, animateSlide) {
+    const body = document.getElementById("modalBody");
+    if (!body) return null;
+    body.scrollTop = 0;
+
+    if (!animateSlide || reducedMotion() || !body.querySelector(".scene-pane")) {
+      body.innerHTML = `<div class="scene-pane ${animateSlide && !reducedMotion() ? "enter-right" : ""}">${html}</div>`;
+      const pane = body.querySelector(".scene-pane");
+      applyStagger(pane);
+      return pane;
+    }
+
+    // Remove any already-exiting ghosts cleanly
+    body.querySelectorAll(".scene-pane.exit-left").forEach((g) => g.remove());
+    const prev = body.querySelector(".scene-pane");
+    if (prev) {
+      prev.classList.remove("enter-right");
+      prev.classList.add("exit-left");
+      regTimeout(() => { if (prev.parentNode) prev.remove(); }, 210);
+    }
+
+    const next = document.createElement("div");
+    next.className = "scene-pane enter-right";
+    next.innerHTML = html;
+    body.appendChild(next);
+    applyStagger(next);
+    return next;
+  }
+
+  function emitProgressSparks(fracPct) {
+    if (reducedMotion() || fracPct <= 0) return;
+    const layer = document.getElementById("progSparkLayer");
+    if (!layer) return;
+    const rect = layer.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const originX = 16 + ((rect.width - 32) * Math.min(100, fracPct)) / 100;
+    for (let i = 0; i < 4; i++) {
+      const sp = document.createElement("span");
+      sp.className = "prog-spark";
+      sp.style.left = `${originX}px`;
+      sp.style.top = "10px";
+      sp.style.setProperty("--dx", `${(Math.random() - 0.3) * 28}px`);
+      sp.style.setProperty("--dy", `${-8 - Math.random() * 18}px`);
+      layer.appendChild(sp);
+      regTimeout(() => sp.remove(), 520);
+    }
+  }
+
   function clearFeedbackSheet() {
     const sheet = document.getElementById("feedbackSheet");
+    const bd = document.getElementById("modalBackdrop");
+    if (bd) bd.classList.add("hidden");
     if (!sheet) return;
     sheet.className = "feedback-sheet hidden";
     sheet.innerHTML = "";
@@ -1583,6 +1728,8 @@
 
   function setComboBadge(combo) {
     const badge = document.getElementById("comboBadge");
+    const bar = document.getElementById("modalProgressBar");
+    if (bar) bar.classList.toggle("combo-hot", combo >= 2);
     if (!badge) return;
     if (combo >= 2) {
       badge.textContent = `x${combo}`;
@@ -1609,6 +1756,8 @@
 
   function showFeedbackSheet({ ok, xpGain, levelUp, lead, explain, btnLabel, onNext }) {
     const sheet = document.getElementById("feedbackSheet");
+    const bd = document.getElementById("modalBackdrop");
+    if (bd) bd.classList.remove("hidden");
     if (!sheet) return;
     const tone = ok ? "ok" : "err";
     const xpText = xpGain > 0 ? `+${xpGain} XP${levelUp ? ` · УР. ${levelUp}!` : ""}` : "";
@@ -1640,16 +1789,23 @@
     const pBar = document.getElementById("modalProgressBar");
     pWrap.classList.toggle("hidden", !showProgress);
     pBar.style.width = "0%";
-    const body = document.getElementById("modalBody");
-    body.innerHTML = "";
+    document.getElementById("modalBody").innerHTML = "";
     document.getElementById("modalOverlay").classList.remove("hidden");
     if (tg && tg.BackButton) { try { tg.BackButton.show(); } catch (_) {} }
-    return body;
+    return document.getElementById("modalBody");
   }
 
-  function setModalProgress(frac) {
+  function setModalProgress(frac, withSpark) {
     const bar = document.getElementById("modalProgressBar");
-    if (bar) bar.style.width = `${Math.max(0, Math.min(100, Math.round(frac * 100)))}%`;
+    if (!bar) return;
+    const pct = Math.max(0, Math.min(100, Math.round(frac * 100)));
+    bar.style.width = `${pct}%`;
+    if (withSpark && pct > 0) {
+      bar.classList.remove("shimmer");
+      void bar.offsetWidth;
+      bar.classList.add("shimmer");
+      emitProgressSparks(pct);
+    }
   }
 
   function closeModal() {
@@ -1711,31 +1867,32 @@
 
   // --- 1. FTUE 45-Second Check ---
   function launchFTUE() {
-    const body = openModal("ПРОВЕРКА · 3 ШАГА", "Состояние головы сейчас", true);
+    openModal("ПРОВЕРКА · 3 ШАГА", "Состояние головы сейчас", true);
     let pvtTimes = [];
     let matrixOk = false;
     let calcOk = false;
 
     let tapIdx = 0, phase = "wait", goAt = 0, waitTimer = null;
     function runTapStep() {
-      setModalProgress(tapIdx / 5);
+      setModalProgress(tapIdx / 5, tapIdx > 0);
       if (tapIdx >= 3) { runMatrixStep(); return; }
       phase = "wait";
-      body.innerHTML = `
+      const pane = setModalScene(`
         <div class="prompt-context">ШАГ 1/3 · СКОРОСТЬ (${tapIdx + 1} из 3)</div>
         <div id="ftuePad" class="pvt-pad waiting">
-          <div style="font-size:19px;font-weight:700;">Жди зелёного сигнала...</div>
+          <div style="font-size:19px;font-weight:800;">Жди зелёного сигнала...</div>
           <div style="font-size:12.5px;color:var(--text-2);margin-top:6px;">Коснись экрана сразу, как загорится</div>
         </div>
-      `;
-      const pad = document.getElementById("ftuePad");
+      `, tapIdx > 0);
+      const pad = pane.querySelector("#ftuePad");
       pad.addEventListener("pointerdown", () => {
         if (phase === "wait") {
           clearTimeout(waitTimer);
           sfx("err");
           haptic("error");
           pad.className = "pvt-pad early";
-          pad.innerHTML = `<div style="font-size:18px;font-weight:700;">Слишком рано</div>`;
+          triggerShake(pad);
+          pad.innerHTML = `<div style="font-size:18px;font-weight:800;">Слишком рано</div>`;
           regTimeout(runTapStep, 700);
         } else if (phase === "go") {
           const rt = Math.round(performance.now() - goAt);
@@ -1746,7 +1903,7 @@
           haptic("medium");
           pad.className = "pvt-pad waiting";
           pad.innerHTML = `<div class="big-num">${rt} мс</div>`;
-          regTimeout(runTapStep, 550);
+          regTimeout(runTapStep, 520);
         }
       });
       waitTimer = regTimeout(() => {
@@ -1759,9 +1916,9 @@
     }
 
     function runMatrixStep() {
-      setModalProgress(0.6);
+      setModalProgress(0.6, true);
       const p = GEN.generateMatrixSet(1, "ftue-" + Date.now())[0];
-      body.innerHTML = `
+      const pane = setModalScene(`
         <div class="prompt-context">ШАГ 2/3 · ПОИСК ЗАКОНОМЕРНОСТИ</div>
         <div class="matrix-grid">
           ${p.cells.map((c) => `<div class="matrix-cell ${c === null ? "missing" : ""}">${GEN.renderCellSvg(c)}</div>`).join("")}
@@ -1769,8 +1926,8 @@
         <div class="options-grid-4">
           ${p.options.map((opt, oi) => `<button class="option-svg-btn" data-opt="${oi}">${GEN.renderCellSvg(opt)}</button>`).join("")}
         </div>
-      `;
-      body.querySelectorAll("[data-opt]").forEach((btn) => {
+      `, true);
+      pane.querySelectorAll("[data-opt]").forEach((btn) => {
         btn.onclick = () => {
           matrixOk = parseInt(btn.getAttribute("data-opt"), 10) === p.correct;
           sfx(matrixOk ? "ok" : "err", 1);
@@ -1781,7 +1938,7 @@
     }
 
     function runTrapStep() {
-      setModalProgress(0.85);
+      setModalProgress(0.85, true);
       const roll = Math.random();
       let q, ctxLabel, trackKey;
       if (roll < 0.4) {
@@ -1797,7 +1954,7 @@
         ctxLabel = "ШАГ 3/3 · ТОЧНАЯ МЫСЛЬ";
         trackKey = "speech";
       }
-      body.innerHTML = `
+      const pane = setModalScene(`
         <div class="prompt-context">${ctxLabel}</div>
         <div class="prompt-card">
           <p class="prompt-main">${q.prompt}</p>
@@ -1807,8 +1964,8 @@
         <div class="choices-col">
           ${q.options.map((opt, oi) => `<button class="choice-btn" data-oi="${oi}">${opt}</button>`).join("")}
         </div>
-      `;
-      body.querySelectorAll("[data-oi]").forEach((btn) => {
+      `, true);
+      pane.querySelectorAll("[data-oi]").forEach((btn) => {
         btn.onclick = () => {
           calcOk = parseInt(btn.getAttribute("data-oi"), 10) === q.correct;
           markSeen(q.id);
@@ -1820,7 +1977,7 @@
     }
 
     function finishFTUE(q, trackKey) {
-      setModalProgress(1);
+      setModalProgress(1, true);
       const sorted = pvtTimes.slice().sort((a, b) => a - b);
       const median = sorted[1] || sorted[0] || 280;
       state.pvtHistory.push({
@@ -1846,7 +2003,7 @@
         ? (q.passLine || "На третьем шаге ответил точно.")
         : `На третьем шаге промахнулся: ${q.explain}`;
 
-      body.innerHTML = `
+      const pane = setModalScene(`
         <div class="hero-card">
           <div class="hero-tag">ПРОФИЛЬ ОТКРЫТ · +5 ✦</div>
           <div class="big-num">${median} <span style="font-size:16px;color:var(--text-2);">мс</span></div>
@@ -1854,14 +2011,14 @@
         </div>
         ${renderFinaleAccuracy(earned, acc, `x${calcOk && matrixOk ? 2 : 1}`, true)}
         <button class="btn-primary" id="ftueDone" type="button">Открыть трассу</button>
-      `;
-      document.getElementById("ftueDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
+      `, true);
+      pane.querySelector("#ftueDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
     }
 
     runTapStep();
   }
 
-  // --- 2. Mixed Session Runner (Accuracy Finale + Micro-animations + Truth/Trap + PairMatch) ---
+  // --- 2. Mixed Session Runner (Two-Buffer Slides + Shimmer Bar + Streak Drum) ---
   function runMixedSession(kicker, title, rounds, onComplete) {
     let idx = 0;
     let combo = 0;
@@ -1869,7 +2026,7 @@
     let sessionXp = 0;
     let perfectSteps = 0;
     const pattern = [];
-    const body = openModal(kicker, title, true);
+    openModal(kicker, title, true);
 
     function finishRound(ok, isClean, track, lead, explain) {
       pattern.push(ok);
@@ -1881,6 +2038,7 @@
         combo = 0;
       }
       setComboBadge(combo);
+      setModalProgress((idx + 1) / rounds.length, ok);
       const res = awardStepXp(track, ok, combo);
       sessionXp += res.gain;
       sfx(ok ? "ok" : "err", combo);
@@ -1898,9 +2056,10 @@
 
     function renderRound() {
       clearFeedbackSheet();
-      setModalProgress(idx / rounds.length);
+      const slideIn = idx > 0;
       if (idx >= rounds.length) {
         setComboBadge(0);
+        setModalProgress(1, false);
         const totalSteps = rounds.length;
         const accPct = totalSteps > 0 ? Math.round((perfectSteps / totalSteps) * 100) : 100;
         const completeMeta = onComplete ? onComplete({ pattern, correctCount: perfectSteps, totalSteps, accPct }) : null;
@@ -1914,7 +2073,7 @@
           bonusSparks += 3;
         }
         state.sparks = (state.sparks || 0) + 5 + extraPolygonPerfect;
-        markDailyExerciseDone();
+        const streakRes = markDailyExerciseDone();
         saveState();
 
         sfx("win");
@@ -1923,7 +2082,8 @@
 
         const grid = pattern.map((ok) => (ok ? "🟩" : "🟥")).join(" ");
         const isGolden = accPct === 100;
-        body.innerHTML = `
+        const pane = setModalScene(`
+          ${renderStreakFlameScene(streakRes)}
           <div class="hero-card" ${isGolden ? 'style="border-color:var(--gold);"' : ""}>
             <div class="hero-tag" ${isGolden ? 'style="color:var(--gold);"' : ""}>
               ${isGolden ? "👑 ИДЕАЛЬНО (100%)" : "УРОК ПРОЙДЕН"} · +${bonusSparks} ✦
@@ -1933,18 +2093,17 @@
           </div>
           ${renderFinaleAccuracy(sessionXp, accPct, `x${maxCombo}`, true)}
           <button class="btn-primary ${isGolden ? "ok-btn" : ""}" id="sessDone" type="button">Забрать опыт</button>
-        `;
-        document.getElementById("sessDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
+        `, true);
+        pane.querySelector("#sessDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
         return;
       }
 
       const r = rounds[idx];
       if (r.item && r.item.id) markSeen(r.item.id);
 
-      // Mode 1: Truth / Trap (2 crisp buttons)
       if (r.kind === "truth-trap") {
         const tf = r.item;
-        body.innerHTML = `
+        const pane = setModalScene(`
           <div class="prompt-context">${r.label}</div>
           <div class="prompt-card">
             <p class="prompt-main">${tf.statement}</p>
@@ -1954,15 +2113,15 @@
             <button type="button" class="truth-btn" data-tf="1"><span style="font-size:22px;">✓</span><span>Правда</span></button>
             <button type="button" class="truth-btn" data-tf="0"><span style="font-size:22px;">✕</span><span>Ловушка</span></button>
           </div>
-        `;
+        `, slideIn);
         let locked = false;
-        body.querySelectorAll("[data-tf]").forEach((btn) => {
+        pane.querySelectorAll("[data-tf]").forEach((btn) => {
           btn.onclick = () => {
             if (locked) return;
             locked = true;
             const pickTrue = btn.getAttribute("data-tf") === "1";
             const ok = pickTrue === tf.isTruth;
-            body.querySelectorAll("[data-tf]").forEach((b) => {
+            pane.querySelectorAll("[data-tf]").forEach((b) => {
               const bTrue = b.getAttribute("data-tf") === "1";
               if (bTrue === tf.isTruth) b.classList.add("correct");
               else if (b === btn && !ok) b.classList.add("wrong");
@@ -1975,18 +2134,13 @@
         return;
       }
 
-      // Mode 2: Pair Match 4x4
       if (r.kind === "pair-match") {
         const pm = r.item;
         const lefts = pm.pairs.map((p, i) => ({ idx: i, text: p[0] })).sort(() => Math.random() - 0.5);
         const rights = pm.pairs.map((p, i) => ({ idx: i, text: p[1] })).sort(() => Math.random() - 0.5);
-        let selL = null;
-        let selR = null;
-        let matched = new Set();
-        let mistakes = 0;
-        let matchStreak = 0;
+        let selL = null, selR = null, matched = new Set(), mistakes = 0, matchStreak = 0;
 
-        body.innerHTML = `
+        const pane = setModalScene(`
           <div class="prompt-context">${r.label}</div>
           <div class="prompt-card"><p class="prompt-main">${pm.prompt}</p></div>
           <div class="pairs-grid">
@@ -1997,15 +2151,14 @@
               ${rights.map((x) => `<button type="button" class="pair-tile" data-side="R" data-pidx="${x.idx}">${x.text}</button>`).join("")}
             </div>
           </div>
-        `;
+        `, slideIn);
 
         function tryMatch() {
           if (!selL || !selR) return;
           const li = parseInt(selL.getAttribute("data-pidx"), 10);
           const ri = parseInt(selR.getAttribute("data-pidx"), 10);
           const a = selL, b = selR;
-          selL = null;
-          selR = null;
+          selL = null; selR = null;
           a.classList.remove("selected");
           b.classList.remove("selected");
 
@@ -2024,7 +2177,7 @@
               const ok = mistakes <= 1;
               const clean = mistakes === 0;
               const lead = clean ? "Идеальные пары!" : ok ? "Собрано почти чисто" : `Ошибок при подборе: ${mistakes}`;
-              regTimeout(() => finishRound(ok, clean, r.track, lead, pm.explain), 260);
+              regTimeout(() => finishRound(ok, clean, r.track, lead, pm.explain), 240);
             }
           } else {
             mistakes += 1;
@@ -2035,14 +2188,11 @@
             triggerShake(b);
             sfx("err");
             haptic("error");
-            regTimeout(() => {
-              a.classList.remove("wrong");
-              b.classList.remove("wrong");
-            }, 340);
+            regTimeout(() => { a.classList.remove("wrong"); b.classList.remove("wrong"); }, 340);
           }
         }
 
-        body.querySelectorAll(".pair-tile").forEach((tile) => {
+        pane.querySelectorAll(".pair-tile").forEach((tile) => {
           tile.onclick = () => {
             if (tile.disabled) return;
             const side = tile.getAttribute("data-side");
@@ -2062,12 +2212,11 @@
         return;
       }
 
-      // Interactive A: Chart Fix
       if (r.kind === "chart-fix") {
         const cf = r.item;
         let curMin = cf.startMin;
         let done = false;
-        body.innerHTML = `
+        const pane = setModalScene(`
           <div class="prompt-context">${r.label}</div>
           <div class="prompt-card">
             <p class="prompt-main">${cf.prompt}</p>
@@ -2081,51 +2230,50 @@
             <input type="range" id="cfRange" min="0" max="${cf.startMin}" step="1" value="${curMin}" />
           </div>
           <button class="btn-primary" id="cfCheckBtn">Зафиксировать масштаб</button>
-        `;
-        const rngEl = document.getElementById("cfRange");
+        `, slideIn);
+        const rngEl = pane.querySelector("#cfRange");
         rngEl.addEventListener("input", () => {
           if (done) return;
           curMin = parseInt(rngEl.value, 10);
-          document.getElementById("cfVal").textContent = curMin;
-          document.getElementById("cfChartWrap").innerHTML = renderFactChart({
+          pane.querySelector("#cfVal").textContent = curMin;
+          pane.querySelector("#cfChartWrap").innerHTML = renderFactChart({
             title: cf.chartTitle, labels: cf.labels, values: cf.values, yMin: curMin
           });
         });
-        document.getElementById("cfCheckBtn").onclick = () => {
+        pane.querySelector("#cfCheckBtn").onclick = () => {
           if (done) return;
           done = true;
           rngEl.disabled = true;
-          document.getElementById("cfCheckBtn").classList.add("hidden");
+          pane.querySelector("#cfCheckBtn").classList.add("hidden");
           const ok = curMin <= cf.targetMax;
           finishRound(ok, ok, r.track, ok ? "Масштаб выправлен!" : "Шкала ещё завышена", cf.explain);
         };
         return;
       }
 
-      // Interactive B: Trim Text
       if (r.kind === "trim-text") {
         const tt = r.item;
         const cutSet = new Set();
         let done = false;
-        body.innerHTML = `
+        const pane = setModalScene(`
           <div class="prompt-context">${r.label}</div>
           <div class="prompt-card">
-            <p class="prompt-main" style="color:var(--accent);font-weight:700;">${tt.prompt}</p>
+            <p class="prompt-main" style="color:var(--accent);">${tt.prompt}</p>
             <div class="trim-preview" id="trimPreview"></div>
           </div>
           <div class="trim-cloud" id="trimCloud">
             ${tt.chunks.map((c, ci) => `<button type="button" class="trim-chip" data-ci="${ci}">${c.text}</button>`).join("")}
           </div>
           <button class="btn-primary" id="ttCheckBtn">Проверить фразу</button>
-        `;
+        `, slideIn);
         function updatePreview() {
           const kept = tt.chunks.filter((_, i) => !cutSet.has(i)).map((c) => c.text).join(" ");
-          document.getElementById("trimPreview").innerHTML = kept
+          pane.querySelector("#trimPreview").innerHTML = kept
             ? `<span style="color:var(--text-2);font-size:11.5px;font-family:var(--mono);display:block;margin-bottom:2px;">ИТОГОВАЯ ФРАЗА</span>«${kept}»`
             : `<span style="color:var(--err);">Осталось пусто — оставь суть фразы.</span>`;
         }
         updatePreview();
-        body.querySelectorAll("[data-ci]").forEach((chip) => {
+        pane.querySelectorAll("[data-ci]").forEach((chip) => {
           chip.onclick = () => {
             if (done) return;
             const ci = parseInt(chip.getAttribute("data-ci"), 10);
@@ -2137,12 +2285,12 @@
             updatePreview();
           };
         });
-        document.getElementById("ttCheckBtn").onclick = () => {
+        pane.querySelector("#ttCheckBtn").onclick = () => {
           if (done) return;
           done = true;
-          document.getElementById("ttCheckBtn").classList.add("hidden");
+          pane.querySelector("#ttCheckBtn").classList.add("hidden");
           let mistakes = 0;
-          body.querySelectorAll("[data-ci]").forEach((chip) => {
+          pane.querySelectorAll("[data-ci]").forEach((chip) => {
             const ci = parseInt(chip.getAttribute("data-ci"), 10);
             const isJunk = tt.chunks[ci].junk;
             const wasCut = cutSet.has(ci);
@@ -2162,12 +2310,11 @@
         return;
       }
 
-      // Interactive C: Slider Guess
       if (r.kind === "slider-guess") {
         const sg = r.item;
         let guess = sg.initial;
         let done = false;
-        body.innerHTML = `
+        const pane = setModalScene(`
           <div class="prompt-context">${r.label}</div>
           <div class="prompt-card">
             <p class="prompt-main">${sg.prompt}</p>
@@ -2182,36 +2329,36 @@
           </div>
           <div id="sgCompareSlot"></div>
           <button class="btn-primary" id="sgCheckBtn">Проверить ответ</button>
-        `;
-        const rngEl = document.getElementById("sgRange");
+        `, slideIn);
+        const rngEl = pane.querySelector("#sgRange");
         rngEl.addEventListener("input", () => {
           if (done) return;
           guess = parseFloat(rngEl.value);
-          document.getElementById("sgVal").textContent = `${guess}${sg.unit}`;
+          pane.querySelector("#sgVal").textContent = `${guess}${sg.unit}`;
         });
-        document.getElementById("sgCheckBtn").onclick = () => {
+        pane.querySelector("#sgCheckBtn").onclick = () => {
           if (done) return;
           done = true;
           rngEl.disabled = true;
-          document.getElementById("sgCheckBtn").classList.add("hidden");
+          pane.querySelector("#sgCheckBtn").classList.add("hidden");
           const diff = Math.abs(guess - sg.answer);
           const ok = diff <= sg.tolerance;
-          document.getElementById("sgCompareSlot").innerHTML = `
+          const slot = pane.querySelector("#sgCompareSlot");
+          slot.innerHTML = `
             <div class="guess-compare">
               <div class="guess-row"><span>Твоя оценка:</span><strong>${guess}${sg.unit}</strong></div>
               <div class="guess-row"><span>Точный ответ:</span><strong style="color:var(--ok);">${sg.answer}${sg.unit}</strong></div>
             </div>
           `;
-          if (!ok) triggerShake(document.getElementById("sgCompareSlot"));
+          if (!ok) triggerShake(slot);
           finishRound(ok, ok, r.track, ok ? "В цель!" : "Мимо", sg.explain);
         };
         return;
       }
 
-      // Matrix 3x3
       if (r.kind === "matrix") {
         const p = r.item;
-        body.innerHTML = `
+        const pane = setModalScene(`
           <div class="prompt-context">${r.label}</div>
           <div class="matrix-grid">
             ${p.cells.map((c) => `<div class="matrix-cell ${c === null ? "missing" : ""}">${GEN.renderCellSvg(c)}</div>`).join("")}
@@ -2219,15 +2366,15 @@
           <div class="options-grid-4">
             ${p.options.map((opt, oi) => `<button class="option-svg-btn" data-opt="${oi}">${GEN.renderCellSvg(opt)}</button>`).join("")}
           </div>
-        `;
+        `, slideIn);
         let locked = false;
-        body.querySelectorAll("[data-opt]").forEach((btn) => {
+        pane.querySelectorAll("[data-opt]").forEach((btn) => {
           btn.onclick = () => {
             if (locked) return;
             locked = true;
             const pick = parseInt(btn.getAttribute("data-opt"), 10);
             const ok = pick === p.correct;
-            body.querySelectorAll("[data-opt]").forEach((b, bi) => {
+            pane.querySelectorAll("[data-opt]").forEach((b, bi) => {
               if (bi === p.correct) b.classList.add("correct");
               else if (bi === pick && !ok) b.classList.add("wrong");
             });
@@ -2239,9 +2386,8 @@
         return;
       }
 
-      // Standard Quiz
       const item = r.item;
-      body.innerHTML = `
+      const pane = setModalScene(`
         <div class="prompt-context">${r.label}</div>
         <div class="prompt-card">
           <p class="prompt-main">${item.prompt}</p>
@@ -2252,16 +2398,16 @@
         <div class="choices-col">
           ${item.options.map((opt, oi) => `<button class="choice-btn" data-oi="${oi}">${opt}</button>`).join("")}
         </div>
-      `;
+      `, slideIn);
 
       let answered = false;
-      body.querySelectorAll("[data-oi]").forEach((btn) => {
+      pane.querySelectorAll("[data-oi]").forEach((btn) => {
         btn.onclick = () => {
           if (answered) return;
           answered = true;
           const pick = parseInt(btn.getAttribute("data-oi"), 10);
           const ok = pick === item.correct;
-          body.querySelectorAll("[data-oi]").forEach((b, bi) => {
+          pane.querySelectorAll("[data-oi]").forEach((b, bi) => {
             if (bi === item.correct) b.classList.add("correct");
             else if (bi === pick && !ok) b.classList.add("wrong");
           });
@@ -2275,7 +2421,7 @@
     renderRound();
   }
 
-  // --- 3. Blitz 45s Sprint Mode (where Time truly matters) ---
+  // --- 3. Blitz 45s Sprint Mode ---
   function launchBlitz(completeLessonId) {
     const pool = pickRandom(DATA.truthTrapTasks, 10).concat([
       GEN.generateTruthTrap("bl1-" + Date.now()),
@@ -2284,16 +2430,14 @@
 
     let idx = 0, hits = 0, combo = 0, maxCombo = 0, earned = 0, secLeft = 45;
     const startedAt = Date.now();
-    const body = openModal("БЛИЦ · 45 СЕКУНД", "Темп и интуиция", true);
+    openModal("БЛИЦ · 45 СЕКУНД", "Темп и интуиция", true);
 
     function startClock() {
       setBlitzTimer(`${secLeft}с`);
       regInterval(() => {
         secLeft -= 1;
         setBlitzTimer(`${Math.max(0, secLeft)}с`);
-        if (secLeft <= 0) {
-          finishBlitz();
-        }
+        if (secLeft <= 0) finishBlitz();
       }, 1000);
     }
 
@@ -2301,23 +2445,23 @@
       clearActiveTimers();
       setBlitzTimer(null);
       setComboBadge(0);
-      setModalProgress(1);
+      setModalProgress(1, false);
       const sec = Math.max(1, Math.min(45, Math.round((Date.now() - startedAt) / 1000)));
-      const bonusSparks = 5;
-      state.sparks = (state.sparks || 0) + bonusSparks;
-
+      let bonusSparks = 5;
       const isPerfect = hits === pool.length;
       if (completeLessonId) {
         const res = completeCampaignLesson(completeLessonId, isPerfect);
         if (res.perfectBonus) bonusSparks += res.perfectBonus;
       }
-      markDailyExerciseDone();
+      state.sparks = (state.sparks || 0) + 5;
+      const streakRes = markDailyExerciseDone();
       saveState();
       sfx("win");
       launchConfetti();
       haptic("success");
 
-      body.innerHTML = `
+      const pane = setModalScene(`
+        ${renderStreakFlameScene(streakRes)}
         <div class="hero-card">
           <div class="hero-tag">${isPerfect ? "👑 ЧИСТЫЙ БЛИЦ" : "БЛИЦ ЗАВЕРШЁН"} · +${bonusSparks} ✦</div>
           <div class="big-num">${hits} <span style="font-size:18px;color:var(--text-2);">/ ${pool.length}</span></div>
@@ -2325,18 +2469,15 @@
         </div>
         ${renderFinaleSpeed(earned, `${hits}/${pool.length}`, `${sec} с`, "ТЕМП")}
         <button class="btn-primary" id="blitzDone" type="button">Забрать опыт</button>
-      `;
-      document.getElementById("blitzDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
+      `, true);
+      pane.querySelector("#blitzDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
     }
 
     function nextCard() {
-      setModalProgress(idx / pool.length);
-      if (idx >= pool.length || secLeft <= 0) {
-        finishBlitz();
-        return;
-      }
+      setModalProgress(idx / pool.length, idx > 0);
+      if (idx >= pool.length || secLeft <= 0) { finishBlitz(); return; }
       const tf = pool[idx];
-      body.innerHTML = `
+      const pane = setModalScene(`
         <div class="prompt-context">ТЕЗИС ${idx + 1} ИЗ ${pool.length} · ${tf.tag}</div>
         <div class="prompt-card">
           <p class="prompt-main">${tf.statement}</p>
@@ -2346,9 +2487,9 @@
           <button type="button" class="truth-btn" data-btf="1"><span style="font-size:22px;">✓</span><span>Правда</span></button>
           <button type="button" class="truth-btn" data-btf="0"><span style="font-size:22px;">✕</span><span>Ловушка</span></button>
         </div>
-      `;
+      `, idx > 0);
       let locked = false;
-      body.querySelectorAll("[data-btf]").forEach((btn) => {
+      pane.querySelectorAll("[data-btf]").forEach((btn) => {
         btn.onclick = () => {
           if (locked) return;
           locked = true;
@@ -2373,13 +2514,13 @@
       });
     }
 
-    body.innerHTML = `
+    const intro = setModalScene(`
       <div class="prompt-card">
         <p class="prompt-main">45 секунд на 12 коротких тезисов: жми <strong>Правда</strong> или <strong>Ловушка</strong> как можно точнее и быстрее.</p>
       </div>
       <button class="btn-primary" id="blitzStartBtn" type="button">Старт Блица</button>
-    `;
-    document.getElementById("blitzStartBtn").onclick = () => {
+    `, false);
+    intro.querySelector("#blitzStartBtn").onclick = () => {
       getAudioCtx();
       sfx("tap");
       startClock();
@@ -2389,8 +2530,7 @@
 
   // --- 4. Focus Menu & Formats ---
   function openFocusMenu() {
-    const body = openModal("ПОЛИГОН · ВЫДЕРЖКА", "Выбери формат", false);
-    body.innerHTML = `
+    const pane = setModalScene(`
       <article class="track-card" id="goOddOne">
         <div class="track-top">
           <h3 class="track-name">Поиск сбоя (4×4)</h3>
@@ -2419,10 +2559,13 @@
         </div>
         <p class="track-payoff">Удержание позиции и звука на ${state.nbackLevel} шага назад. Тренирует концентрацию внимания.</p>
       </article>
-    `;
-    document.getElementById("goOddOne").onclick = () => { sfx("tap"); haptic("medium"); launchOddOneOut(null); };
-    document.getElementById("goAntiBait").onclick = () => { sfx("tap"); haptic("medium"); launchAntiBait(null); };
-    document.getElementById("goMatrixSet").onclick = () => {
+    `, false);
+    openModal("ПОЛИГОН · ВЫДЕРЖКА", "Выбери формат", false);
+    document.getElementById("modalBody").appendChild(pane);
+
+    pane.querySelector("#goOddOne").onclick = () => { sfx("tap"); haptic("medium"); launchOddOneOut(null); };
+    pane.querySelector("#goAntiBait").onclick = () => { sfx("tap"); haptic("medium"); launchAntiBait(null); };
+    pane.querySelector("#goMatrixSet").onclick = () => {
       sfx("tap");
       haptic("medium");
       state.matrixAttempts += 1;
@@ -2432,17 +2575,17 @@
       }));
       runMixedSession("ВЫДЕРЖКА", "Прогрессивные матрицы", mats, null);
     };
-    document.getElementById("goNBack").onclick = () => { sfx("tap"); haptic("medium"); launchNBack(null); };
+    pane.querySelector("#goNBack").onclick = () => { sfx("tap"); haptic("medium"); launchNBack(null); };
   }
 
   function launchOddOneOut(completeLessonId) {
     const rounds = GEN.generateOddOneOut(5, "odd-" + Date.now());
     let idx = 0, hits = 0, combo = 0, maxCombo = 0, earned = 0;
     const startedAt = Date.now();
-    const body = openModal("ВЫДЕРЖКА · ВНИМАНИЕ", "Поиск сбоя 4×4", true);
+    openModal("ВЫДЕРЖКА · ВНИМАНИЕ", "Поиск сбоя 4×4", true);
 
     function renderGrid() {
-      setModalProgress(idx / rounds.length);
+      setModalProgress(idx / rounds.length, idx > 0);
       if (idx >= rounds.length) {
         setComboBadge(0);
         const sec = ((Date.now() - startedAt) / 1000).toFixed(1);
@@ -2453,12 +2596,13 @@
           if (res.perfectBonus) bonusSparks += res.perfectBonus;
         }
         state.sparks = (state.sparks || 0) + 5;
-        markDailyExerciseDone();
+        const streakRes = markDailyExerciseDone();
         saveState();
         sfx("win");
         launchConfetti();
         haptic("success");
-        body.innerHTML = `
+        const pane = setModalScene(`
+          ${renderStreakFlameScene(streakRes)}
           <div class="hero-card">
             <div class="hero-tag">${isPerfect ? "👑 ИДЕАЛЬНО" : "СКАН ЗАВЕРШЁН"} · +${bonusSparks} ✦</div>
             <div class="big-num">${hits} <span style="font-size:16px;color:var(--text-2);">/ ${rounds.length}</span></div>
@@ -2466,20 +2610,20 @@
           </div>
           ${renderFinaleSpeed(earned, `x${maxCombo}`, `${sec} с`, "КОМБО")}
           <button class="btn-primary" id="oddDone">Забрать опыт</button>
-        `;
-        document.getElementById("oddDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
+        `, true);
+        pane.querySelector("#oddDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
         return;
       }
 
       const r = rounds[idx];
       let locked = false;
-      body.innerHTML = `
+      const pane = setModalScene(`
         <div class="prompt-context">СЕТКА ${idx + 1} ИЗ ${rounds.length} · НАЙДИ 1 ЛИШНИЙ ЭЛЕМЕНТ</div>
         <div class="odd-grid">
           ${r.cells.map((c, ci) => `<button type="button" class="odd-cell" data-ci="${ci}">${GEN.renderCellSvg(c)}</button>`).join("")}
         </div>
-      `;
-      body.querySelectorAll("[data-ci]").forEach((btn) => {
+      `, idx > 0);
+      pane.querySelectorAll("[data-ci]").forEach((btn) => {
         btn.onclick = () => {
           if (locked) return;
           locked = true;
@@ -2493,7 +2637,7 @@
           } else {
             combo = 0;
             triggerShake(btn);
-            const real = body.querySelector(`[data-ci="${r.oddIdx}"]`);
+            const real = pane.querySelector(`[data-ci="${r.oddIdx}"]`);
             if (real) real.classList.add("flash-ok");
           }
           setComboBadge(combo);
@@ -2513,23 +2657,22 @@
     const baits = ["СРОЧНО ЖМИ!", "БОНУС ×10", "СЕКРЕТ +40 IQ", "ПОСЛЕДНИЙ ШАНС"];
     const total = 12;
     let step = 0, hits = 0, baitClicks = 0, misses = 0, curKind = "wait", responded = false;
-    const body = openModal("ВЫДЕРЖКА · 30 СЕК", "Анти-приманка", true);
+    openModal("ВЫДЕРЖКА · 30 СЕК", "Анти-приманка", true);
 
-    body.innerHTML = `
+    const intro = setModalScene(`
       <div class="prompt-card">
         <p class="prompt-main">Правило одно: нажимай только на <strong>ЗЕЛЁНЫЙ «ЦЕЛЬ»</strong>. Оранжевые кликбейт-приманки пропускай.</p>
       </div>
       <button class="btn-primary" id="abStart">Начать (12 сигналов)</button>
-    `;
-
-    document.getElementById("abStart").onclick = () => {
+    `, false);
+    intro.querySelector("#abStart").onclick = () => {
       getAudioCtx();
       sfx("tap");
       nextStimulus();
     };
 
     function nextStimulus() {
-      setModalProgress(step / total);
+      setModalProgress(step / total, step > 0);
       if (step >= total) {
         const targetsTotal = Math.max(1, hits + misses);
         const accPct = Math.max(0, Math.round(((hits - baitClicks) / targetsTotal) * 100));
@@ -2541,12 +2684,13 @@
           if (res.perfectBonus) bonusSparks += res.perfectBonus;
         }
         state.sparks = (state.sparks || 0) + 5;
-        markDailyExerciseDone();
+        const streakRes = markDailyExerciseDone();
         saveState();
         sfx("win");
         launchConfetti();
         haptic("success");
-        body.innerHTML = `
+        const pane = setModalScene(`
+          ${renderStreakFlameScene(streakRes)}
           <div class="hero-card">
             <div class="hero-tag">${isPerfect ? "👑 ЖЕЛЕЗНАЯ ВЫДЕРЖКА" : "ВЫДЕРЖКА"} · +${bonusSparks} ✦</div>
             <div class="big-num">${hits} <span style="font-size:16px;color:var(--text-2);">попаданий</span></div>
@@ -2554,8 +2698,8 @@
           </div>
           ${renderFinaleAccuracy(xpGain, Math.min(100, accPct), `${baitClicks} срыв.`, true)}
           <button class="btn-primary" id="abDone">Забрать опыт</button>
-        `;
-        document.getElementById("abDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
+        `, true);
+        pane.querySelector("#abDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
         return;
       }
 
@@ -2564,15 +2708,15 @@
       curKind = isBait ? "bait" : "go";
       const label = isBait ? baits[Math.floor(Math.random() * baits.length)] : "ЦЕЛЬ · ЖМИ";
 
-      body.innerHTML = `
+      const pane = setModalScene(`
         <div class="prompt-context">СИГНАЛ ${step + 1} / ${total} · ПОПАДАНИЙ: ${hits} · СРЫВОВ: ${baitClicks}</div>
         <div id="abPad" class="pvt-pad ${curKind}">
           <div style="font-size:24px;font-weight:800;color:${isBait ? "var(--accent)" : "var(--ok)"};">${label}</div>
           <div style="font-size:12px;color:var(--text-2);margin-top:6px;">${isBait ? "Не нажимай — это приманка" : "Быстрое касание!"}</div>
         </div>
-      `;
+      `, false);
 
-      const pad = document.getElementById("abPad");
+      const pad = pane.querySelector("#abPad");
       pad.addEventListener("pointerdown", () => {
         if (responded) return;
         responded = true;
@@ -2599,20 +2743,20 @@
     }
   }
 
-  // --- 5. Pure PVT Reaction Test (with inline Sleep Tag chips on Finish) ---
+  // --- 5. Pure PVT Reaction Test ---
   function launchPVT(trialsTotal) {
     let trial = 0, phase = "wait", goAt = 0, waitTimer = null;
     const times = [];
-    const body = openModal("ЗАМЕР СОСТОЯНИЯ", "Скорость реакции (PVT)", true);
+    openModal("ЗАМЕР СОСТОЯНИЯ", "Скорость реакции (PVT)", true);
 
     function drawIntro() {
-      body.innerHTML = `
+      const pane = setModalScene(`
         <div class="prompt-card">
           <p class="prompt-main">Нажимай на экран сразу, как появится зелёный сигнал. ${trialsTotal} замеров, около 20 секунд.</p>
         </div>
         <button class="btn-primary" id="pvtStart">Начать замер</button>
-      `;
-      document.getElementById("pvtStart").onclick = () => {
+      `, false);
+      pane.querySelector("#pvtStart").onclick = () => {
         getAudioCtx();
         sfx("tap");
         nextTrial();
@@ -2620,16 +2764,16 @@
     }
 
     function nextTrial() {
-      setModalProgress(trial / trialsTotal);
+      setModalProgress(trial / trialsTotal, trial > 0);
       if (trial >= trialsTotal) { finish(); return; }
       phase = "wait";
-      body.innerHTML = `
+      const pane = setModalScene(`
         <div class="prompt-context">ЗАМЕР ${trial + 1} ИЗ ${trialsTotal}</div>
         <div id="pvtPad" class="pvt-pad waiting">
-          <div style="font-size:19px;font-weight:700;">Жди зелёного сигнала...</div>
+          <div style="font-size:19px;font-weight:800;">Жди зелёного сигнала...</div>
         </div>
-      `;
-      const pad = document.getElementById("pvtPad");
+      `, false);
+      const pad = pane.querySelector("#pvtPad");
       pad.addEventListener("pointerdown", () => {
         if (phase === "wait") {
           clearTimeout(waitTimer);
@@ -2637,7 +2781,7 @@
           haptic("error");
           pad.className = "pvt-pad early";
           triggerShake(pad);
-          pad.innerHTML = `<div style="font-size:19px;font-weight:700;">Рано!</div>`;
+          pad.innerHTML = `<div style="font-size:19px;font-weight:800;">Рано!</div>`;
           regTimeout(nextTrial, 750);
         } else if (phase === "go") {
           const rt = Math.round(performance.now() - goAt);
@@ -2662,7 +2806,7 @@
     }
 
     function finish() {
-      setModalProgress(1);
+      setModalProgress(1, true);
       const sorted = times.slice().sort((a, b) => a - b);
       const median = sorted[Math.floor(sorted.length / 2)] || 280;
       const lapses = times.filter((t) => t > 400).length;
@@ -2678,7 +2822,7 @@
 
       const xpGain = awardBonusXp("speed", median <= 265 ? 35 : median <= 325 ? 25 : 15);
       state.sparks = (state.sparks || 0) + 5;
-      markDailyExerciseDone();
+      const streakRes = markDailyExerciseDone();
       saveState();
       sfx("win");
       launchConfetti();
@@ -2686,8 +2830,9 @@
 
       const note = median <= 265 ? "Ясная голова, высокий темп." : median <= 325 ? "Нормальный рабочий темп." : "Есть утомление или влияние недосыпа.";
 
-      function drawFinish() {
-        body.innerHTML = `
+      function drawFinish(animate) {
+        const pane = setModalScene(`
+          ${renderStreakFlameScene(streakRes)}
           <div class="hero-card">
             <div class="hero-tag">ИТОГ PVT · +5 ✦</div>
             <div class="big-num">${median} <span style="font-size:16px;color:var(--text-2);">мс</span></div>
@@ -2695,7 +2840,7 @@
           </div>
           ${renderFinaleSpeed(xpGain, `${lapses} сб.`, `${median} мс`, "СБОЕВ")}
           <div class="card">
-            <div class="section-title" style="margin-bottom:4px;">Отметка сна для этого замера (по желанию)</div>
+            <div class="section-title" style="margin-bottom:4px;">Отметка сна для этого замера</div>
             <div class="chip-row">
               ${[["<6", "<6 ч"], ["6-7", "6–7 ч"], ["7-8", "7–8 ч"], ["8+", "8+ ч"]].map(([k, lbl]) => `
                 <button type="button" class="chip-opt ${entry.sleepBucket === k ? "active" : ""}" data-pvt-sleep="${k}">${lbl}</button>
@@ -2703,21 +2848,21 @@
             </div>
           </div>
           <button class="btn-primary" id="pvtDone">Сохранить результат</button>
-        `;
-        body.querySelectorAll("[data-pvt-sleep]").forEach((b) => {
+        `, animate);
+        pane.querySelectorAll("[data-pvt-sleep]").forEach((b) => {
           b.onclick = () => {
             const val = b.getAttribute("data-pvt-sleep");
             entry.sleepBucket = val;
             state.checkin.sleepBucket = val;
             saveState();
             sfx("tap");
-            drawFinish();
+            drawFinish(false);
           };
         });
-        document.getElementById("pvtDone").onclick = () => { sfx("tap"); closeModal(); };
+        pane.querySelector("#pvtDone").onclick = () => { sfx("tap"); closeModal(); };
       }
 
-      drawFinish();
+      drawFinish(true);
     }
 
     drawIntro();
@@ -2746,7 +2891,7 @@
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(msg).catch(() => {});
       }
-      showToast(`Дуэль ${seed} (${sec}с): код и итог скопированы`);
+      showToast(`Дуэль ${seed} (${sec}с): итог скопирован`);
     });
   }
 
@@ -2771,19 +2916,19 @@
     }
 
     let step = 0, posHits = 0, posErr = 0, audHits = 0, audErr = 0, pickedPos = false, pickedAud = false;
-    const body = openModal("ВЫДЕРЖКА · SALA & GOBET 2019", `Dual ${N}-Back со звуком`, true);
+    openModal("ВЫДЕРЖКА · SALA & GOBET 2019", `Dual ${N}-Back со звуком`, true);
 
-    body.innerHTML = `
+    const intro = setModalScene(`
       <div class="prompt-card">
         <p class="prompt-main">Отмечай совпадение позиции или звука ровно <strong>${N} шаг(а) назад</strong>. Тренирует концентрацию внимания.</p>
       </div>
       <button class="btn-primary" id="nbStart">Начать (${totalSteps} шагов)</button>
-    `;
+    `, false);
 
-    document.getElementById("nbStart").onclick = () => {
+    intro.querySelector("#nbStart").onclick = () => {
       getAudioCtx();
       sfx("tap");
-      body.innerHTML = `
+      const boardPane = setModalScene(`
         <div class="prompt-context" id="nbProg">Шаг 1 / ${totalSteps}</div>
         <div class="nback-grid">
           ${Array.from({ length: 9 }).map((_, i) => `<div class="nback-cell" id="nbCell${i}"></div>`).join("")}
@@ -2792,10 +2937,10 @@
           <button class="stroop-btn" id="btnPosMatch">Позиция (${N})</button>
           <button class="stroop-btn" id="btnAudMatch">Звук (${N})</button>
         </div>
-      `;
+      `, true);
 
-      const bPos = document.getElementById("btnPosMatch");
-      const bAud = document.getElementById("btnAudMatch");
+      const bPos = boardPane.querySelector("#btnPosMatch");
+      const bAud = boardPane.querySelector("#btnAudMatch");
 
       bPos.onclick = () => {
         if (step < N || pickedPos) return;
@@ -2817,7 +2962,7 @@
       };
 
       function showStep() {
-        setModalProgress(step / totalSteps);
+        setModalProgress(step / totalSteps, step > 0);
         if (step >= totalSteps) {
           const targets = seq.slice(N).reduce((acc, s, i) => acc + (s.pos === seq[i].pos ? 1 : 0) + (s.tokIdx === seq[i].tokIdx ? 1 : 0), 0);
           const hits = posHits + audHits;
@@ -2835,13 +2980,14 @@
             if (res.perfectBonus) bonusSparks += res.perfectBonus;
           }
           state.sparks = (state.sparks || 0) + 5;
-          markDailyExerciseDone();
+          const streakRes = markDailyExerciseDone();
           saveState();
           sfx("win");
           launchConfetti();
           haptic("success");
 
-          body.innerHTML = `
+          const fin = setModalScene(`
+            ${renderStreakFlameScene(streakRes)}
             <div class="hero-card">
               <div class="hero-tag">DUAL ${N}-BACK ЗАВЕРШЁН · +${bonusSparks} ✦</div>
               <div class="big-num">${hits} <span style="font-size:16px;color:var(--text-2);">попаданий</span></div>
@@ -2849,26 +2995,26 @@
             </div>
             ${renderFinaleAccuracy(xpGain, Math.min(100, acc), `Lvl ${N}`, true)}
             <button class="btn-primary" id="nbDone">Забрать опыт</button>
-          `;
-          document.getElementById("nbDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
+          `, true);
+          fin.querySelector("#nbDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
           return;
         }
 
         pickedPos = false; pickedAud = false;
         bPos.classList.remove("flash-ok", "flash-err");
         bAud.classList.remove("flash-ok", "flash-err");
-        document.getElementById("nbProg").textContent = step < N
+        boardPane.querySelector("#nbProg").textContent = step < N
           ? `Шаг ${step + 1}/${totalSteps} · запоминай`
           : `Шаг ${step + 1}/${totalSteps} · сравни с ${N} назад`;
 
         for (let i = 0; i < 9; i++) {
-          const c = document.getElementById(`nbCell${i}`);
+          const c = boardPane.querySelector(`#nbCell${i}`);
           c.classList.remove("lit");
           c.textContent = "";
         }
         const cur = seq[step];
         const tok = tokens[cur.tokIdx];
-        const cell = document.getElementById(`nbCell${cur.pos}`);
+        const cell = boardPane.querySelector(`#nbCell${cur.pos}`);
         cell.classList.add("lit");
         cell.textContent = state.soundEnabled ? "●" : tok.letter;
         speakLetter(tok.letter, tok.freq);
@@ -2888,17 +3034,22 @@
     };
   }
 
-  // --- 8. Two-Phase Animated Chest & Art Gallery Inspection ---
+  // --- 8. 3-Phase Rigged SVG Chest & Art Gallery Inspection ---
   function chestSvgHtml() {
     return `
-      <svg viewBox="0 0 120 110" width="126" height="116" aria-hidden="true">
-        <ellipse cx="60" cy="96" rx="44" ry="8" fill="rgba(0,0,0,0.45)"/>
-        <rect x="20" y="42" width="80" height="50" rx="10" fill="#262A32" stroke="#F5B041" stroke-width="4"/>
-        <path d="M18 44 C18 22, 102 22, 102 44 Z" fill="#323844" stroke="#F5B041" stroke-width="4"/>
-        <rect x="20" y="46" width="80" height="8" fill="#F5B041"/>
-        <rect x="46" y="40" width="28" height="22" rx="6" fill="#F5B041" stroke="#C5831C" stroke-width="2"/>
-        <circle cx="60" cy="50" r="3.5" fill="#191B1F"/>
-        <path d="M58 51 L62 51 L61 57 L59 57 Z" fill="#191B1F"/>
+      <svg viewBox="0 0 130 120" width="144" height="132" aria-hidden="true">
+        <ellipse cx="65" cy="106" rx="46" ry="8" fill="rgba(0,0,0,0.52)"/>
+        <rect x="22" y="48" width="86" height="52" rx="11" fill="#232833" stroke="#F5B041" stroke-width="4"/>
+        <rect x="26" y="54" width="78" height="8" rx="3" fill="#B57A19" opacity="0.45"/>
+        <rect class="chest-glow-slit" x="24" y="44" width="82" height="9" rx="4" fill="#FAD068"/>
+        <g class="chest-lid">
+          <path d="M20 48 C20 22, 110 22, 110 48 Z" fill="#323947" stroke="#F5B041" stroke-width="4"/>
+          <rect x="32" y="30" width="66" height="5" rx="2.5" fill="rgba(255,255,255,0.12)"/>
+          <rect x="20" y="46" width="90" height="8" rx="3" fill="#F5B041"/>
+          <rect x="51" y="40" width="28" height="22" rx="6" fill="#F5B041" stroke="#B57A19" stroke-width="2.2"/>
+          <circle cx="65" cy="50" r="3.6" fill="#181B21"/>
+          <path d="M63 51 L67 51 L66 57 L64 57 Z" fill="#181B21"/>
+        </g>
       </svg>
     `;
   }
@@ -2909,142 +3060,154 @@
     const chestKey = `ch${chNum}`;
     const alreadyDone = isDaily ? state.dailyQuest.chestClaimed : state.campaign.claimedChests.includes(chestKey);
     const title = isDaily ? "Сундук дня" : (chNum <= 8 ? `Сундук Главы ${chNum}` : "Сундук Арены");
-    const body = openModal("НАГРАДА", title, false);
+    openModal("НАГРАДА", title, false);
 
     if (alreadyDone) {
-      body.innerHTML = `
+      const pane = setModalScene(`
         <div class="hero-card">
           <div class="hero-tag">СУНДУК УЖЕ ОТКРЫТ</div>
           <h3 class="hero-title">Награда уже в коллекции</h3>
           <p class="hero-lead">Все открытые картины можно посмотреть в разделе «Прогресс → Галерея».</p>
         </div>
         <button class="btn-primary" id="chestBack" type="button">Понятно</button>
-      `;
-      document.getElementById("chestBack").onclick = () => { sfx("tap"); closeModal(); };
+      `, false);
+      pane.querySelector("#chestBack").onclick = () => { sfx("tap"); closeModal(); };
       return;
     }
 
-    body.innerHTML = `
+    const stagePane = setModalScene(`
       <div class="chest-stage">
         <div class="hero-tag">${isDaily ? "ЦЕЛЬ ДНЯ ВЫПОЛНЕНА" : `ГЛАВА ${chNum} ПРОЙДЕНА`}</div>
-        <button type="button" class="chest-btn" id="btnOpenChest" aria-label="Открыть сундук">
-          ${chestSvgHtml()}
-        </button>
-        <p style="font-size:15px;font-weight:700;color:var(--text);margin:0;">Нажми на сундук, чтобы открыть</p>
+        <div class="chest-rig-wrap">
+          <div class="sunbeams" style="opacity:0.45;"></div>
+          <button type="button" class="chest-btn" id="btnOpenChest" aria-label="Открыть сундук">
+            ${chestSvgHtml()}
+          </button>
+        </div>
+        <p style="font-size:15.5px;font-weight:800;color:var(--text);margin:0;">Нажми на сундук, чтобы открыть</p>
         <p style="font-size:12.5px;color:var(--text-2);margin:0;">
           ${isDaily ? "Внутри: Искры ✦ и картина в коллекцию" : chNum <= 8 ? "Внутри: 25–35 ✦ и гарантированная картина главы" : "Внутри: 25–35 ✦ и бонусы Арены"}
         </p>
       </div>
-    `;
+    `, false);
 
     let opening = false;
-    document.getElementById("btnOpenChest").onclick = () => {
+    stagePane.querySelector("#btnOpenChest").onclick = () => {
       if (opening) return;
       opening = true;
-      const btn = document.getElementById("btnOpenChest");
+      const btn = stagePane.querySelector("#btnOpenChest");
+      const beams = stagePane.querySelector(".sunbeams");
       btn.classList.add("opening");
+      if (beams) beams.style.opacity = "0.9";
       sfx("tap");
       haptic("medium");
 
-      const delay = (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) ? 20 : 500;
+      const phase2Ms = reducedMotion() ? 10 : 540;
+      const phase3Ms = reducedMotion() ? 10 : 340;
+
       regTimeout(() => {
-        const sparksWon = isDaily ? (15 + Math.floor(Math.random() * 11)) : (25 + Math.floor(Math.random() * 11));
-        state.sparks = (state.sparks || 0) + sparksWon;
+        btn.classList.remove("opening");
+        btn.classList.add("opened");
+        sfx("chest");
+        launchConfetti();
+        haptic("success");
 
-        const gallery = DATA.artGallery || [];
-        let unlockedNow = null;
-        let extraText = "";
+        regTimeout(() => {
+          const sparksWon = isDaily ? (15 + Math.floor(Math.random() * 11)) : (25 + Math.floor(Math.random() * 11));
+          state.sparks = (state.sparks || 0) + sparksWon;
 
-        if (!isDaily && chNum <= 8) {
-          const targetArt = gallery[chNum - 1];
-          if (targetArt && !state.unlockedArt.includes(targetArt.id)) {
-            state.unlockedArt.push(targetArt.id);
-            unlockedNow = targetArt;
+          const gallery = DATA.artGallery || [];
+          let unlockedNow = null;
+          let extraText = "";
+
+          if (!isDaily && chNum <= 8) {
+            const targetArt = gallery[chNum - 1];
+            if (targetArt && !state.unlockedArt.includes(targetArt.id)) {
+              state.unlockedArt.push(targetArt.id);
+              unlockedNow = targetArt;
+            } else {
+              const lockedArts = gallery.filter((a) => !state.unlockedArt.includes(a.id));
+              if (lockedArts.length > 0) {
+                unlockedNow = lockedArts[Math.floor(Math.random() * lockedArts.length)];
+                state.unlockedArt.push(unlockedNow.id);
+              } else {
+                state.sparks += 15;
+                extraText = "+15 ✦ сверху (вся коллекция уже собрана!)";
+              }
+            }
           } else {
             const lockedArts = gallery.filter((a) => !state.unlockedArt.includes(a.id));
             if (lockedArts.length > 0) {
               unlockedNow = lockedArts[Math.floor(Math.random() * lockedArts.length)];
               state.unlockedArt.push(unlockedNow.id);
+            } else if (state.freezes < 2) {
+              state.freezes += 1;
+              extraText = "+1 Заморозка серии ❄ (вся коллекция собрана!)";
             } else {
-              state.sparks += 15;
-              extraText = "+15 ✦ сверху (вся коллекция уже собрана!)";
+              state.sparks += 20;
+              extraText = "+20 ✦ сверху (вся коллекция и заморозки полны!)";
             }
           }
-        } else {
-          const lockedArts = gallery.filter((a) => !state.unlockedArt.includes(a.id));
-          if (lockedArts.length > 0) {
-            unlockedNow = lockedArts[Math.floor(Math.random() * lockedArts.length)];
-            state.unlockedArt.push(unlockedNow.id);
-          } else if (state.freezes < 2) {
-            state.freezes += 1;
-            extraText = "+1 Заморозка серии ❄ (вся коллекция собрана!)";
-          } else {
-            state.sparks += 20;
-            extraText = "+20 ✦ сверху (вся коллекция и заморозки полны!)";
-          }
-        }
 
-        if (isDaily) state.dailyQuest.chestClaimed = true;
-        else if (!state.campaign.claimedChests.includes(chestKey)) state.campaign.claimedChests.push(chestKey);
+          if (isDaily) state.dailyQuest.chestClaimed = true;
+          else if (!state.campaign.claimedChests.includes(chestKey)) state.campaign.claimedChests.push(chestKey);
 
-        saveState();
-        sfx("chest");
-        launchConfetti();
-        haptic("success");
+          saveState();
 
-        body.innerHTML = `
-          <div class="reward-reveal">
-            <div class="hero-card" style="border-color:var(--gold);">
-              <div class="hero-tag" style="color:var(--gold);">НАГРАДА ПОЛУЧЕНА</div>
-              <div class="big-num" style="color:var(--gold);">+${sparksWon} ✦ ${pluralSparks(sparksWon)}</div>
-              ${extraText ? `<p class="hero-lead">${extraText}</p>` : ""}
-            </div>
-            ${unlockedNow ? `
-              <div class="card" style="padding:0;overflow:hidden;border-color:var(--border);">
-                <div class="chapter-media">
-                  <div class="chapter-bg" style="background-image:url('${unlockedNow.img}');"></div>
-                  <img class="chapter-img" src="${unlockedNow.img}" alt="${unlockedNow.title}" />
-                </div>
-                <div style="padding:13px 14px;">
-                  <div style="font-family:var(--mono);font-size:10px;color:var(--accent);text-transform:uppercase;">КАРТИНА В ГАЛЕРЕЕ (${state.unlockedArt.length} / ${gallery.length})</div>
-                  <h3 style="font-size:16px;font-weight:800;margin:4px 0 2px;">${unlockedNow.title}</h3>
-                  <div style="font-size:12px;color:var(--text-2);margin-bottom:8px;">${unlockedNow.author}</div>
-                  <p style="font-size:13px;color:var(--text);line-height:1.45;margin:0;">${unlockedNow.insight}</p>
-                </div>
+          const rev = setModalScene(`
+            <div class="reward-reveal">
+              <div class="hero-card" style="border-color:var(--gold);">
+                <div class="hero-tag" style="color:var(--gold);">НАГРАДА ПОЛУЧЕНА</div>
+                <div class="big-num" style="color:var(--gold);">+${sparksWon} ✦ ${pluralSparks(sparksWon)}</div>
+                ${extraText ? `<p class="hero-lead">${extraText}</p>` : ""}
               </div>
-            ` : ""}
-            <button class="btn-primary ok-btn" id="btnChestCollect" type="button">Забрать в коллекцию</button>
-          </div>
-        `;
-        document.getElementById("btnChestCollect").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
-      }, delay);
+              ${unlockedNow ? `
+                <div class="card art-reveal-card" style="padding:0;overflow:hidden;">
+                  <div class="chapter-media">
+                    <div class="chapter-bg" style="background-image:url('${unlockedNow.img}');"></div>
+                    <img class="chapter-img" src="${unlockedNow.img}" alt="${unlockedNow.title}" />
+                  </div>
+                  <div style="padding:13px 14px;">
+                    <div style="font-family:var(--mono);font-size:10px;color:var(--accent);text-transform:uppercase;font-weight:800;">КАРТИНА В ГАЛЕРЕЕ (${state.unlockedArt.length} / ${gallery.length})</div>
+                    <h3 style="font-size:16.5px;font-weight:800;margin:4px 0 2px;">${unlockedNow.title}</h3>
+                    <div style="font-size:12px;color:var(--text-2);margin-bottom:8px;">${unlockedNow.author}</div>
+                    <p style="font-size:13px;color:var(--text);line-height:1.45;margin:0;">${unlockedNow.insight}</p>
+                  </div>
+                </div>
+              ` : ""}
+              <button class="btn-primary ok-btn" id="btnChestCollect" type="button">Забрать в коллекцию</button>
+            </div>
+          `, true);
+          rev.querySelector("#btnChestCollect").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
+        }, phase3Ms);
+      }, phase2Ms);
     };
   }
 
   function openArtModal(art) {
-    const body = openModal("ГАЛЕРЕЯ · КЛАССИКА", art.title, false);
-    body.innerHTML = `
-      <div class="card" style="padding:0;overflow:hidden;">
+    openModal("ГАЛЕРЕЯ · КЛАССИКА", art.title, false);
+    const pane = setModalScene(`
+      <div class="card art-reveal-card" style="padding:0;overflow:hidden;">
         <div class="chapter-media">
           <div class="chapter-bg" style="background-image:url('${art.img}');"></div>
           <img class="chapter-img" src="${art.img}" alt="${art.title}" />
         </div>
         <div style="padding:14px;">
-          <div style="font-family:var(--mono);font-size:11px;color:var(--accent);margin-bottom:4px;">${art.author}</div>
-          <p style="font-size:13.5px;color:var(--text);line-height:1.5;margin:0;">${art.insight}</p>
+          <div style="font-family:var(--mono);font-size:11px;color:var(--accent);margin-bottom:4px;font-weight:700;">${art.author}</div>
+          <p style="font-size:13.5px;color:var(--text);line-height:1.52;margin:0;">${art.insight}</p>
         </div>
       </div>
       <button class="btn-secondary" id="btnCloseArt" type="button">Закрыть</button>
-    `;
-    document.getElementById("btnCloseArt").onclick = () => { sfx("tap"); closeModal(); };
+    `, false);
+    pane.querySelector("#btnCloseArt").onclick = () => { sfx("tap"); closeModal(); };
   }
 
   // --- Check-in Sheet & About ---
   function openCheckinModal() {
-    const body = openModal("СОСТОЯНИЕ СЕГОДНЯ", "Сон и экран для графика PVT", false);
+    openModal("СОСТОЯНИЕ СЕГОДНЯ", "Сон и экран для графика PVT", false);
     function draw() {
       const c = state.checkin;
-      body.innerHTML = `
+      const pane = setModalScene(`
         <div class="card">
           <div class="section-title" style="margin-bottom:4px;">Сколько спал прошлой ночью</div>
           <div class="chip-row">
@@ -3062,14 +3225,14 @@
           </div>
         </div>
         <button class="btn-primary" id="saveCheckinBtn">Сохранить</button>
-      `;
-      body.querySelectorAll("[data-sleep]").forEach((b) => {
+      `, false);
+      pane.querySelectorAll("[data-sleep]").forEach((b) => {
         b.onclick = () => { state.checkin.sleepBucket = b.getAttribute("data-sleep"); sfx("tap"); haptic("light"); draw(); };
       });
-      body.querySelectorAll("[data-screen]").forEach((b) => {
+      pane.querySelectorAll("[data-screen]").forEach((b) => {
         b.onclick = () => { state.checkin.screenBucket = b.getAttribute("data-screen"); sfx("tap"); haptic("light"); draw(); };
       });
-      document.getElementById("saveCheckinBtn").onclick = () => {
+      pane.querySelector("#saveCheckinBtn").onclick = () => {
         saveState();
         sfx("win");
         haptic("success");
@@ -3081,8 +3244,8 @@
   }
 
   function openAboutModal() {
-    const body = openModal("ИНФО", "О приложении Cortex", false);
-    body.innerHTML = `
+    openModal("ИНФО", "О приложении Cortex", false);
+    const pane = setModalScene(`
       <div class="card">
         <div class="section-title" style="margin-bottom:6px;">Честный дисклеймер</div>
         <p style="font-size:13.5px;color:var(--text-2);line-height:1.5;margin:0;">
@@ -3092,8 +3255,8 @@
       <button class="btn-secondary" id="btnResetAll" style="color:var(--err);border-color:rgba(229,83,83,0.4);">
         Сбросить весь прогресс
       </button>
-    `;
-    document.getElementById("btnResetAll").onclick = () => {
+    `, false);
+    pane.querySelector("#btnResetAll").onclick = () => {
       state = JSON.parse(JSON.stringify(DEFAULT_STATE));
       seenIds = [];
       saveState();
