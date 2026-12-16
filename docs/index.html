@@ -5,9 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Cortex — Трасса ясности</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="styles.css?v=13" />
+  <link rel="stylesheet" href="styles.css?v=14" />
 </head>
 <body>
+  <div id="appSplash" class="app-splash" aria-hidden="true">
+    <div class="splash-inner">
+      <div class="splash-mark">
+        <span class="splash-ring"></span>
+        <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="4" y="4" width="16" height="16" rx="5"></rect>
+          <circle cx="12" cy="12" r="2.8" fill="currentColor"></circle>
+        </svg>
+      </div>
+      <div class="splash-title">CORTEX</div>
+      <div class="splash-bar-track"><div class="splash-bar-fill"></div></div>
+    </div>
+  </div>
   <div id="app" class="app-shell">
     <div class="ambient-aura" id="ambientAura" aria-hidden="true"></div>
 
@@ -102,8 +115,8 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="data.js?v=13"></script>
-  <script src="generator.js?v=13"></script>
-  <script src="app.js?v=13"></script>
+  <script src="data.js?v=14"></script>
+  <script src="generator.js?v=14"></script>
+  <script src="app.js?v=14"></script>
 </body>
 </html>

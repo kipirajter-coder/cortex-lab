@@ -1291,6 +1291,28 @@
   }
 
   function renderCampaignTab() {
+    if (!state.onboarded && !state.goal && !state.goalDismissed) {
+      return `
+        <section class="hero-card">
+          <div class="hero-tag">СТАРТ · 1 ШАГ</div>
+          <h1 class="hero-title">Зачем тебе Cortex?</h1>
+          <p class="hero-lead">Выбери главную цель — сразу соберём твою первую программу тренировок во вкладке «Полигон».</p>
+          <div class="goal-list" style="margin-top:6px;">
+            ${GOAL_OPTIONS.map((g) => `
+              <button type="button" class="goal-card" data-entry-goal="${g.key}">
+                <div>
+                  <div class="goal-title">${g.title}</div>
+                  <div class="goal-sub">${g.sub}</div>
+                </div>
+                <span class="goal-arrow">→</span>
+              </button>
+            `).join("")}
+          </div>
+        </section>
+        <button class="btn-secondary" id="btnEntryGoalSkip" type="button">Пропустить</button>
+      `;
+    }
+
     if (!state.onboarded) {
       return `
         <section class="hero-card">
@@ -1470,17 +1492,10 @@
 
     const lastPvt = state.pvtHistory[state.pvtHistory.length - 1];
     const progs = state.programs || [];
-    const activeGoalObj = GOAL_OPTIONS.find((g) => g.key === state.goal);
-    const goalChipText = activeGoalObj ? `Цель: ${activeGoalObj.title}` : "Выбрать цель";
 
     return `
       <div class="prog-header-bar">
-        <div>
-          <h2 class="section-title" style="margin:0;">Мои программы (${progs.length}/5)</h2>
-          <button type="button" id="btnOpenGoalSurvey" style="background:none;border:none;padding:2px 0 0;color:var(--accent);font-size:11.5px;font-weight:700;cursor:pointer;">
-            ${goalChipText} ▾
-          </button>
-        </div>
+        <h2 class="section-title" style="margin:0;">Мои программы (${progs.length}/5)</h2>
         <button class="prog-add-btn" id="btnAddProgram" type="button" ${progs.length >= 5 ? "disabled" : ""}>
           + Собрать
         </button>
@@ -1808,6 +1823,32 @@
 
   // --- Bind Events ---
   function bindEvents() {
+    document.querySelectorAll("[data-entry-goal]").forEach((btn) => {
+      btn.onclick = () => {
+        const gKey = btn.getAttribute("data-entry-goal");
+        state.goal = gKey;
+        state.goalDismissed = false;
+        ensureStarterProgram(gKey);
+        saveState();
+        trackEvent("onboarding_goal", { goal: gKey });
+        sfx("ok", 1);
+        haptic("success");
+        showToast("Программа собрана во вкладке «Полигон»!");
+        render();
+      };
+    });
+
+    const entrySkipBtn = document.getElementById("btnEntryGoalSkip");
+    if (entrySkipBtn) {
+      entrySkipBtn.onclick = () => {
+        state.goalDismissed = true;
+        saveState();
+        sfx("tap");
+        haptic("light");
+        render();
+      };
+    }
+
     const startFtue = document.getElementById("btnStartFtue");
     if (startFtue) startFtue.onclick = () => { sfx("tap"); haptic("medium"); launchFTUE(); };
 
@@ -1818,9 +1859,6 @@
       sfx("tap");
       haptic("light");
       render();
-      if (!state.goal && !state.goalDismissed) {
-        regTimeout(() => openGoalSurveyModal(false), 180);
-      }
     };
 
     document.querySelectorAll("[data-select-mod]").forEach((btn) => {
@@ -1845,9 +1883,6 @@
         launchPlacementTest(targetMod);
       };
     }
-
-    const goalBtn = document.getElementById("btnOpenGoalSurvey");
-    if (goalBtn) goalBtn.onclick = () => { sfx("tap"); haptic("light"); openGoalSurveyModal(true); };
 
     const addProgHandler = () => {
       sfx("tap");
@@ -2380,15 +2415,7 @@
         ${renderFinaleAccuracy(earned, acc, `x${calcOk && matrixOk ? 2 : 1}`, true)}
         <button class="btn-primary" id="ftueDone" type="button">Открыть трассу</button>
       `, true);
-      pane.querySelector("#ftueDone").onclick = () => {
-        sfx("tap");
-        shouldScrollActive = true;
-        if (!state.goal && !state.goalDismissed) {
-          openGoalSurveyModal(false);
-        } else {
-          closeModal();
-        }
-      };
+      pane.querySelector("#ftueDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
     }
 
     runTapStep();
@@ -2654,8 +2681,14 @@
           </div>
           <button class="btn-primary" id="ttCheckBtn">Проверить фразу</button>
         `, slideIn);
+        function formatTrimPhrase(chunks) {
+          let txt = chunks.map((c) => c.text).join(" ").trim();
+          txt = txt.replace(/[,;:\s—-]+$/, "");
+          if (txt && !/[.!?]$/.test(txt)) txt += ".";
+          return txt;
+        }
         function updatePreview() {
-          const kept = tt.chunks.filter((_, i) => !cutSet.has(i)).map((c) => c.text).join(" ");
+          const kept = formatTrimPhrase(tt.chunks.filter((_, i) => !cutSet.has(i)));
           pane.querySelector("#trimPreview").innerHTML = kept
             ? `<span style="color:var(--text-2);font-size:11.5px;font-family:var(--mono);display:block;margin-bottom:2px;">ИТОГОВАЯ ФРАЗА</span>«${kept}»`
             : `<span style="color:var(--err);">Осталось пусто — оставь суть фразы.</span>`;
@@ -2691,9 +2724,13 @@
               triggerShake(chip);
             }
           });
+          const ideal = formatTrimPhrase(tt.chunks.filter((c) => !c.junk));
           const ok = mistakes <= 1;
-          const lead = mistakes === 0 ? "Чисто!" : ok ? "Почти чисто!" : "Многовато лишнего";
-          finishRound(ok, mistakes === 0, r.track, lead, tt.explain);
+          const lead = mistakes === 0 ? "Чисто!" : ok ? "Почти чисто (1 промах)" : "Многовато лишнего";
+          const richExplain = mistakes === 0
+            ? tt.explain
+            : `${tt.explain}<div class="wordle-box" style="margin-top:8px;text-align:left;font-size:12.5px;"><strong>Эталон:</strong> «${ideal}»</div>`;
+          finishRound(ok, mistakes === 0, r.track, lead, richExplain);
         };
         return;
       }
@@ -4153,6 +4190,15 @@
     window.addEventListener("resize", () => {
       if (currentTab === "today" && state.onboarded) drawChapterPaths();
     });
+
+    const splash = document.getElementById("appSplash");
+    if (splash) {
+      const holdMs = reducedMotion() ? 0 : 750;
+      setTimeout(() => {
+        splash.classList.add("done");
+        setTimeout(() => splash.remove(), 360);
+      }, holdMs);
+    }
 
     render();
 
