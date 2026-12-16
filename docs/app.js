@@ -1074,7 +1074,7 @@
       6: [
         { id: "6-1", off: "off-c", icon: "target", label: "Урок 1 · Редкие шансы", sub: "Вероятности без иллюзий", kind: "lesson" },
         { id: "6-2", off: "off-l", icon: "chart", label: "Урок 2 · Удвоение", sub: "Ползунки и сложный рост", kind: "lesson" },
-        { id: "6-3", off: "off-c", icon: "bolt", label: "Урок 3 · Блиц 45с", sub: "Быстрые тезисы на время", kind: "blitz" },
+        { id: "6-3", off: "off-c", icon: "bolt", label: "Урок 3 · Блиц 60с", sub: "Быстрые тезисы на время", kind: "blitz" },
         { id: "6-4", off: "off-r", icon: "scale", label: "Урок 4 · Итог главы", sub: "Холодный расчёт", kind: "lesson" }
       ],
       7: [
@@ -1094,7 +1094,7 @@
     const lessons = defs[chNum] || [
       { id: `${chNum}-1`, off: "off-c", icon: "bolt", label: "Арена · Микс", sub: "Процедурный сет", kind: "lesson" },
       { id: `${chNum}-2`, off: "off-l", icon: "matrix", label: "Арена · Скан 4×4", sub: "Поиск сбоя на время", kind: "odd" },
-      { id: `${chNum}-3`, off: "off-c", icon: "bolt", label: "Арена · Блиц", sub: "45 сек на логику", kind: "blitz" },
+      { id: `${chNum}-3`, off: "off-c", icon: "bolt", label: "Арена · Блиц", sub: "60 сек на логику", kind: "blitz" },
       { id: `${chNum}-4`, off: "off-r", icon: "crown", label: "Арена · Мастер", sub: "Сложные задачи", kind: "lesson" }
     ];
 
@@ -1690,7 +1690,7 @@
 
       <div class="split-row">
         <button class="mini-tile blitz-tile" data-action="blitz" type="button">
-          <span class="mini-tile-kicker" style="color:var(--accent);">На время · 45 сек</span>
+          <span class="mini-tile-kicker" style="color:var(--accent);">На время · 60 сек</span>
           <span class="mini-tile-title">⚡ Блиц-проверка</span>
           <span class="mini-tile-sub">Правда или Ловушка</span>
         </button>
@@ -3182,17 +3182,17 @@
     renderRound();
   }
 
-  // --- 3. Blitz 45s Sprint Mode ---
+  // --- 3. Blitz 60s Sprint Mode ---
   function launchBlitz(completeLessonId) {
     const pool = pickRandom(DATA.truthTrapTasks, 10).concat([
       GEN.generateTruthTrap("bl1-" + Date.now()),
       GEN.generateTruthTrap("bl2-" + Date.now())
     ]).slice(0, 12);
 
-    let idx = 0, hits = 0, combo = 0, maxCombo = 0, earned = 0, secLeft = 45;
+    let idx = 0, hits = 0, combo = 0, maxCombo = 0, earned = 0, secLeft = 60;
     const blitzMistakes = [];
     const startedAt = Date.now();
-    openModal("БЛИЦ · 45 СЕКУНД", "Темп и интуиция", true);
+    openModal("БЛИЦ · 60 СЕКУНД", "Темп и интуиция", true);
 
     function startClock() {
       setBlitzTimer(`${secLeft}с`);
@@ -3208,7 +3208,7 @@
       setBlitzTimer(null);
       setComboBadge(0);
       setModalProgress(1, false);
-      const sec = Math.max(1, Math.min(45, Math.round((Date.now() - startedAt) / 1000)));
+      const sec = Math.max(1, Math.min(60, Math.round((Date.now() - startedAt) / 1000)));
       let bonusSparks = 5;
       const isPerfect = hits === pool.length;
       if (completeLessonId) {
@@ -3294,7 +3294,7 @@
 
     const intro = setModalScene(`
       <div class="prompt-card">
-        <p class="prompt-main">45 секунд на 12 коротких тезисов: жми <strong>Правда</strong> или <strong>Ловушка</strong> как можно точнее и быстрее.</p>
+        <p class="prompt-main">60 секунд на 12 коротких тезисов: жми <strong>Правда</strong> или <strong>Ловушка</strong> как можно точнее и быстрее.</p>
       </div>
       <button class="btn-primary" id="blitzStartBtn" type="button">Старт Блица</button>
     `, false);
