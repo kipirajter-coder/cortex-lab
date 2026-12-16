@@ -39,7 +39,7 @@ async def cmd_start(
     webapp_url = load_webapp_url()
 
     if args.startswith("duel_"):
-        seed = args.removeprefix("duel_")[:24]
+        seed = args.removeprefix("duel_")[:32]
         await message.answer(
             "⚔️ <b>Тебе бросили дуэль в Cortex!</b>\n\n"
             "Одинаковый набор из 5 раундов: расчёт, факты и визуальная логика. "

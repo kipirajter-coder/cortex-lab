@@ -1752,6 +1752,105 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26p
   to { transform: scaleX(1); }
 }
 
+.pvt-scroll-hint {
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-3);
+  margin-top: 5px;
+  letter-spacing: 0.04em;
+}
+
+.nback-toggle-row {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.nback-toggle-row input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.blitz-review-card {
+  width: 100%;
+  border-radius: 14px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  overflow: hidden;
+  text-align: left;
+}
+.blitz-review-head {
+  padding: 11px 14px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--err);
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.blitz-review-head::after {
+  content: "▾";
+  font-size: 12px;
+  color: var(--text-2);
+}
+.blitz-review-card[open] .blitz-review-head::after { content: "▴"; }
+.blitz-review-list {
+  border-top: 1px solid var(--border);
+  padding: 8px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+.blitz-review-item { font-size: 12.5px; line-height: 1.4; }
+.blitz-review-q { color: var(--text); font-weight: 700; margin-bottom: 2px; }
+.blitz-review-ans { color: var(--text-2); }
+.blitz-review-ans .tag-truth { color: var(--ok); }
+.blitz-review-ans .tag-trap { color: var(--err); }
+
+.duel-compare-banner {
+  width: 100%;
+  border-radius: 14px;
+  padding: 11px 13px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  text-align: left;
+}
+.duel-compare-banner.win { border-color: rgba(54, 179, 126, 0.55); background: rgba(54, 179, 126, 0.08); }
+.duel-compare-banner.lose { border-color: rgba(229, 83, 83, 0.45); background: rgba(229, 83, 83, 0.07); }
+.duel-compare-banner.tie { border-color: rgba(242, 184, 75, 0.55); background: rgba(242, 184, 75, 0.08); }
+.duel-compare-tag {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  margin-bottom: 4px;
+  color: var(--gold);
+}
+.duel-compare-banner.win .duel-compare-tag { color: var(--ok); }
+.duel-compare-banner.lose .duel-compare-tag { color: var(--err); }
+.duel-compare-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.duel-compare-row strong { color: var(--text); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
   [data-stagger] { opacity: 1 !important; }

@@ -170,6 +170,12 @@
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   }
 
+  function yesterdayKey() {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
   function daysBetween(dateStrA, dateStrB) {
     if (!dateStrA || !dateStrB) return 999;
     const [ay, am, ad] = dateStrA.split("-").map(Number);
@@ -299,6 +305,8 @@
           hasCustomCover: !!(pr && pr.hasCustomCover),
           color: PROGRAM_COLORS.includes(pr && pr.color) ? pr.color : PROGRAM_COLORS[0],
           tempo: pr && pr.tempo === "dense" ? "dense" : "light",
+          runs: Math.max(0, Number(pr && pr.runs) || 0),
+          lastAcc: pr && pr.lastAcc !== undefined && pr.lastAcc !== null ? Math.max(0, Math.min(100, Number(pr.lastAcc))) : null,
           blocks: Array.isArray(pr && pr.blocks)
             ? pr.blocks.filter((b) => validBlockIds.has(b)).slice(0, 5)
             : ["calc", "matrix"]
@@ -410,6 +418,7 @@
             (!state.onboarded && cloud.onboarded);
           if (cloudBetter) {
             state = cloud;
+            syncStreakOnLoad();
             localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
             render();
           }
@@ -440,6 +449,22 @@
       need = 50 * level;
     }
     return { level, cur: rem, need, pct: Math.min(100, Math.round((rem / need) * 100)) };
+  }
+
+  function syncStreakOnLoad() {
+    if (!state.streak || !state.lastDailyDate) return false;
+    const diff = daysBetween(state.lastDailyDate, todayKey());
+    if (diff <= 1) return false;
+    if (diff === 2 && state.freezes > 0) {
+      state.freezes -= 1;
+      state.lastDailyDate = yesterdayKey();
+      saveState();
+      return "froze";
+    }
+    state.streak = 0;
+    state.lastDailyDate = "";
+    saveState();
+    return "reset";
   }
 
   function markDailyActivity() {
@@ -839,6 +864,7 @@
           ${bars}
         </svg>
       </div>
+      ${isScroll ? `<div class="pvt-scroll-hint">← листай историю →</div>` : ""}
     `;
   }
 
@@ -1604,7 +1630,7 @@
                 <div class="prog-cover" style="${coverSrc ? `background-image:url('${coverSrc}')` : "background:#1B1D24"};">
                   <span class="prog-cover-accent" style="background:${p.color};"></span>
                   <span class="prog-cover-title">${escapeHtml(p.title)}</span>
-                  <span class="prog-cover-meta">${roundsTotal} раунд. · ${p.tempo === "dense" ? "Плотный" : "Лёгкий"}</span>
+                  <span class="prog-cover-meta">${roundsTotal} раунд. · ${p.tempo === "dense" ? "Плотный" : "Лёгкий"}${p.runs ? ` · ${p.runs} прох.${p.lastAcc !== null && p.lastAcc !== undefined ? ` (${p.lastAcc}%)` : ""}` : ""}</span>
                 </div>
                 <div class="prog-body">
                   <div class="prog-tags">
@@ -1768,6 +1794,7 @@
           }).join("")}
         </svg>
       </div>
+      ${isScroll ? `<div class="pvt-scroll-hint">← листай историю →</div>` : ""}
     `;
   }
 
@@ -2284,7 +2311,13 @@
     pBar.style.width = "0%";
     document.getElementById("modalBody").innerHTML = "";
     document.getElementById("modalOverlay").classList.remove("hidden");
-    if (tg && tg.BackButton) { try { tg.BackButton.show(); } catch (_) {} }
+    if (tg) {
+      try {
+        if (tg.BackButton) tg.BackButton.show();
+        if (showProgress && tg.enableClosingConfirmation) tg.enableClosingConfirmation();
+        else if (!showProgress && tg.disableClosingConfirmation) tg.disableClosingConfirmation();
+      } catch (_) {}
+    }
     return document.getElementById("modalBody");
   }
 
@@ -2309,7 +2342,12 @@
     try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (_) {}
     document.getElementById("modalOverlay").classList.add("hidden");
     document.getElementById("modalBody").innerHTML = "";
-    if (tg && tg.BackButton) { try { tg.BackButton.hide(); } catch (_) {} }
+    if (tg) {
+      try {
+        if (tg.BackButton) tg.BackButton.hide();
+        if (tg.disableClosingConfirmation) tg.disableClosingConfirmation();
+      } catch (_) {}
+    }
     render();
   }
 
@@ -2380,6 +2418,7 @@
       const pad = pane.querySelector("#ftuePad");
       pad.addEventListener("pointerdown", () => {
         if (phase === "wait") {
+          phase = "early";
           clearTimeout(waitTimer);
           sfx("err");
           haptic("error");
@@ -2575,8 +2614,12 @@
 
         const grid = pattern.map((ok) => (ok ? "🟩" : "🟥")).join(" ");
         const isGolden = accPct === 100;
+        const extraHtml = completeMeta && completeMeta.extraHtml ? completeMeta.extraHtml : "";
         const shareBtnHtml = completeMeta && completeMeta.shareText
           ? `<button class="btn-secondary" id="sessShare" type="button" style="margin-top:8px;">${completeMeta.shareLabel || "Поделиться"}</button>`
+          : "";
+        const rematchBtnHtml = completeMeta && completeMeta.rematchFn
+          ? `<button class="btn-secondary" id="sessRematch" type="button" style="margin-top:8px;">${completeMeta.rematchLabel || "Реванш"}</button>`
           : "";
         const pane = setModalScene(`
           ${renderStreakFlameScene(streakRes)}
@@ -2587,9 +2630,11 @@
             <div class="big-num">${perfectSteps} <span style="font-size:18px;color:var(--text-2);">/ ${totalSteps}</span></div>
             <div class="wordle-box" style="margin-top:4px;">${grid}</div>
           </div>
+          ${extraHtml}
           ${renderFinaleAccuracy(sessionXp, accPct, `x${maxCombo}`, true)}
           <button class="btn-primary ${isGolden ? "ok-btn" : ""}" id="sessDone" type="button">Забрать опыт</button>
           ${shareBtnHtml}
+          ${rematchBtnHtml}
         `, true);
         pane.querySelector("#sessDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
         const sessShareBtn = pane.querySelector("#sessShare");
@@ -2598,6 +2643,14 @@
             sfx("tap");
             haptic("light");
             shareTextOrUrl(completeMeta.shareText, completeMeta.shareUrl);
+          };
+        }
+        const sessRematchBtn = pane.querySelector("#sessRematch");
+        if (sessRematchBtn && completeMeta && completeMeta.rematchFn) {
+          sessRematchBtn.onclick = () => {
+            sfx("tap");
+            haptic("light");
+            completeMeta.rematchFn();
           };
         }
         return;
@@ -2972,6 +3025,7 @@
     ]).slice(0, 12);
 
     let idx = 0, hits = 0, combo = 0, maxCombo = 0, earned = 0, secLeft = 45;
+    const blitzMistakes = [];
     const startedAt = Date.now();
     openModal("БЛИЦ · 45 СЕКУНД", "Темп и интуиция", true);
 
@@ -3003,6 +3057,20 @@
       launchConfetti();
       haptic("success");
 
+      const reviewHtml = blitzMistakes.length
+        ? `<details class="blitz-review-card">
+            <summary class="blitz-review-head">Разбор ошибок (${blitzMistakes.length})</summary>
+            <div class="blitz-review-list">
+              ${blitzMistakes.map((m) => `
+                <div class="blitz-review-item">
+                  <div class="blitz-review-q">${m.statement}</div>
+                  <div class="blitz-review-ans">Верно: <strong class="${m.isTruth ? "tag-truth" : "tag-trap"}">${m.isTruth ? "Правда" : "Ловушка"}</strong>${m.explain ? ` — ${m.explain}` : ""}</div>
+                </div>
+              `).join("")}
+            </div>
+          </details>`
+        : "";
+
       const pane = setModalScene(`
         ${renderStreakFlameScene(streakRes)}
         <div class="hero-card">
@@ -3011,6 +3079,7 @@
           <p class="hero-lead">Максимальное комбо в спринте: <strong>x${maxCombo}</strong>.</p>
         </div>
         ${renderFinaleSpeed(earned, `${hits}/${pool.length}`, `${sec} с`, "ТЕМП")}
+        ${reviewHtml}
         <button class="btn-primary" id="blitzDone" type="button">Забрать опыт</button>
       `, true);
       pane.querySelector("#blitzDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
@@ -3045,6 +3114,7 @@
             triggerPop(btn);
           } else {
             combo = 0;
+            blitzMistakes.push({ statement: tf.statement, isTruth: tf.isTruth, explain: tf.explain });
             btn.classList.add("wrong");
             triggerShake(btn);
           }
@@ -3319,6 +3389,7 @@
       const pad = pane.querySelector("#pvtPad");
       pad.addEventListener("pointerdown", () => {
         if (phase === "wait") {
+          phase = "early";
           clearTimeout(waitTimer);
           sfx("err");
           haptic("error");
@@ -3439,7 +3510,18 @@
 
   // --- 6. Seeded Duel ---
   function launchDuel(incomingSeed) {
-    const seed = incomingSeed || Math.random().toString(36).slice(2, 9);
+    const raw = String(incomingSeed || "").trim();
+    let seed = raw;
+    let friendScore = null;
+    let friendSec = null;
+    const match = /^([a-z0-9]{4,12})-([0-5])-([0-9]{1,4})$/i.exec(raw);
+    if (match) {
+      seed = match[1];
+      friendScore = Number(match[2]);
+      friendSec = Number(match[3]);
+    } else if (!seed) {
+      seed = Math.random().toString(36).slice(2, 9);
+    }
     const rng = GEN.createRng("duel-" + seed);
     const mats = GEN.generateMatrixSet(2, "dmat-" + seed);
     const calcs = DATA.calcScenarios.slice().sort(() => rng() - 0.5).slice(0, 2);
@@ -3453,20 +3535,43 @@
     ];
 
     const startedAt = Date.now();
-    runMixedSession("ДУЭЛЬ", `Код: ${seed}`, rounds, (stats) => {
-      const sec = Math.round((Date.now() - startedAt) / 1000);
+    const modalSub = friendScore !== null
+      ? `Цель: ${friendScore}/5 за ${friendSec} с · Код ${seed}`
+      : `Код: ${seed}`;
+    runMixedSession("ДУЭЛЬ", modalSub, rounds, (stats) => {
+      const sec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
       const boxes = stats.pattern.map((x) => (x ? "🟩" : "🟥")).join(" ");
-      const msg = `Cortex · Дуэль ${seed}\n${boxes} · ${stats.correctCount}/5 за ${sec} сек`;
-      const shareUrl = getShareUrl(seed);
+      let compareHtml = "";
+      if (friendScore !== null) {
+        const myWon = stats.correctCount > friendScore || (stats.correctCount === friendScore && sec < friendSec);
+        const isTie = stats.correctCount === friendScore && sec === friendSec;
+        const cls = myWon ? "win" : (isTie ? "tie" : "lose");
+        const badge = myWon ? "ПОБЕДА НАД СОПЕРНИКОМ" : (isTie ? "РОВНАЯ НИЧЬЯ" : "СОПЕРНИК ВПЕРЕДИ");
+        compareHtml = `
+          <div class="duel-compare-banner ${cls}">
+            <div class="duel-compare-tag">${badge}</div>
+            <div class="duel-compare-row">
+              <span>Ты: <strong>${stats.correctCount}/5</strong> (${sec} с)</span>
+              <span>Соперник: <strong>${friendScore}/5</strong> (${friendSec} с)</span>
+            </div>
+          </div>
+        `;
+      }
+      const encodedSeed = `${seed}-${stats.correctCount}-${sec}`;
+      const msg = `Cortex · Дуэль ${seed}\n${boxes} · ${stats.correctCount}/5 за ${sec} сек\nПопробуй побить мой результат:`;
+      const shareUrl = getShareUrl(encodedSeed);
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(`${msg}\n${shareUrl}`).catch(() => {});
       }
       showToast(`Дуэль ${seed} (${sec}с): итог скопирован`);
       trackEvent("duel_done", { seed, score: stats.correctCount });
       return {
-        shareLabel: "Отправить дуэль другу",
+        extraHtml: compareHtml,
+        shareLabel: friendScore !== null ? "Отправить свой счёт в ответ" : "Отправить дуэль другу",
         shareText: msg,
-        shareUrl
+        shareUrl,
+        rematchLabel: "Реванш (новый код)",
+        rematchFn: () => launchDuel(null)
       };
     });
   }
@@ -3530,8 +3635,11 @@
     const rawBlocks = (prog.blocks && prog.blocks.length ? prog.blocks : ["calc", "matrix"]);
     const seq = prog.tempo === "dense" ? rawBlocks.concat(rawBlocks) : rawBlocks;
     const rounds = seq.map((bid, i) => buildRoundFromBlock(bid, `ШАГ ${i + 1}/${seq.length}`));
-    runMixedSession("МОЯ ПРОГРАММА", prog.title, rounds, () => {
-      trackEvent("program_run", { id: prog.id, blocks: rawBlocks.length, tempo: prog.tempo });
+    runMixedSession("МОЯ ПРОГРАММА", prog.title, rounds, (stats) => {
+      prog.runs = (prog.runs || 0) + 1;
+      prog.lastAcc = stats && stats.accPct !== undefined ? stats.accPct : null;
+      saveState();
+      trackEvent("program_run", { id: prog.id, blocks: rawBlocks.length, tempo: prog.tempo, acc: prog.lastAcc });
       return null;
     });
   }
@@ -3824,14 +3932,22 @@
     }
 
     let step = 0, posHits = 0, posErr = 0, audHits = 0, audErr = 0, pickedPos = false, pickedAud = false;
+    const noSpeechVoices = typeof speechSynthesis === "undefined" || (speechSynthesis.getVoices && speechSynthesis.getVoices().length === 0);
+    let showLetters = !state.soundEnabled || noSpeechVoices;
     openModal("ВЫДЕРЖКА · SALA & GOBET 2019", `Dual ${N}-Back со звуком`, true);
 
     const intro = setModalScene(`
       <div class="prompt-card">
         <p class="prompt-main">Отмечай совпадение позиции или звука ровно <strong>${N} шаг(а) назад</strong>. Тренирует концентрацию внимания.</p>
+        <label class="nback-toggle-row">
+          <input type="checkbox" id="nbLettersToggle" ${showLetters ? "checked" : ""} />
+          <span>Показывать буквы на клетках (подсказка без звука)</span>
+        </label>
       </div>
       <button class="btn-primary" id="nbStart">Начать (${totalSteps} шагов)</button>
     `, false);
+
+    intro.querySelector("#nbLettersToggle").onchange = (e) => { showLetters = !!e.target.checked; };
 
     intro.querySelector("#nbStart").onclick = () => {
       getAudioCtx();
@@ -3924,7 +4040,7 @@
         const tok = tokens[cur.tokIdx];
         const cell = boardPane.querySelector(`#nbCell${cur.pos}`);
         cell.classList.add("lit");
-        cell.textContent = state.soundEnabled ? "●" : tok.letter;
+        cell.textContent = (showLetters || !state.soundEnabled) ? tok.letter : "●";
         speakLetter(tok.letter, tok.freq);
 
         regTimeout(() => { cell.classList.remove("lit"); cell.textContent = ""; }, 1150);
@@ -4036,7 +4152,7 @@
             } else {
               const lockedArts = gallery.filter((a) => !state.unlockedArt.includes(a.id));
               if (lockedArts.length > 0) {
-                unlockedNow = lockedArts[Math.floor(Math.random() * lockedArts.length)];
+                unlockedNow = lockedArts[0];
                 state.unlockedArt.push(unlockedNow.id);
               } else {
                 state.sparks += 15;
@@ -4046,7 +4162,7 @@
           } else {
             const lockedArts = gallery.filter((a) => !state.unlockedArt.includes(a.id));
             if (lockedArts.length > 0) {
-              unlockedNow = lockedArts[Math.floor(Math.random() * lockedArts.length)];
+              unlockedNow = lockedArts[0];
               state.unlockedArt.push(unlockedNow.id);
             } else if (state.freezes < 2) {
               state.freezes += 1;
@@ -4164,7 +4280,20 @@
         Сбросить весь прогресс
       </button>
     `, false);
-    pane.querySelector("#btnResetAll").onclick = () => {
+    const resetBtn = pane.querySelector("#btnResetAll");
+    let resetArmed = false;
+    resetBtn.onclick = () => {
+      if (!resetArmed) {
+        resetArmed = true;
+        resetBtn.textContent = "Точно сбросить? Нажми ещё раз";
+        sfx("tap");
+        haptic("light");
+        regTimeout(() => {
+          resetArmed = false;
+          if (resetBtn.isConnected) resetBtn.textContent = "Сбросить весь прогресс";
+        }, 4000);
+        return;
+      }
       state = JSON.parse(JSON.stringify(DEFAULT_STATE));
       seenIds = [];
       try { localStorage.removeItem(COVERS_KEY); } catch (_) {}
@@ -4183,7 +4312,6 @@
       try {
         tg.ready();
         tg.expand();
-        tg.enableClosingConfirmation();
         if (tg.BackButton) {
           tg.BackButton.onClick(() => {
             const ov = document.getElementById("modalOverlay");
@@ -4249,7 +4377,11 @@
       }, holdMs);
     }
 
+    const streakSyncRes = syncStreakOnLoad();
     render();
+    if (streakSyncRes === "froze") {
+      showToast("Заморозка спасла серию дней!");
+    }
 
     const startParam = tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param
       ? String(tg.initDataUnsafe.start_param)
@@ -4257,9 +4389,6 @@
     const duelSeed = new URLSearchParams(window.location.search).get("duel")
       || (startParam.startsWith("duel_") ? startParam.slice(5) : "");
     if (duelSeed) {
-      state.onboarded = true;
-      saveState();
-      render();
       regTimeout(() => launchDuel(duelSeed), 250);
     }
   });
