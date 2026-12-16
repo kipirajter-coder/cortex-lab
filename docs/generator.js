@@ -882,6 +882,104 @@
     return rounds;
   }
 
+  // --- 6. Procedural Chat-Trap Generator (4 bubbles, 1 inconsistency) ---
+  function generateChatTrap(seedStr, tier) {
+    const rng = createRng(seedStr);
+    const kind = Math.floor(rng() * 3);
+    const t = tier || 2;
+
+    if (kind === 0) {
+      const price = pick(rng, [4000, 6000, 8000, 10000]);
+      const d1 = pick(rng, [20, 30, 40]);
+      const d2 = pick(rng, [10, 20, 25]);
+      const rightFinal = Math.round(price * (1 - d1 / 100) * (1 - d2 / 100));
+      const wrongFinal = Math.round(price * (1 - (d1 + d2) / 100));
+      return {
+        id: "gct-" + Math.floor(rng() * 1e6),
+        tag: "СКРЫТЫЙ СЧЁТ",
+        prompt: "Найди сообщение, где сумма после двойной скидки посчитана с подвохом:",
+        messages: [
+          { sender: "Продавец", side: "in", time: "12:01", text: `Сейчас на товар за ${price.toLocaleString("ru-RU")} ₽ действует базовая скидка −${d1}% и купон −${d2}%.` },
+          { sender: "Продавец", side: "in", time: "12:02", text: `Скидки сработают подряд: в итоге к оплате выйдет ровно ${wrongFinal.toLocaleString("ru-RU")} ₽.` },
+          { sender: "Вы", side: "out", time: "12:03", text: `Подождите, вторую скидку ведь берут уже от остатка, а не от ${price.toLocaleString("ru-RU")} ₽.` },
+          { sender: "Вы", side: "out", time: "12:04", text: "Проверю сумму в корзине сам, чтобы не переплатить на этапе подтверждения." }
+        ],
+        trapIdx: 1,
+        explain: `После −${d1}% остаётся ${Math.round(price * (1 - d1 / 100)).toLocaleString("ru-RU")} ₽, а ещё −${d2}% дадут ${rightFinal.toLocaleString("ru-RU")} ₽ (${wrongFinal.toLocaleString("ru-RU")} ₽ вышло бы при сложении процентов).`
+      };
+    }
+
+    if (kind === 1) {
+      const nRest = pick(rng, [19, 29, 39]);
+      const total = nRest + 1;
+      const normalM = pick(rng, [15, 20, 25]);
+      const outlierM = pick(rng, [600, 900, 1200]);
+      const realAvg = Math.round((nRest * normalM + outlierM) / total);
+      return {
+        id: "gct-avg-" + Math.floor(rng() * 1e6),
+        tag: "СРЕДНЕЕ В ОТЧЁТЕ",
+        prompt: "Укажи реплику, в которой числа среднего времени не сходятся:",
+        messages: [
+          { sender: "Поддержка", side: "in", time: "16:10", text: `Всего закрыли ${total} заявок, среднее время ответа вышло ${normalM} мин.` },
+          { sender: "Менеджер", side: "out", time: "16:11", text: "Расскажи про самую сложную задержку — сколько времени заняла она?" },
+          { sender: "Поддержка", side: "in", time: "16:12", text: `Один сложный тикет шёл ${outlierM} мин, а все остальные по ${normalM} минут.` },
+          { sender: "Менеджер", side: "out", time: "16:13", text: "Открою журнал заявок, чтобы пересчитать среднее и медиану отдельно." }
+        ],
+        trapIdx: 2,
+        explain: `Один выброс на ${outlierM} минут при ${nRest} заявках по ${normalM} минут сразу тянет среднее к ${realAvg} минутам, а не к ${normalM}.`
+      };
+    }
+
+    const baseDays = pick(rng, [7, 10, 14]);
+    const penaltyHours = pick(rng, [48, 72]);
+    const realFree = baseDays - Math.round(penaltyHours / 24);
+    const baseLabel = t >= 3 ? `льготный срок ${baseDays} дней` : `бесплатный период ${baseDays} дней`;
+    return {
+      id: "gct-tm-" + Math.floor(rng() * 1e6),
+      tag: "СРОКИ И УСЛОВИЯ",
+      prompt: "Тапни по реплике, которая обрезает обещанный бесплатный срок:",
+      messages: [
+        { sender: "Сервис", side: "in", time: "09:20", text: `Даём ${baseLabel}: успеете всё спокойно протестировать без оплаты.` },
+        { sender: "Вы", side: "out", time: "09:21", text: "Если не подойдёт до конца срока, деньги точно не спишутся заранее?" },
+        { sender: "Сервис", side: "in", time: "09:22", text: "Конечно, списание идёт только после завершения вашего пробного доступа." },
+        { sender: "Сервис", side: "in", time: "09:23", text: `Правило: отмена за ${penaltyHours} часа до конца, иначе сумма спишется без возврата.` }
+      ],
+      trapIdx: 3,
+      explain: `Предупреждение за ${penaltyHours} ч до конца сокращает честный тест с ${baseDays} дней до ${realFree}.`
+    };
+  }
+
+  // --- 7. Shared Stroop Task-Switch Card Generator ---
+  const STROOP_COLORS = [
+    { key: "red", word: "КРАСНЫЙ", hex: "#E55353" },
+    { key: "blue", word: "СИНИЙ", hex: "#4FA8E8" },
+    { key: "green", word: "ЗЕЛЁНЫЙ", hex: "#36B37E" },
+    { key: "gold", word: "ЖЁЛТЫЙ", hex: "#F2B84B" }
+  ];
+
+  function generateStroopCard(seedStr, forceRule) {
+    const rng = createRng(seedStr);
+    const rule = forceRule || (rng() < 0.5 ? "ink" : "word");
+    const wordIdx = Math.floor(rng() * STROOP_COLORS.length);
+    let inkIdx = Math.floor(rng() * STROOP_COLORS.length);
+    if (inkIdx === wordIdx) {
+      inkIdx = (wordIdx + 1 + Math.floor(rng() * (STROOP_COLORS.length - 1))) % STROOP_COLORS.length;
+    }
+    const wordObj = STROOP_COLORS[wordIdx];
+    const inkObj = STROOP_COLORS[inkIdx];
+    const answerKey = rule === "ink" ? inkObj.key : wordObj.key;
+    return {
+      rule,
+      ruleLabel: rule === "ink" ? "ЖМИ ПО ЦВЕТУ БУКВ" : "ЖМИ ПО СЛОВУ",
+      displayWord: wordObj.word,
+      displayHex: inkObj.hex,
+      wordKey: wordObj.key,
+      inkKey: inkObj.key,
+      answerKey,
+      colors: STROOP_COLORS
+    };
+  }
+
   window.CORTEX_GEN = {
     createRng,
     generateMatrixSet,
@@ -891,6 +989,8 @@
     generateChartFix,
     generateOddOneOut,
     generateTruthTrap,
-    generatePairMatch
+    generatePairMatch,
+    generateChatTrap,
+    generateStroopCard
   };
 })();
