@@ -1,12 +1,13 @@
+import json
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Iterator, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 
 class BotDatabase:
-    """Lightweight SQLite persistence for user reminders and active streaks."""
+    """Lightweight SQLite persistence for users, UTM sources, goals, and reminders."""
 
     def __init__(self, db_path: Path) -> None:
         self.db_path = db_path
@@ -33,24 +34,94 @@ class BotDatabase:
                     notify_hour INTEGER DEFAULT 20,
                     last_active_date TEXT DEFAULT '',
                     last_reminded_date TEXT DEFAULT '',
+                    source TEXT DEFAULT 'direct',
+                    goal TEXT DEFAULT '',
+                    last_seen_date TEXT DEFAULT '',
                     created_at TEXT NOT NULL
                 )
                 """
             )
-            conn.commit()
+            cols = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(users)").fetchall()
+            }
+            for col_name, col_def in (
+                ("source", "TEXT DEFAULT 'direct'"),
+                ("goal", "TEXT DEFAULT ''"),
+                ("last_seen_date", "TEXT DEFAULT ''"),
+            ):
+                if col_name not in cols:
+                    conn.execute(f"ALTER TABLE users ADD COLUMN {col_name} {col_def}")
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL,
+                    event_name TEXT NOT NULL,
+                    payload_json TEXT DEFAULT '{}',
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
 
-    def upsert_user(self, user_id: int, first_name: str) -> None:
+    @staticmethod
+    def _local_today(tz_offset_hours: int = 3) -> str:
+        return (datetime.now(timezone.utc) + timedelta(hours=tz_offset_hours)).strftime("%Y-%m-%d")
+
+    def upsert_user(
+        self,
+        user_id: int,
+        first_name: str,
+        source: Optional[str] = None,
+        tz_offset_hours: int = 3,
+    ) -> None:
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        today = self._local_today(tz_offset_hours)
+        clean_source = (source or "direct").strip()[:32] or "direct"
         with self._connect() as conn:
             conn.execute(
                 """
-                INSERT INTO users (user_id, first_name, created_at)
-                VALUES (?, ?, ?)
-                ON CONFLICT(user_id) DO UPDATE SET first_name = excluded.first_name
+                INSERT INTO users (user_id, first_name, source, last_seen_date, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET
+                    first_name = excluded.first_name,
+                    last_seen_date = excluded.last_seen_date,
+                    source = CASE
+                        WHEN users.source = 'direct' AND excluded.source != 'direct'
+                        THEN excluded.source
+                        ELSE users.source
+                    END
                 """,
-                (user_id, first_name[:64], now),
+                (user_id, first_name[:64], clean_source, today, now),
             )
-            conn.commit()
+
+    def set_goal(self, user_id: int, goal: str, tz_offset_hours: int = 3) -> None:
+        today = self._local_today(tz_offset_hours)
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE users SET goal = ?, last_seen_date = ? WHERE user_id = ?",
+                (goal[:32], today, user_id),
+            )
+
+    def log_event(
+        self,
+        user_id: int,
+        event_name: str,
+        payload: Optional[Dict[str, Any]] = None,
+        tz_offset_hours: int = 3,
+    ) -> None:
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        today = self._local_today(tz_offset_hours)
+        raw_payload = json.dumps(payload or {}, ensure_ascii=False)[:1024]
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO events (user_id, event_name, payload_json, created_at) VALUES (?, ?, ?, ?)",
+                (user_id, event_name[:48], raw_payload, now),
+            )
+            conn.execute(
+                "UPDATE users SET last_seen_date = ? WHERE user_id = ?",
+                (today, user_id),
+            )
 
     def get_user(self, user_id: int) -> Optional[Tuple[int, int]]:
         with self._connect() as conn:
@@ -74,16 +145,14 @@ class BotDatabase:
                     "UPDATE users SET notify_enabled = ? WHERE user_id = ?",
                     (1 if enabled else 0, user_id),
                 )
-            conn.commit()
 
     def mark_active(self, user_id: int, tz_offset_hours: int = 3) -> None:
-        today = (datetime.now(timezone.utc) + timedelta(hours=tz_offset_hours)).strftime("%Y-%m-%d")
+        today = self._local_today(tz_offset_hours)
         with self._connect() as conn:
             conn.execute(
-                "UPDATE users SET last_active_date = ? WHERE user_id = ?",
-                (today, user_id),
+                "UPDATE users SET last_active_date = ?, last_seen_date = ? WHERE user_id = ?",
+                (today, today, user_id),
             )
-            conn.commit()
 
     def get_due_reminders(self, today_str: str, hour: int) -> List[int]:
         with self._connect() as conn:
@@ -105,10 +174,47 @@ class BotDatabase:
                 "UPDATE users SET last_reminded_date = ? WHERE user_id = ?",
                 (today_str, user_id),
             )
-            conn.commit()
 
-    def stats(self) -> Tuple[int, int]:
+    def stats(self, tz_offset_hours: int = 3) -> Dict[str, Any]:
+        today_dt = datetime.now(timezone.utc) + timedelta(hours=tz_offset_hours)
+        today_str = today_dt.strftime("%Y-%m-%d")
+        week_ago_str = (today_dt - timedelta(days=6)).strftime("%Y-%m-%d")
         with self._connect() as conn:
-            total = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-            subs = conn.execute("SELECT COUNT(*) FROM users WHERE notify_enabled = 1").fetchone()[0]
-            return int(total), int(subs)
+            total = int(conn.execute("SELECT COUNT(*) FROM users").fetchone()[0])
+            subs = int(conn.execute("SELECT COUNT(*) FROM users WHERE notify_enabled = 1").fetchone()[0])
+            active_today = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM users WHERE last_seen_date = ? OR last_active_date = ?",
+                    (today_str, today_str),
+                ).fetchone()[0]
+            )
+            active_7d = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM users WHERE last_seen_date >= ? OR last_active_date >= ?",
+                    (week_ago_str, week_ago_str),
+                ).fetchone()[0]
+            )
+            lesson_users = int(
+                conn.execute("SELECT COUNT(*) FROM users WHERE last_active_date != ''").fetchone()[0]
+            )
+            sources = [
+                (str(r["source"] or "direct"), int(r["cnt"]))
+                for r in conn.execute(
+                    "SELECT source, COUNT(*) AS cnt FROM users GROUP BY source ORDER BY cnt DESC"
+                ).fetchall()
+            ]
+            goals = [
+                (str(r["goal"]), int(r["cnt"]))
+                for r in conn.execute(
+                    "SELECT goal, COUNT(*) AS cnt FROM users WHERE goal != '' GROUP BY goal ORDER BY cnt DESC"
+                ).fetchall()
+            ]
+            return {
+                "total_users": total,
+                "notify_enabled": subs,
+                "active_today": active_today,
+                "active_7d": active_7d,
+                "lesson_users": lesson_users,
+                "sources": sources,
+                "goals": goals,
+            }

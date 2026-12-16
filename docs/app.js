@@ -5,8 +5,59 @@
   const GEN = window.CORTEX_GEN;
   const STORAGE_KEY = "cortex_v3_state";
   const SEEN_KEY = "cortex_v3_seen";
+  const COVERS_KEY = "cortex_v3_prog_covers";
   const DAILY_LESSON_GOAL = 1;
   const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+
+  const GOAL_OPTIONS = [
+    {
+      key: "calc",
+      title: "Считать без ошибок",
+      sub: "Скидки, тарифы, рассрочки и реальные проценты",
+      starterTitle: "Холодный расчёт",
+      starterBlocks: ["calc", "slider", "matrix"],
+      starterColor: "#E8A838"
+    },
+    {
+      key: "fact",
+      title: "Фильтровать манипуляции",
+      sub: "Графики, громкие заголовки, выборки и статистика",
+      starterTitle: "Фильтр шума",
+      starterBlocks: ["chart", "truth", "fact"],
+      starterColor: "#E25B5B"
+    },
+    {
+      key: "speech",
+      title: "Чётко говорить и спорить",
+      sub: "Сжатие воды, паронимы и деловые переговоры",
+      starterTitle: "Ясная речь",
+      starterBlocks: ["trim", "speech", "pairs"],
+      starterColor: "#EB6A42"
+    },
+    {
+      key: "focus",
+      title: "Ускорить внимание и логику",
+      sub: "Матрицы 3×3, поиск сбоя 4×4 и фокус",
+      starterTitle: "Разгон внимания",
+      starterBlocks: ["matrix", "odd", "truth"],
+      starterColor: "#4FA8E8"
+    }
+  ];
+
+  const PROGRAM_COLORS = ["#EB6A42", "#E8A838", "#36B37E", "#4FA8E8", "#A678E8", "#E25B5B"];
+
+  const PROGRAM_BLOCKS = [
+    { id: "calc", label: "Расчёт и проценты", desc: "Скидки, рассрочки, ставки", track: "calc" },
+    { id: "slider", label: "Ползунок шанса", desc: "Оценка рисков на шкале", track: "calc" },
+    { id: "chart", label: "Почини график", desc: "Обрезанная ось и масштаб", track: "fact" },
+    { id: "fact", label: "Фильтр фактов", desc: "Ошибки выборки и мифы", track: "fact" },
+    { id: "truth", label: "Правда / Ловушка", desc: "Быстрая проверка тезисов", track: "fact" },
+    { id: "trim", label: "Сжатие текста", desc: "Удаление воды и штампов", track: "speech" },
+    { id: "speech", label: "Речь и споры", desc: "Смысл слов и аргументы", track: "speech" },
+    { id: "pairs", label: "Пары понятий", desc: "Связь терминов и ходов", track: "speech" },
+    { id: "matrix", label: "Матрицы 3×3", desc: "Закономерности и логика", track: "focus" },
+    { id: "odd", label: "Поиск сбоя 4×4", desc: "Найди 1 лишний элемент", track: "focus" }
+  ];
 
   function hasCloudStorage() {
     return !!(tg && tg.CloudStorage && tg.isVersionAtLeast && tg.isVersionAtLeast("6.9"));
@@ -18,6 +69,12 @@
 
   const DEFAULT_STATE = {
     onboarded: false,
+    activeModule: 1,
+    unlockedModule: 1,
+    skippedModules: [],
+    goal: "",
+    goalDismissed: false,
+    programs: [],
     soundEnabled: true,
     nbackLevel: 2,
     streak: 0,
@@ -63,6 +120,13 @@
   let shouldScrollActive = true;
   let lastRenderedTab = "";
   let audioCtx = null;
+
+  const MODULE_META = [
+    { num: 1, title: "Старт", sub: "Базовые числа, первые графики и короткие фразы", chapters: [1, 2], color: "#E8A838" },
+    { num: 2, title: "Уверенный", sub: "Точная речь, тарифы, выборки и матрицы", chapters: [3, 4], color: "#EB6A42" },
+    { num: 3, title: "Аналитик", sub: "Скрытая цена, редкие вероятности и блиц на темп", chapters: [5, 6], color: "#4FA8E8" },
+    { num: 4, title: "Профи", sub: "Двойные правила, переговоры и Арена", chapters: [7, 8], color: "#A678E8" }
+  ];
 
   // --- Campaign Chapters Definition (8 Chapters + Color Profiles) ---
   const CHAPTER_META = [
@@ -226,9 +290,29 @@
     const xp = p.xp ? Object.assign({}, DEFAULT_STATE.xp, p.xp) : migrateOldSkillsToXp(p.skills);
     const camp = p.campaign && typeof p.campaign === "object" ? p.campaign : {};
     const dq = p.dailyQuest && typeof p.dailyQuest === "object" ? p.dailyQuest : {};
+    const validBlockIds = new Set(PROGRAM_BLOCKS.map((b) => b.id));
+    const progs = Array.isArray(p.programs)
+      ? p.programs.slice(0, 5).map((pr, idx) => ({
+          id: String((pr && pr.id) || `prog-${idx}`),
+          title: String((pr && pr.title) || "Моя программа").slice(0, 32),
+          artId: String((pr && pr.artId) || "art-1"),
+          hasCustomCover: !!(pr && pr.hasCustomCover),
+          color: PROGRAM_COLORS.includes(pr && pr.color) ? pr.color : PROGRAM_COLORS[0],
+          tempo: pr && pr.tempo === "dense" ? "dense" : "light",
+          blocks: Array.isArray(pr && pr.blocks)
+            ? pr.blocks.filter((b) => validBlockIds.has(b)).slice(0, 5)
+            : ["calc", "matrix"]
+        }))
+      : [];
 
     return {
       onboarded: !!p.onboarded,
+      activeModule: Math.max(1, Math.min(4, Number(p.activeModule) || 1)),
+      unlockedModule: Math.max(1, Math.min(4, Number(p.unlockedModule) || 1)),
+      skippedModules: Array.isArray(p.skippedModules) ? Array.from(new Set(p.skippedModules.map(Number).filter((x) => x >= 1 && x <= 4))) : [],
+      goal: typeof p.goal === "string" ? p.goal.slice(0, 32) : "",
+      goalDismissed: !!p.goalDismissed,
+      programs: progs,
       soundEnabled: p.soundEnabled !== undefined ? !!p.soundEnabled : true,
       nbackLevel: Math.max(1, Math.min(4, Number(p.nbackLevel) || 2)),
       streak: Math.max(0, Number(p.streak) || 0),
@@ -423,7 +507,139 @@
       state.sparks = (state.sparks || 0) + perfectBonus;
     }
     saveState();
+    syncUnlockedModule();
+    trackEvent("lesson_done", { lessonId, perfect: isPerfect });
     return { isFirstComplete, perfectBonus };
+  }
+
+  function syncUnlockedModule() {
+    let highest = state.unlockedModule || 1;
+    const completed = state.campaign.completed || [];
+    for (const mod of MODULE_META) {
+      const doneMod = mod.chapters.every((ch) => [1, 2, 3, 4].every((i) => completed.includes(`${ch}-${i}`)));
+      if (doneMod && mod.num < 4) highest = Math.max(highest, mod.num + 1);
+      const touched = mod.chapters.some((ch) => [1, 2, 3, 4].some((i) => completed.includes(`${ch}-${i}`)));
+      if (touched) highest = Math.max(highest, mod.num);
+    }
+    if (highest !== state.unlockedModule) {
+      state.unlockedModule = highest;
+      saveState();
+    }
+  }
+
+  // --- Analytics, Custom Covers & Playlist Helpers ---
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function trackEvent(eventName, payload) {
+    try {
+      const apiBase = new URLSearchParams(window.location.search).get("api");
+      if (!apiBase || !tg || !tg.initData) return;
+      fetch(`${apiBase.replace(/\/$/, "")}/api/event`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          initData: tg.initData,
+          event: eventName,
+          payload: payload || {}
+        })
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
+  function loadCustomCovers() {
+    try {
+      const raw = localStorage.getItem(COVERS_KEY);
+      if (raw) {
+        const obj = JSON.parse(raw);
+        if (obj && typeof obj === "object") return obj;
+      }
+    } catch (_) {}
+    return {};
+  }
+
+  function saveCustomCover(progId, dataUrl) {
+    try {
+      const covers = loadCustomCovers();
+      covers[progId] = dataUrl;
+      localStorage.setItem(COVERS_KEY, JSON.stringify(covers));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function removeCustomCover(progId) {
+    try {
+      const covers = loadCustomCovers();
+      if (progId in covers) {
+        delete covers[progId];
+        localStorage.setItem(COVERS_KEY, JSON.stringify(covers));
+      }
+    } catch (_) {}
+  }
+
+  function pickRandomGalleryArt() {
+    const gallery = DATA.artGallery || [];
+    if (!gallery.length) return { id: "art-1", img: "" };
+    return gallery[Math.floor(Math.random() * gallery.length)];
+  }
+
+  function getProgramCoverSrc(prog, draftCustomImg) {
+    if (draftCustomImg) return draftCustomImg;
+    if (prog && prog.hasCustomCover) {
+      const covers = loadCustomCovers();
+      if (covers[prog.id]) return covers[prog.id];
+    }
+    const gallery = DATA.artGallery || [];
+    const found = gallery.find((a) => a.id === (prog && prog.artId)) || gallery[0];
+    return found ? found.img : "";
+  }
+
+  function ensureStarterProgram(goalKey) {
+    if (!Array.isArray(state.programs)) state.programs = [];
+    if (state.programs.length > 0) return;
+    const preset = GOAL_OPTIONS.find((g) => g.key === goalKey) || GOAL_OPTIONS[0];
+    const randArt = pickRandomGalleryArt();
+    state.programs.push({
+      id: "prog-" + Date.now().toString(36),
+      title: preset.starterTitle,
+      artId: randArt.id,
+      hasCustomCover: false,
+      color: preset.starterColor,
+      tempo: "light",
+      blocks: preset.starterBlocks.slice()
+    });
+  }
+
+  function compressUploadedPhoto(file, callback) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const w = 360;
+        const h = 200;
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        const scale = Math.max(w / img.width, h / img.height);
+        const dw = img.width * scale;
+        const dh = img.height * scale;
+        ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+        callback(canvas.toDataURL("image/jpeg", 0.78));
+      };
+      img.onerror = () => showToast("Не удалось прочитать фото");
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
   }
 
   // --- Timers, Particles & Micro-Physics ---
@@ -762,19 +978,17 @@
 
     const shell = document.getElementById("app");
     if (shell) {
-      let activeCh = 1;
-      for (const m of CHAPTER_META) {
-        const nodes = buildChapterNodes(m.num);
+      const modMeta = MODULE_META.find((m) => m.num === (state.activeModule || 1)) || MODULE_META[0];
+      let activeCh = modMeta.chapters[0];
+      for (const ch of modMeta.chapters) {
+        const nodes = buildChapterNodes(ch);
         const unfinished = nodes.some((n) =>
           n.kind === "chest"
             ? !state.campaign.claimedChests.includes(n.id)
             : !state.campaign.completed.includes(n.id)
         );
-        if (unfinished) {
-          activeCh = m.num;
-          break;
-        }
-        activeCh = m.num;
+        activeCh = ch;
+        if (unfinished) break;
       }
       shell.className = `app-shell ch-theme-${activeCh}`;
     }
@@ -954,7 +1168,7 @@
     const pm = pick(DATA.pairMatchTasks, 1)[0];
     const trim = pick(DATA.trimTextTasks, 1)[0];
     const cf = pick(DATA.chartFixTasks, 1)[0];
-    const mat = GEN.generateMatrixSet(1, "mat-" + lessonId)[0];
+    const mat = GEN.generateMatrixSet(1, "mat-" + lessonId, Math.min(4, Math.ceil(chNum / 2)))[0];
 
     if (chNum === 4) {
       return [
@@ -967,37 +1181,38 @@
     }
     if (chNum === 5) {
       return [
-        { kind: "quiz", track: "calc", label: "1/5 · ПЕРЕПЛАТА", item: DATA.calcScenarios[14] || cPool[0] },
+        { kind: "quiz", track: "calc", label: "1/5 · ПЕРЕПЛАТА", item: DATA.calcScenarios[16] || cPool[0] },
         { kind: "trim-text", track: "speech", label: "2/5 · РЕДАКТУРА", item: trim },
         { kind: "pair-match", track: "calc", label: "3/5 · ПАРЫ РАСЧЁТА", item: DATA.pairMatchTasks[4] },
         { kind: "slider-guess", track: "calc", label: "4/5 · СКИДКИ", item: DATA.sliderGuessTasks[3] || GEN.generateSliderGuess("c5-" + lessonId, false) },
-        { kind: "quiz", track: "calc", label: "5/5 · КЕЙС", item: DATA.calcScenarios[15] || cPool[1] }
+        { kind: "quiz", track: "calc", label: "5/5 · МАРЖА", item: DATA.calcScenarios[17] || cPool[1] }
       ];
     }
     if (chNum === 6 && lessonId !== "6-1") {
       return [
-        { kind: "quiz", track: "calc", label: "1/5 · УДВОЕНИЕ", item: DATA.calcScenarios[4] },
+        { kind: "quiz", track: "calc", label: "1/5 · УДВОЕНИЕ", item: DATA.calcScenarios[19] || DATA.calcScenarios[4] },
         { kind: "slider-guess", track: "calc", label: "2/5 · ПРОЦЕНТЫ", item: GEN.generateSliderGuess("c6-" + lessonId, true) },
-        { kind: "quiz", track: "calc", label: "3/5 · ТЕМП", item: GEN.generateCalcScenario("c6g-" + lessonId) },
+        { kind: "quiz", track: "calc", label: "3/5 · ТЕМП", item: GEN.generateCalcScenario("c6g-" + lessonId, 3) },
         { kind: "truth-trap", track: "calc", label: "4/5 · БЫСТРЫЙ СЧЁТ", item: GEN.generateTruthTrap("c6t-" + lessonId) },
         { kind: "matrix", track: "focus", label: "5/5 · ЛОГИКА", item: mat }
       ];
     }
     if (chNum === 7) {
       return [
-        { kind: "quiz", track: "fact", label: "1/5 · ВЫЖИВШИЕ", item: DATA.factScenarios[4] },
-        { kind: "quiz", track: "fact", label: "2/5 · ПРИЧИНА", item: DATA.factScenarios[5] },
+        { kind: "quiz", track: "fact", label: "1/5 · СКРЫТАЯ ГРУППА", item: DATA.factScenarios[16] || DATA.factScenarios[4] },
+        { kind: "quiz", track: "fact", label: "2/5 · НЕВОЗВРАТНЫЕ ТРАТЫ", item: DATA.factScenarios[15] || DATA.factScenarios[5] },
         { kind: "pair-match", track: "fact", label: "3/5 · НАУКА О МОЗГЕ", item: DATA.pairMatchTasks[6] },
-        { kind: "matrix", track: "focus", label: "4/5 · МАТРИЦА", item: GEN.generateMatrixSet(1, "c7-m-" + lessonId)[0] },
-        { kind: "quiz", track: "fact", label: "5/5 · ОТКАТ К НОРМЕ", item: DATA.factScenarios[13] }
+        { kind: "matrix", track: "focus", label: "4/5 · МАТРИЦА", item: GEN.generateMatrixSet(1, "c7-m-" + lessonId, 4)[0] },
+        { kind: "quiz", track: "fact", label: "5/5 · ЛОЖНАЯ ТОЧНОСТЬ", item: DATA.factScenarios[19] || DATA.factScenarios[13] }
       ];
     }
+    const tier = Math.min(4, Math.ceil(chNum / 2));
     return [
       { kind: "slider-guess", track: "calc", label: "1/5 · ОЦЕНКА", item: GEN.generateSliderGuess("a-" + lessonId, chNum >= 6) },
       { kind: "chart-fix", track: "fact", label: "2/5 · ГРАФИК", item: rng() > 0.5 ? GEN.generateChartFix("acf-" + lessonId) : cf },
       { kind: "trim-text", track: "speech", label: "3/5 · СЖАТИЕ", item: trim },
       { kind: "pair-match", track: "speech", label: "4/5 · ПАРЫ", item: pm },
-      { kind: "quiz", track: chNum % 2 === 0 ? "fact" : "calc", label: "5/5 · КЕЙС", item: rng() > 0.5 ? GEN.generateCalcScenario("aq-" + lessonId) : fPool[0] },
+      { kind: "quiz", track: chNum % 2 === 0 ? "fact" : "calc", label: "5/5 · КЕЙС", item: rng() > 0.45 ? GEN.generateCalcScenario("aq-" + lessonId, tier) : fPool[0] },
       { kind: "truth-trap", track: "calc", label: "6/6 · ФИНАЛ", item: ttPool[0] }
     ];
   }
@@ -1088,49 +1303,84 @@
       `;
     }
 
+    syncUnlockedModule();
     ensureDailyQuest();
     const lessonsToday = state.dailyQuest.lessonsToday;
     const goalPct = lessonsToday >= DAILY_LESSON_GOAL ? 100 : 0;
     const goalReady = lessonsToday >= DAILY_LESSON_GOAL;
     const chestClaimed = state.dailyQuest.chestClaimed;
 
-    let chaptersToShow = CHAPTER_META.slice();
+    const viewMod = Math.max(1, Math.min(4, state.activeModule || 1));
+    const modMeta = MODULE_META.find((m) => m.num === viewMod) || MODULE_META[0];
+    const isModLocked = viewMod > (state.unlockedModule || 1);
+
+    let chaptersToShow = CHAPTER_META.filter((c) => modMeta.chapters.includes(c.num));
     const claimed = state.campaign.claimedChests;
-    let extraArenaNum = 9;
-    while (claimed.includes(`ch${extraArenaNum - 1}`)) {
-      const art = DATA.artGallery[(extraArenaNum - 1) % DATA.artGallery.length];
-      chaptersToShow.push({
-        num: extraArenaNum,
-        title: `Арена #${extraArenaNum - 8}`,
-        sub: "Бесконечная трасса · процедурные сеты",
-        artId: art.id,
-        color: CHAPTER_META[(extraArenaNum - 1) % CHAPTER_META.length].color
-      });
-      extraArenaNum++;
-      if (extraArenaNum > 30) break;
+    if (viewMod === 4 && !isModLocked) {
+      let extraArenaNum = 9;
+      while (claimed.includes(`ch${extraArenaNum - 1}`)) {
+        const art = DATA.artGallery[(extraArenaNum - 1) % DATA.artGallery.length];
+        chaptersToShow.push({
+          num: extraArenaNum,
+          title: `Арена #${extraArenaNum - 8}`,
+          sub: "Бесконечная трасса · процедурные сеты",
+          artId: art.id,
+          color: CHAPTER_META[(extraArenaNum - 1) % CHAPTER_META.length].color
+        });
+        extraArenaNum++;
+        if (extraArenaNum > 30) break;
+      }
     }
 
     const allChapters = chaptersToShow.map((meta) => ({ meta, nodes: buildChapterNodes(meta.num) }));
-    let foundNext = false;
+    let foundNext = isModLocked;
 
     return `
-      <section class="daily-goal-card">
-        <div class="daily-goal-info">
-          <div class="daily-goal-head">
-            <span class="daily-goal-title">Цель дня для серии 🔥</span>
-            <span class="daily-goal-xp">${goalReady ? "1 / 1 урок · Готово" : "Пройди 1 урок целиком (0/1)"}</span>
+      <div class="module-switcher" aria-label="Модули сложности">
+        ${MODULE_META.map((m) => {
+          const locked = m.num > (state.unlockedModule || 1);
+          const skipped = (state.skippedModules || []).includes(m.num);
+          const done = !locked && (skipped || m.chapters.every((ch) => [1, 2, 3, 4].every((i) => (state.campaign.completed || []).includes(`${ch}-${i}`))));
+          const cls = `${m.num === viewMod ? "active" : ""} ${locked ? "locked" : done ? "done" : ""}`.trim();
+          const badge = locked ? `М${m.num} 🔒` : done ? `М${m.num} ✓` : `МОДУЛЬ ${m.num}`;
+          return `
+            <button type="button" class="mod-pill ${cls}" data-select-mod="${m.num}">
+              <span class="mod-pill-num">${badge}</span>
+              <span class="mod-pill-name">${m.title}</span>
+            </button>
+          `;
+        }).join("")}
+      </div>
+
+      ${isModLocked ? `
+        <section class="jump-card">
+          <div class="hero-tag" style="margin:0;">МОДУЛЬ ${viewMod} · ${modMeta.title.toUpperCase()}</div>
+          <p class="hero-lead" style="margin:0;">
+            ${modMeta.sub}. Чтобы не ждать открытия по главам, сдай короткий проверочный тест из 5 заданий этого уровня (нужно ≥ 4/5).
+          </p>
+          <button class="btn-primary" id="btnPlacementTest" data-jump-mod="${viewMod}" type="button">
+            Перейти через тест (5 задач)
+          </button>
+        </section>
+      ` : `
+        <section class="daily-goal-card">
+          <div class="daily-goal-info">
+            <div class="daily-goal-head">
+              <span class="daily-goal-title">Цель дня для серии 🔥</span>
+              <span class="daily-goal-xp">${goalReady ? "1 / 1 урок · Готово" : "Пройди 1 урок целиком (0/1)"}</span>
+            </div>
+            <div class="xp-track"><div class="xp-fill" style="width:${goalPct}%;${goalReady ? "background:var(--ok);" : ""}"></div></div>
           </div>
-          <div class="xp-track"><div class="xp-fill" style="width:${goalPct}%;${goalReady ? "background:var(--ok);" : ""}"></div></div>
-        </div>
-        <button
-          type="button"
-          id="btnDailyChest"
-          class="daily-chest-mini ${chestClaimed ? "done" : goalReady ? "ready" : ""}"
-          ${!goalReady && !chestClaimed ? "disabled" : ""}
-          title="Сундук дня">
-          ${nodeIconSvg(chestClaimed ? "check" : "chest")}
-        </button>
-      </section>
+          <button
+            type="button"
+            id="btnDailyChest"
+            class="daily-chest-mini ${chestClaimed ? "done" : goalReady ? "ready" : ""}"
+            ${!goalReady && !chestClaimed ? "disabled" : ""}
+            title="Сундук дня">
+            ${nodeIconSvg(chestClaimed ? "check" : "chest")}
+          </button>
+        </section>
+      `}
 
       ${allChapters.map(({ meta, nodes }) => {
         const themeIdx = ((meta.num - 1) % 8) + 1;
@@ -1219,7 +1469,61 @@
     ];
 
     const lastPvt = state.pvtHistory[state.pvtHistory.length - 1];
+    const progs = state.programs || [];
+    const activeGoalObj = GOAL_OPTIONS.find((g) => g.key === state.goal);
+    const goalChipText = activeGoalObj ? `Цель: ${activeGoalObj.title}` : "Выбрать цель";
+
     return `
+      <div class="prog-header-bar">
+        <div>
+          <h2 class="section-title" style="margin:0;">Мои программы (${progs.length}/5)</h2>
+          <button type="button" id="btnOpenGoalSurvey" style="background:none;border:none;padding:2px 0 0;color:var(--accent);font-size:11.5px;font-weight:700;cursor:pointer;">
+            ${goalChipText} ▾
+          </button>
+        </div>
+        <button class="prog-add-btn" id="btnAddProgram" type="button" ${progs.length >= 5 ? "disabled" : ""}>
+          + Собрать
+        </button>
+      </div>
+
+      ${progs.length ? `
+        <div class="prog-list">
+          ${progs.map((p) => {
+            const coverSrc = getProgramCoverSrc(p);
+            const blockLabels = (p.blocks || []).map((bid) => {
+              const found = PROGRAM_BLOCKS.find((b) => b.id === bid);
+              return found ? found.label : bid;
+            });
+            const roundsTotal = p.tempo === "dense" ? blockLabels.length * 2 : blockLabels.length;
+            return `
+              <article class="prog-card">
+                <div class="prog-cover" style="${coverSrc ? `background-image:url('${coverSrc}')` : "background:#1B1D24"};">
+                  <span class="prog-cover-accent" style="background:${p.color};"></span>
+                  <span class="prog-cover-title">${escapeHtml(p.title)}</span>
+                  <span class="prog-cover-meta">${roundsTotal} раунд. · ${p.tempo === "dense" ? "Плотный" : "Лёгкий"}</span>
+                </div>
+                <div class="prog-body">
+                  <div class="prog-tags">
+                    ${blockLabels.map((lbl) => `<span class="prog-tag">${lbl}</span>`).join("")}
+                  </div>
+                  <div class="prog-actions">
+                    <button class="prog-play-btn" type="button" data-run-prog="${p.id}">Запустить программу →</button>
+                    <button class="prog-edit-btn" type="button" data-edit-prog="${p.id}" aria-label="Настроить программу">✎</button>
+                  </div>
+                </div>
+              </article>
+            `;
+          }).join("")}
+        </div>
+      ` : `
+        <div class="prog-empty">
+          <p style="margin:0 0 10px;font-size:13px;color:var(--text-2);line-height:1.4;">
+            Собирай личные программы как плейлисты: своё название, обложка и набор тренажёров под задачу.
+          </p>
+          <button class="btn-secondary" id="btnEmptyAddProgram" type="button">+ Собрать первую программу</button>
+        </div>
+      `}
+
       <div class="section-head">
         <h2 class="section-title">Полигон тренажёров</h2>
         <span class="section-meta">вне очереди трассы</span>
@@ -1514,7 +1818,57 @@
       sfx("tap");
       haptic("light");
       render();
+      if (!state.goal && !state.goalDismissed) {
+        regTimeout(() => openGoalSurveyModal(false), 180);
+      }
     };
+
+    document.querySelectorAll("[data-select-mod]").forEach((btn) => {
+      btn.onclick = () => {
+        const m = parseInt(btn.getAttribute("data-select-mod"), 10);
+        if (!m || m === state.activeModule) return;
+        state.activeModule = m;
+        shouldScrollActive = false;
+        saveState();
+        sfx("tap");
+        haptic("light");
+        render();
+      };
+    });
+
+    const jumpBtn = document.getElementById("btnPlacementTest");
+    if (jumpBtn) {
+      jumpBtn.onclick = () => {
+        const targetMod = parseInt(jumpBtn.getAttribute("data-jump-mod"), 10);
+        sfx("tap");
+        haptic("medium");
+        launchPlacementTest(targetMod);
+      };
+    }
+
+    const goalBtn = document.getElementById("btnOpenGoalSurvey");
+    if (goalBtn) goalBtn.onclick = () => { sfx("tap"); haptic("light"); openGoalSurveyModal(true); };
+
+    const addProgHandler = () => {
+      sfx("tap");
+      haptic("light");
+      if ((state.programs || []).length >= 5) {
+        showToast("Максимум 5 программ. Отредактируй или удали лишнюю.");
+        return;
+      }
+      openProgramBuilder(null);
+    };
+    const btnAddProg = document.getElementById("btnAddProgram");
+    if (btnAddProg) btnAddProg.onclick = addProgHandler;
+    const btnEmptyProg = document.getElementById("btnEmptyAddProgram");
+    if (btnEmptyProg) btnEmptyProg.onclick = addProgHandler;
+
+    document.querySelectorAll("[data-run-prog]").forEach((btn) => {
+      btn.onclick = () => { sfx("tap"); haptic("medium"); launchProgram(btn.getAttribute("data-run-prog")); };
+    });
+    document.querySelectorAll("[data-edit-prog]").forEach((btn) => {
+      btn.onclick = () => { sfx("tap"); haptic("light"); openProgramBuilder(btn.getAttribute("data-edit-prog")); };
+    });
 
     const dailyChestBtn = document.getElementById("btnDailyChest");
     if (dailyChestBtn) {
@@ -2026,7 +2380,15 @@
         ${renderFinaleAccuracy(earned, acc, `x${calcOk && matrixOk ? 2 : 1}`, true)}
         <button class="btn-primary" id="ftueDone" type="button">Открыть трассу</button>
       `, true);
-      pane.querySelector("#ftueDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
+      pane.querySelector("#ftueDone").onclick = () => {
+        sfx("tap");
+        shouldScrollActive = true;
+        if (!state.goal && !state.goalDismissed) {
+          openGoalSurveyModal(false);
+        } else {
+          closeModal();
+        }
+      };
     }
 
     runTapStep();
@@ -2407,6 +2769,34 @@
             if (ok) triggerPop(btn);
             else triggerShake(btn);
             finishRound(ok, ok, r.track, ok ? "Верно!" : "Мимо", p.rule);
+          };
+        });
+        return;
+      }
+
+      if (r.kind === "odd-one") {
+        const g = r.item;
+        const pane = setModalScene(`
+          <div class="prompt-context">${r.label} · НАЙДИ 1 ЛИШНИЙ</div>
+          <div class="odd-grid">
+            ${g.cells.map((c, ci) => `<button type="button" class="odd-cell" data-ci="${ci}">${GEN.renderCellSvg(c)}</button>`).join("")}
+          </div>
+        `, slideIn);
+        let locked = false;
+        pane.querySelectorAll("[data-ci]").forEach((btn) => {
+          btn.onclick = () => {
+            if (locked) return;
+            locked = true;
+            const pick = parseInt(btn.getAttribute("data-ci"), 10);
+            const ok = pick === g.oddIdx;
+            if (ok) triggerPop(btn);
+            else {
+              triggerShake(btn);
+              const real = pane.querySelector(`[data-ci="${g.oddIdx}"]`);
+              if (real) real.classList.add("flash-ok");
+            }
+            btn.classList.add(ok ? "flash-ok" : "flash-err");
+            finishRound(ok, ok, r.track, ok ? "Точный глаз!" : "Сбой был в другом элементе", "Правило сетки отличается ровно у одной ячейки — ищи нарушение формы, цвета или угла.");
           };
         });
         return;
@@ -2945,11 +3335,385 @@
         navigator.clipboard.writeText(`${msg}\n${shareUrl}`).catch(() => {});
       }
       showToast(`Дуэль ${seed} (${sec}с): итог скопирован`);
+      trackEvent("duel_done", { seed, score: stats.correctCount });
       return {
         shareLabel: "Отправить дуэль другу",
         shareText: msg,
         shareUrl
       };
+    });
+  }
+
+  // --- 6b. Goal Survey & Custom Playlist Programs ---
+  function openGoalSurveyModal(fromPolygon) {
+    openModal("ПЕРСОНАЛИЗАЦИЯ · 1 ШАГ", "Зачем тебе Cortex?", false);
+    const pane = setModalScene(`
+      <p style="margin:0 0 12px;font-size:13.5px;color:var(--text-2);line-height:1.45;">
+        Выбери главную цель — сразу соберём твою первую программу тренировок во вкладке «Полигон».
+      </p>
+      <div class="goal-list">
+        ${GOAL_OPTIONS.map((g) => `
+          <button type="button" class="goal-card" data-pick-goal="${g.key}">
+            <div>
+              <div class="goal-title">${g.title}</div>
+              <div class="goal-sub">${g.sub}</div>
+            </div>
+            <span class="goal-arrow">→</span>
+          </button>
+        `).join("")}
+      </div>
+      <button type="button" class="btn-secondary" id="btnGoalSkip" style="margin-top:6px;">
+        ${fromPolygon ? "Отмена" : "Пропустить"}
+      </button>
+    `, false);
+
+    pane.querySelectorAll("[data-pick-goal]").forEach((btn) => {
+      btn.onclick = () => {
+        const gKey = btn.getAttribute("data-pick-goal");
+        state.goal = gKey;
+        state.goalDismissed = false;
+        ensureStarterProgram(gKey);
+        saveState();
+        trackEvent("onboarding_goal", { goal: gKey });
+        sfx("ok", 1);
+        haptic("success");
+        showToast("Программа собрана во вкладке «Полигон»!");
+        closeModal();
+      };
+    });
+
+    pane.querySelector("#btnGoalSkip").onclick = () => {
+      if (!fromPolygon) {
+        state.goalDismissed = true;
+        saveState();
+      }
+      sfx("tap");
+      closeModal();
+    };
+  }
+
+  function buildRoundFromBlock(blockId, idxLabel) {
+    if (blockId === "calc") {
+      const q = Math.random() < 0.45
+        ? GEN.generateCalcScenario("pgc-" + Date.now() + "-" + Math.random())
+        : pickUnseen(DATA.calcScenarios, 1)[0];
+      return { kind: "quiz", track: "calc", label: `${idxLabel} · ${q.tag}`, item: q };
+    }
+    if (blockId === "slider") {
+      const sg = Math.random() < 0.6
+        ? GEN.generateSliderGuess("pgsg-" + Date.now() + "-" + Math.random(), false)
+        : pickUnseen(DATA.sliderGuessTasks, 1)[0];
+      return { kind: "slider-guess", track: "calc", label: `${idxLabel} · ${sg.tag}`, item: sg };
+    }
+    if (blockId === "chart") {
+      const cf = Math.random() < 0.65
+        ? GEN.generateChartFix("pgcf-" + Date.now() + "-" + Math.random())
+        : pickUnseen(DATA.chartFixTasks, 1)[0];
+      return { kind: "chart-fix", track: "fact", label: `${idxLabel} · ${cf.tag}`, item: cf };
+    }
+    if (blockId === "fact") {
+      const f = pickUnseen(DATA.factScenarios, 1)[0];
+      return { kind: "quiz", track: "fact", label: `${idxLabel} · ${f.tag}`, item: f };
+    }
+    if (blockId === "truth") {
+      const tf = Math.random() < 0.35
+        ? GEN.generateTruthTrap("pgtf-" + Date.now() + "-" + Math.random())
+        : pickUnseen(DATA.truthTrapTasks, 1)[0];
+      return { kind: "truth-trap", track: "fact", label: `${idxLabel} · ${tf.tag}`, item: tf };
+    }
+    if (blockId === "trim") {
+      const tt = pickUnseen(DATA.trimTextTasks, 1)[0];
+      return { kind: "trim-text", track: "speech", label: `${idxLabel} · ${tt.tag}`, item: tt };
+    }
+    if (blockId === "speech") {
+      const s = pickUnseen(DATA.speechScenarios, 1)[0];
+      return { kind: "quiz", track: "speech", label: `${idxLabel} · ${s.tag}`, item: s };
+    }
+    if (blockId === "pairs") {
+      const pm = pickUnseen(DATA.pairMatchTasks, 1)[0];
+      return { kind: "pair-match", track: "speech", label: `${idxLabel} · ${pm.tag}`, item: pm };
+    }
+    if (blockId === "odd") {
+      const odd = GEN.generateOddOneOut(1, "pgodd-" + Date.now() + "-" + Math.random())[0];
+      return { kind: "odd-one", track: "focus", label: `${idxLabel} · СБОЙ 4×4`, item: odd };
+    }
+    const mat = GEN.generateMatrixSet(1, "pgmat-" + Date.now() + "-" + Math.random())[0];
+    return { kind: "matrix", track: "focus", label: `${idxLabel} · МАТРИЦА`, item: mat };
+  }
+
+  function launchProgram(progId) {
+    const prog = (state.programs || []).find((p) => p.id === progId);
+    if (!prog) return;
+    const rawBlocks = (prog.blocks && prog.blocks.length ? prog.blocks : ["calc", "matrix"]);
+    const seq = prog.tempo === "dense" ? rawBlocks.concat(rawBlocks) : rawBlocks;
+    const rounds = seq.map((bid, i) => buildRoundFromBlock(bid, `ШАГ ${i + 1}/${seq.length}`));
+    runMixedSession("МОЯ ПРОГРАММА", prog.title, rounds, () => {
+      trackEvent("program_run", { id: prog.id, blocks: rawBlocks.length, tempo: prog.tempo });
+      return null;
+    });
+  }
+
+  function openProgramBuilder(editId) {
+    const existing = editId ? (state.programs || []).find((p) => p.id === editId) : null;
+    const randArt = pickRandomGalleryArt();
+    const draft = existing ? {
+      id: existing.id,
+      title: existing.title,
+      artId: existing.artId,
+      hasCustomCover: !!existing.hasCustomCover,
+      customImg: existing.hasCustomCover ? (loadCustomCovers()[existing.id] || "") : "",
+      color: existing.color || PROGRAM_COLORS[0],
+      tempo: existing.tempo || "light",
+      blocks: existing.blocks ? existing.blocks.slice() : ["calc", "matrix"]
+    } : {
+      id: "prog-" + Date.now().toString(36),
+      title: "Моя программа",
+      artId: randArt.id,
+      hasCustomCover: false,
+      customImg: "",
+      color: PROGRAM_COLORS[Math.floor(Math.random() * PROGRAM_COLORS.length)],
+      tempo: "light",
+      blocks: ["calc", "fact", "matrix"]
+    };
+
+    openModal("КОНСТРУКТОР", existing ? "Настроить программу" : "Новая программа", false);
+    const gallery = DATA.artGallery || [];
+
+    function renderBuilder() {
+      const coverSrc = getProgramCoverSrc(draft, draft.customImg);
+      const roundsCount = draft.tempo === "dense" ? draft.blocks.length * 2 : draft.blocks.length;
+      const pane = setModalScene(`
+        <div class="prog-card" style="margin-bottom:4px;">
+          <div class="prog-cover" style="${coverSrc ? `background-image:url('${coverSrc}')` : "background:#1B1D24"};height:88px;">
+            <span class="prog-cover-accent" style="background:${draft.color};"></span>
+            <span class="prog-cover-title" id="pbPreviewTitle">${escapeHtml(draft.title || "Без названия")}</span>
+            <span class="prog-cover-meta">${roundsCount} раунд.</span>
+          </div>
+        </div>
+
+        <div>
+          <div class="prompt-context" style="margin-bottom:6px;">НАЗВАНИЕ</div>
+          <input class="text-input" id="pbTitleInput" type="text" maxlength="32" value="${escapeHtml(draft.title)}" placeholder="Например: Разгон перед работой" />
+        </div>
+
+        <div>
+          <div class="prog-header-bar" style="margin:0 0 6px;">
+            <span class="prompt-context" style="margin:0;">ОБЛОЖКА И ЦВЕТ</span>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="pvt-mode-btn" id="pbRandArt">🎲 Случайная</button>
+              <button type="button" class="pvt-mode-btn" id="pbUploadPhoto">📷 Своё фото</button>
+              ${draft.customImg ? `<button type="button" class="pvt-mode-btn" id="pbClearPhoto">✕ Сброс</button>` : ""}
+            </div>
+          </div>
+          <input type="file" id="pbFileInput" accept="image/*" class="hidden" />
+          <div class="cover-picker-row">
+            ${gallery.map((a) => `
+              <button type="button" class="cover-thumb-btn ${!draft.customImg && draft.artId === a.id ? "active" : ""}" data-art-pick="${a.id}" title="${escapeHtml(a.title)}">
+                <img src="${a.img}" alt="${escapeHtml(a.title)}" />
+              </button>
+            `).join("")}
+          </div>
+          <div class="color-dots-row" style="margin-top:8px;">
+            ${PROGRAM_COLORS.map((c) => `
+              <button type="button" class="color-dot-btn ${draft.color === c ? "active" : ""}" data-color-pick="${c}" style="background:${c};" aria-label="Цвет"></button>
+            `).join("")}
+          </div>
+        </div>
+
+        <div>
+          <div class="prompt-context" style="margin-bottom:6px;">ТЕМП СЕССИИ</div>
+          <div class="chip-row" style="margin-top:0;">
+            <button type="button" class="chip-opt ${draft.tempo === "light" ? "active" : ""}" data-tempo="light">Лёгкий (по 1 раунду)</button>
+            <button type="button" class="chip-opt ${draft.tempo === "dense" ? "active" : ""}" data-tempo="dense">Плотный (×2 раундов)</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="prompt-context" style="margin-bottom:6px;">ТРЕНАЖЁРЫ (${draft.blocks.length}/5 · минимум 2)</div>
+          <div class="block-picker-grid">
+            ${PROGRAM_BLOCKS.map((b) => {
+              const on = draft.blocks.includes(b.id);
+              return `
+                <button type="button" class="block-pick-btn ${on ? "active" : ""}" data-block-pick="${b.id}">
+                  <strong>${on ? "✓ " : ""}${b.label}</strong>
+                  <span>${b.desc}</span>
+                </button>
+              `;
+            }).join("")}
+          </div>
+        </div>
+
+        <button class="btn-primary" id="pbSave" type="button">${existing ? "Сохранить изменения" : "Создать программу"}</button>
+        ${existing ? `<button class="btn-secondary" id="pbDelete" type="button" style="color:var(--err);border-color:rgba(229,83,83,0.4);">Удалить программу</button>` : ""}
+      `, false);
+
+      const titleInp = pane.querySelector("#pbTitleInput");
+      titleInp.oninput = () => {
+        draft.title = titleInp.value.slice(0, 32);
+        const prev = pane.querySelector("#pbPreviewTitle");
+        if (prev) prev.textContent = draft.title || "Без названия";
+      };
+
+      pane.querySelector("#pbRandArt").onclick = () => {
+        sfx("tap");
+        draft.customImg = "";
+        draft.hasCustomCover = false;
+        draft.artId = pickRandomGalleryArt().id;
+        renderBuilder();
+      };
+
+      const fileInp = pane.querySelector("#pbFileInput");
+      pane.querySelector("#pbUploadPhoto").onclick = () => { sfx("tap"); fileInp.click(); };
+      fileInp.onchange = () => {
+        const f = fileInp.files && fileInp.files[0];
+        if (!f) return;
+        compressUploadedPhoto(f, (dataUrl) => {
+          draft.customImg = dataUrl;
+          draft.hasCustomCover = true;
+          sfx("ok", 1);
+          renderBuilder();
+        });
+      };
+
+      const clearBtn = pane.querySelector("#pbClearPhoto");
+      if (clearBtn) {
+        clearBtn.onclick = () => {
+          sfx("tap");
+          draft.customImg = "";
+          draft.hasCustomCover = false;
+          renderBuilder();
+        };
+      }
+
+      pane.querySelectorAll("[data-art-pick]").forEach((btn) => {
+        btn.onclick = () => {
+          sfx("tap");
+          draft.artId = btn.getAttribute("data-art-pick");
+          draft.customImg = "";
+          draft.hasCustomCover = false;
+          renderBuilder();
+        };
+      });
+
+      pane.querySelectorAll("[data-color-pick]").forEach((btn) => {
+        btn.onclick = () => {
+          sfx("tap");
+          draft.color = btn.getAttribute("data-color-pick");
+          renderBuilder();
+        };
+      });
+
+      pane.querySelectorAll("[data-tempo]").forEach((btn) => {
+        btn.onclick = () => {
+          sfx("tap");
+          draft.tempo = btn.getAttribute("data-tempo");
+          renderBuilder();
+        };
+      });
+
+      pane.querySelectorAll("[data-block-pick]").forEach((btn) => {
+        btn.onclick = () => {
+          const bid = btn.getAttribute("data-block-pick");
+          const i = draft.blocks.indexOf(bid);
+          if (i >= 0) {
+            if (draft.blocks.length <= 2) {
+              showToast("Оставь минимум 2 блока");
+              return;
+            }
+            draft.blocks.splice(i, 1);
+          } else {
+            if (draft.blocks.length >= 5) {
+              showToast("Максимум 5 блоков в программе");
+              return;
+            }
+            draft.blocks.push(bid);
+          }
+          sfx("tap");
+          renderBuilder();
+        };
+      });
+
+      pane.querySelector("#pbSave").onclick = () => {
+        const cleanTitle = (draft.title || "").trim() || "Моя программа";
+        if (!state.programs) state.programs = [];
+        if (draft.customImg) {
+          saveCustomCover(draft.id, draft.customImg);
+        } else {
+          removeCustomCover(draft.id);
+        }
+        const savedObj = {
+          id: draft.id,
+          title: cleanTitle,
+          artId: draft.artId,
+          hasCustomCover: !!draft.customImg,
+          color: draft.color,
+          tempo: draft.tempo,
+          blocks: draft.blocks.slice(0, 5)
+        };
+        const exIdx = state.programs.findIndex((p) => p.id === draft.id);
+        if (exIdx >= 0) state.programs[exIdx] = savedObj;
+        else state.programs.push(savedObj);
+        saveState();
+        sfx("win");
+        haptic("success");
+        showToast(existing ? "Программа обновлена" : "Программа создана");
+        closeModal();
+      };
+
+      const delBtn = pane.querySelector("#pbDelete");
+      if (delBtn) {
+        delBtn.onclick = () => {
+          state.programs = (state.programs || []).filter((p) => p.id !== draft.id);
+          removeCustomCover(draft.id);
+          saveState();
+          sfx("err");
+          showToast("Программа удалена");
+          closeModal();
+        };
+      }
+    }
+
+    renderBuilder();
+  }
+
+  function launchPlacementTest(targetMod) {
+    const modMeta = MODULE_META.find((m) => m.num === targetMod) || MODULE_META[1];
+    const seed = "jump-" + targetMod + "-" + Date.now();
+    const pickTier = (arr, t) => {
+      const matched = arr.filter((x) => (x.tier || 2) >= Math.min(4, t));
+      const pool = matched.length ? matched : arr;
+      return pool[Math.floor(Math.random() * pool.length)];
+    };
+    const calcQ = GEN.generateCalcScenario(seed + "-c", targetMod);
+    const sliderQ = GEN.generateSliderGuess(seed + "-s", targetMod >= 3);
+    const factQ = pickTier(DATA.factScenarios, targetMod);
+    const speechQ = pickTier(DATA.speechScenarios, targetMod);
+    const matQ = GEN.generateMatrixSet(1, seed + "-m", targetMod)[0];
+
+    const rounds = [
+      { kind: "quiz", track: "calc", label: `ТЕСТ 1/5 · ${calcQ.tag}`, item: calcQ },
+      { kind: "quiz", track: "fact", label: `ТЕСТ 2/5 · ${factQ.tag}`, item: factQ },
+      { kind: "quiz", track: "speech", label: `ТЕСТ 3/5 · ${speechQ.tag}`, item: speechQ },
+      { kind: "slider-guess", track: "calc", label: `ТЕСТ 4/5 · ${sliderQ.tag}`, item: sliderQ },
+      { kind: "matrix", track: "focus", label: "ТЕСТ 5/5 · ЛОГИКА 3×3", item: matQ }
+    ];
+
+    runMixedSession("ПРОВЕРКА УРОВНЯ", `Переход в Модуль ${targetMod} · ${modMeta.title}`, rounds, (stats) => {
+      const passed = stats.correctCount >= 4;
+      if (passed) {
+        state.unlockedModule = Math.max(state.unlockedModule || 1, targetMod);
+        state.activeModule = targetMod;
+        if (!Array.isArray(state.skippedModules)) state.skippedModules = [];
+        for (let k = 1; k < targetMod; k++) {
+          if (!state.skippedModules.includes(k)) state.skippedModules.push(k);
+        }
+        saveState();
+        trackEvent("module_jump", { to: targetMod, score: stats.correctCount });
+        showToast(`🔓 Модуль ${targetMod} (${modMeta.title}) открыт!`);
+      } else {
+        showToast(`Набрано ${stats.correctCount}/5 — для перехода нужно 4/5`);
+      }
+      return null;
     });
   }
 
@@ -3317,6 +4081,7 @@
     pane.querySelector("#btnResetAll").onclick = () => {
       state = JSON.parse(JSON.stringify(DEFAULT_STATE));
       seenIds = [];
+      try { localStorage.removeItem(COVERS_KEY); } catch (_) {}
       saveState();
       saveSeenIds();
       sfx("err");

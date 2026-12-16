@@ -7,6 +7,8 @@ from aiogram.types import (
     WebAppInfo,
 )
 
+from bot.config import load_api_base_url
+
 
 def _webapp_url(base_url: str, duel_seed: str | None = None, bot_username: str | None = None) -> str:
     params: dict[str, str] = {}
@@ -14,6 +16,9 @@ def _webapp_url(base_url: str, duel_seed: str | None = None, bot_username: str |
         params["duel"] = duel_seed
     if bot_username:
         params["bot"] = bot_username
+    api_url = load_api_base_url()
+    if api_url:
+        params["api"] = api_url
     if not params:
         return base_url
     sep = "&" if "?" in base_url else "?"

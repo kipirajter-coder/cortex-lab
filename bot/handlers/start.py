@@ -3,7 +3,7 @@ from aiogram import F, Router
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import CallbackQuery, Message
 
-from bot.config import load_webapp_url
+from bot.config import load_admin_ids, load_tz_offset, load_webapp_url
 from bot.keyboards.inline import (
     get_duel_share_keyboard,
     get_main_keyboard,
@@ -21,11 +21,22 @@ async def cmd_start(
     db: BotDatabase,
     bot_username: str = "",
 ) -> None:
+    args = (command.args or "").strip()
+    source = "direct"
+    if args.startswith("src_"):
+        source = args.removeprefix("src_")[:32] or "direct"
+    elif args.startswith("duel_"):
+        source = "duel"
+
     if message.from_user:
-        db.upsert_user(message.from_user.id, message.from_user.first_name or "")
+        db.upsert_user(
+            message.from_user.id,
+            message.from_user.first_name or "",
+            source=source,
+            tz_offset_hours=load_tz_offset(),
+        )
 
     webapp_url = load_webapp_url()
-    args = (command.args or "").strip()
 
     if args.startswith("duel_"):
         seed = args.removeprefix("duel_")[:24]
@@ -129,6 +140,52 @@ async def cb_create_duel(callback: CallbackQuery, db: BotDatabase) -> None:
         f"⚔️ <b>Дуэль создана</b> (код <code>{seed}</code>)\n\n"
         f"Перешли ссылку другу — у вас будут одинаковые матрицы и задачи:\n{duel_link}",
         reply_markup=get_duel_share_keyboard(me.username or "", seed, webapp_url),
+        parse_mode="HTML",
+    )
+
+
+@router.message(Command("stats"))
+async def cmd_stats(message: Message, db: BotDatabase) -> None:
+    if not message.from_user:
+        return
+    uid = message.from_user.id
+    admin_ids = load_admin_ids()
+    if not admin_ids or uid not in admin_ids:
+        await message.answer(
+            f"🔒 Команда только для администратора.\n"
+            f"Твой Telegram ID: <code>{uid}</code> (укажи его в <code>ADMIN_IDS</code> в <code>.env</code>).",
+            parse_mode="HTML",
+        )
+        return
+
+    s = db.stats(load_tz_offset())
+    total = s["total_users"]
+    conv = round((s["lesson_users"] / total) * 100) if total else 0
+
+    src_lines = [
+        f"• <code>{src}</code>: <b>{cnt}</b>"
+        for src, cnt in (s["sources"] or [])[:8]
+    ] or ["• Пока нет данных"]
+
+    goal_names = {
+        "calc": "Счёт без ошибок",
+        "fact": "Фильтр фейков",
+        "speech": "Речь и споры",
+        "focus": "Реакция и фокус",
+    }
+    goal_lines = [
+        f"• {goal_names.get(g, g)}: <b>{cnt}</b>"
+        for g, cnt in (s["goals"] or [])
+    ] or ["• Анкеты ещё не отправлялись (нужен серверный API)"]
+
+    await message.answer(
+        "📊 <b>Статистика Cortex</b>\n\n"
+        f"• Всего активировали бота: <b>{total}</b>\n"
+        f"• Активны сегодня: <b>{s['active_today']}</b> · за 7 дней: <b>{s['active_7d']}</b>\n"
+        f"• Прошли урок/программу: <b>{s['lesson_users']}</b> ({conv}%)\n"
+        f"• Напоминания включены: <b>{s['notify_enabled']}</b>\n\n"
+        "<b>Источники трафика (UTM):</b>\n" + "\n".join(src_lines) + "\n\n"
+        "<b>Цели из анкеты:</b>\n" + "\n".join(goal_lines),
         parse_mode="HTML",
     )
 

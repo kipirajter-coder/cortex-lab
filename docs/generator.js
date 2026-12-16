@@ -210,9 +210,47 @@
     };
   }
 
-  function generateMatrixSet(count, seedStr) {
+  function genTripleCombo(rng) {
+    const outers = shuffle(rng, ["circle", "square", "diamond"]);
+    const inners = shuffle(rng, ["dot", "bar", "plus", "ring"]);
+    const cells = [];
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) {
+        const outer = outers[(r + c) % 3];
+        const inner = inners[(c + r * 2) % 3];
+        const alt = (r + c) % 2 === 1;
+        if (r === 2 && c === 2) cells.push(null);
+        else cells.push({ type: "frame", outer, inner, alt });
+      }
+    }
+    const ansOuter = outers[4 % 3];
+    const ansInner = inners[(2 + 4) % 3];
+    const answer = { type: "frame", outer: ansOuter, inner: ansInner, alt: false };
+    const pool = [
+      { type: "frame", outer: ansOuter, inner: ansInner, alt: true },
+      { type: "frame", outer: outers[0], inner: ansInner, alt: false },
+      { type: "frame", outer: ansOuter, inner: inners[1], alt: false },
+      { type: "frame", outer: outers[2], inner: inners[0], alt: true }
+    ];
+    const { options, correct } = buildUniqueOptions(rng, answer, pool);
+    return {
+      title: "Тройной сдвиг признаков",
+      rule: "Внешний контур и внутренняя фигура сдвигаются по диагоналям с шагом 1 и 2, а цвет центра чередуется в шахматном порядке.",
+      cells,
+      options,
+      correct
+    };
+  }
+
+  function generateMatrixSet(count, seedStr, tier) {
+    const t = tier || 2;
     const rng = createRng(seedStr);
-    const generators = shuffle(rng, [genRotation, genDots, genXor, genDualAxis, genCorner]);
+    const pool = t <= 1
+      ? [genRotation, genDots, genDualAxis]
+      : t === 2
+      ? [genRotation, genDots, genDualAxis, genCorner]
+      : [genCorner, genXor, genDualAxis, genTripleCombo];
+    const generators = shuffle(rng, pool);
     const list = [];
     for (let i = 0; i < count; i++) {
       list.push(generators[i % generators.length](rng));
@@ -274,13 +312,14 @@
         : spec.outer === "diamond"
         ? `<polygon points="25,6 44,25 25,44 6,25" fill="none" stroke="${stroke}" stroke-width="2.2"/>`
         : `<polygon points="25,7 41,16 41,34 25,43 9,34 9,16" fill="none" stroke="${stroke}" stroke-width="2.2"/>`;
+      const innerColor = spec.alt ? "#4FA8E8" : accent;
       const inner = spec.inner === "dot"
-        ? `<circle cx="25" cy="25" r="4.5" fill="${accent}"/>`
+        ? `<circle cx="25" cy="25" r="4.5" fill="${innerColor}"/>`
         : spec.inner === "bar"
-        ? `<line x1="17" y1="25" x2="33" y2="25" stroke="${accent}" stroke-width="3" stroke-linecap="round"/>`
+        ? `<line x1="17" y1="25" x2="33" y2="25" stroke="${innerColor}" stroke-width="3" stroke-linecap="round"/>`
         : spec.inner === "ring"
-        ? `<circle cx="25" cy="25" r="5" fill="none" stroke="${accent}" stroke-width="2.4"/>`
-        : `<path d="M25,17 V33 M17,25 H33" stroke="${accent}" stroke-width="3" stroke-linecap="round"/>`;
+        ? `<circle cx="25" cy="25" r="5" fill="none" stroke="${innerColor}" stroke-width="2.4"/>`
+        : `<path d="M25,17 V33 M17,25 H33" stroke="${innerColor}" stroke-width="3" stroke-linecap="round"/>`;
       return `<svg viewBox="0 0 50 50" width="46" height="46">${outer}${inner}</svg>`;
     }
 
@@ -300,9 +339,15 @@
   }
 
   // --- 2. Parametric Calc Scenario Generator ---
-  function generateCalcScenario(seedStr) {
+  function generateCalcScenario(seedStr, tier) {
+    const t = tier || 2;
     const rng = createRng(seedStr);
-    const kind = Math.floor(rng() * 4);
+    const kindPool = t <= 1
+      ? [0, 2, 3]
+      : t === 2
+      ? [0, 1, 2, 3, 4]
+      : [1, 4, 5, 6, 7];
+    const kind = pick(rng, kindPool);
 
     if (kind === 0) {
       // Stacked discounts
@@ -383,26 +428,133 @@
       };
     }
 
-    // Parallel work rate
-    const workers = pick(rng, [3, 4, 5, 6]);
-    const hours = pick(rng, [2, 3, 4, 5]);
-    const bigN = workers * pick(rng, [10, 15, 20]);
-    const ans = `За ${hours} ч`;
+    if (kind === 3) {
+      // Parallel work rate
+      const workers = pick(rng, [3, 4, 5, 6]);
+      const hours = pick(rng, [2, 3, 4, 5]);
+      const bigN = workers * pick(rng, [10, 15, 20]);
+      const ans = `За ${hours} ч`;
+      const { options, correct } = buildUniqueOptions(rng, ans, [
+        `За ${bigN} ч`,
+        `За ${Math.round(bigN / workers)} ч`,
+        `За ${hours * 2} ч`,
+        `За ${Math.max(1, hours - 1)} ч`
+      ]);
+      return {
+        id: "gcalc-rate-" + Math.floor(rng() * 1e6),
+        tag: "ТЕМП",
+        prompt: `${workers} мастера собирают по одному шкафу за ${hours} ч. За сколько часов ${bigN} мастеров одновременно соберут ${bigN} шкафов?`,
+        options,
+        correct,
+        passLine: "Ловушку с параллельной работой обошёл.",
+        explain: `Один мастер собирает 1 шкаф за ${hours} ч. Если ${bigN} мастеров работают одновременно, все ${bigN} шкафов будут готовы за те же ${hours} ч.`,
+        visual: { type: "scale", left: `${workers} чел → ${workers} шт`, leftSub: `${hours} ч работы`, mid: "▶", right: `${bigN} чел → ${bigN} шт`, rightSub: "Одновременно" }
+      };
+    }
+
+    if (kind === 4) {
+      // Zero-percent installment with hidden fee & monthly commission
+      const price = pick(rng, [50000, 60000, 80000, 100000]);
+      const feePct = pick(rng, [10, 12, 15]);
+      const fee = Math.round(price * (feePct / 100));
+      const servicePerMonth = pick(rng, [400, 500, 600]);
+      const months = 10;
+      const totalOverpay = fee + servicePerMonth * months;
+      const realPct = Math.round((totalOverpay / price) * 100);
+      const ans = `${formatRub(totalOverpay)} (${realPct}%)`;
+      const { options, correct } = buildUniqueOptions(rng, ans, [
+        `${formatRub(fee)} (${feePct}%)`,
+        `${formatRub(servicePerMonth * months)} (${Math.round((servicePerMonth * months / price) * 100)}%)`,
+        `${formatRub(totalOverpay + 2000)} (${realPct + 4}%)`,
+        "0 ₽ (рассрочка честная)"
+      ]);
+      return {
+        id: "gcalc-inst-" + Math.floor(rng() * 1e6),
+        tag: "СКРЫТАЯ ПЕРЕПЛАТА",
+        prompt: `Ноутбук за ${formatRub(price)} предлагают в «рассрочку 0%» на ${months} мес., но добавляют страховку ${formatRub(fee)} и СМС-сервис по ${formatRub(servicePerMonth)}/мес. Сколько вы переплатите сверх цены?`,
+        options,
+        correct,
+        passLine: "Реальную цену «бесплатной» рассрочки вскрыл.",
+        explain: `Страховка ${formatRub(fee)} плюс ${months} × ${formatRub(servicePerMonth)} дают ровно ${formatRub(totalOverpay)} переплаты — это ${realPct}% от цены товара.`,
+        visual: { type: "flow", steps: [{ val: formatRub(price), sub: "Ценник" }, { val: `+${formatRub(fee)}`, sub: "Страховка", err: true }, { val: `+${formatRub(servicePerMonth * months)}`, sub: "Сервис 10 мес.", accent: true }] }
+      };
+    }
+
+    if (kind === 5) {
+      // Inflation vs Deposit real purchasing power
+      const dep = pick(rng, [15, 20, 25]);
+      const inf = pick(rng, [10, 12, 20]);
+      const ratio = ((1 + dep / 100) / (1 + inf / 100) - 1) * 100;
+      const realPct = ratio.toFixed(1).replace(".0", "");
+      const naivePct = dep - inf;
+      const ans = `+${realPct}%`;
+      const { options, correct } = buildUniqueOptions(rng, ans, [
+        `+${naivePct}%`,
+        `+${(naivePct + 2)}%`,
+        `+${Math.max(1, naivePct - 3)}%`,
+        "0% (полностью съедено)"
+      ]);
+      return {
+        id: "gcalc-inf-" + Math.floor(rng() * 1e6),
+        tag: "ИНФЛЯЦИЯ",
+        prompt: `Вклад принёс +${dep}% за год, а цены за это время выросли на +${inf}%. На сколько % реально выросла ваша покупательная способность?`,
+        options,
+        correct,
+        passLine: "Посчитал реальный рост сверх инфляции.",
+        explain: `Было 100 у.е. → стало ${100 + dep}. Товар стоил 100 → стал ${100 + inf}. Делим ${100 + dep} на ${100 + inf}: реальный рост +${realPct}%, а не простое вычитание ${dep}−${inf}.`,
+        visual: { type: "scale", left: `${100 + dep} ₽`, leftSub: `Вклад +${dep}%`, mid: "÷", right: `${100 + inf} ₽`, rightSub: `Цены +${inf}%` }
+      };
+    }
+
+    if (kind === 6) {
+      // Buy with fee / spread then sell back
+      const sum = pick(rng, [100000, 200000]);
+      const fee = pick(rng, [3, 4, 5]);
+      const afterBuy = sum * (1 - fee / 100);
+      const afterSell = Math.round(afterBuy * (1 - fee / 100));
+      const lost = sum - afterSell;
+      const naiveLost = sum * (fee * 2 / 100);
+      const ans = formatRub(afterSell);
+      const { options, correct } = buildUniqueOptions(rng, ans, [
+        formatRub(sum - naiveLost),
+        formatRub(sum - Math.round(sum * fee / 100)),
+        formatRub(afterSell - 1500),
+        formatRub(afterSell + 1200)
+      ]);
+      return {
+        id: "gcalc-fx-" + Math.floor(rng() * 1e6),
+        tag: "КОМИССИЯ",
+        prompt: `Вы обменяли ${formatRub(sum)} с комиссией ${fee}% туда и тут же обратно с потерей ещё ${fee}% от остатка. Сколько рублей останется на руках?`,
+        options,
+        correct,
+        passLine: "Двойную комиссию посчитал точно.",
+        explain: `После первого обмена остаётся ${formatRub(afterBuy)}. Вторая комиссия ${fee}% берётся уже от ${formatRub(afterBuy)} — итог ${formatRub(afterSell)} (потеря ${formatRub(lost)}).`,
+        visual: { type: "flow", steps: [{ val: formatRub(sum), sub: "Старт" }, { val: formatRub(afterBuy), sub: `−${fee}%`, err: true }, { val: "?", sub: `ещё −${fee}%`, accent: true }] }
+      };
+    }
+
+    // kind === 7: Base rate rare events
+    const total = 1000;
+    const realBad = pick(rng, [2, 4, 5]);
+    const fpPct = pick(rng, [4, 5, 8]);
+    const fpCount = Math.round((total - realBad) * (fpPct / 100));
+    const chance = Math.round((realBad / (realBad + fpCount)) * 100);
+    const ans = `Около ${chance}%`;
     const { options, correct } = buildUniqueOptions(rng, ans, [
-      `За ${bigN} ч`,
-      `За ${Math.round(bigN / workers)} ч`,
-      `За ${hours * 2} ч`,
-      `За ${Math.max(1, hours - 1)} ч`
+      `Около ${100 - fpPct}%`,
+      `Около ${fpPct}%`,
+      "Ровно 50%",
+      `Около ${Math.min(90, chance * 3)}%`
     ]);
     return {
-      id: "gcalc-rate-" + Math.floor(rng() * 1e6),
-      tag: "ТЕМП",
-      prompt: `${workers} мастера собирают по одному шкафу за ${hours} ч. За сколько часов ${bigN} мастеров одновременно соберут ${bigN} шкафов?`,
+      id: "gcalc-bayes-" + Math.floor(rng() * 1e6),
+      tag: "РЕДКИЙ ШАНС",
+      prompt: `Из 1 000 посылок в системе проблемных ровно ${realBad}. Сканер находит все проблемы, но в ${fpPct}% случаев ошибается на нормальных. Сканер сработал — каков реальный шанс сбоя?`,
       options,
       correct,
-      passLine: "Ловушку с параллельной работой обошёл.",
-      explain: `Один мастер собирает 1 шкаф за ${hours} ч. Если ${bigN} мастеров работают одновременно, все ${bigN} шкафов будут готовы за те же ${hours} ч.`,
-      visual: { type: "scale", left: `${workers} чел → ${workers} шт`, leftSub: `${hours} ч работы`, mid: "▶", right: `${bigN} чел → ${bigN} шт`, rightSub: "Одновременно" }
+      passLine: "Учёл долю редких событий без паники.",
+      explain: `Проблемных ${realBad}, а ложных срабатываний среди ~${total - realBad} нормальных — около ${fpCount}. Итог: ${realBad} из ${realBad + fpCount}, около ${chance}%.`,
+      visual: { type: "dot-grid", total: Math.min(64, realBad + fpCount), bad: realBad, fp: fpCount, badLbl: `${realBad} сбой`, fpLbl: `~${fpCount} ложных` }
     };
   }
 

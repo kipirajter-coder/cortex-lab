@@ -5,11 +5,19 @@ from datetime import datetime, timedelta, timezone
 
 from aiogram import Bot, Dispatcher
 from aiogram.exceptions import TelegramForbiddenError, TelegramRetryAfter
+from aiohttp import web
 
-from bot.config import ROOT_DIR, load_bot_token, load_tz_offset, load_webapp_url
+from bot.config import (
+    ROOT_DIR,
+    load_api_port,
+    load_bot_token,
+    load_tz_offset,
+    load_webapp_url,
+)
 from bot.handlers import miniapp, start
 from bot.keyboards.inline import build_menu_button, get_reminder_keyboard
 from bot.middlewares.throttling import ThrottlingMiddleware
+from bot.services.api import create_api_app
 from bot.services.database import BotDatabase
 
 
@@ -59,6 +67,7 @@ async def main() -> None:
     token = load_bot_token()
     webapp_url = load_webapp_url()
     tz_offset = load_tz_offset()
+    api_port = load_api_port()
     db = BotDatabase(ROOT_DIR / "bot" / "cortex_bot.db")
 
     bot = Bot(token=token)
@@ -83,6 +92,12 @@ async def main() -> None:
     except Exception as exc:
         logging.warning("Menu button setup skipped: %s", exc)
 
+    api_runner = web.AppRunner(create_api_app(db, token, tz_offset))
+    await api_runner.setup()
+    api_site = web.TCPSite(api_runner, "0.0.0.0", api_port)
+    await api_site.start()
+    logging.info("Mini App analytics API listening on :%s", api_port)
+
     reminder_task = asyncio.create_task(
         reminder_loop(bot, webapp_url, db, tz_offset, bot_username=bot_username)
     )
@@ -92,6 +107,7 @@ async def main() -> None:
         reminder_task.cancel()
         with suppress(asyncio.CancelledError):
             await reminder_task
+        await api_runner.cleanup()
 
 
 if __name__ == "__main__":
