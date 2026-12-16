@@ -482,8 +482,8 @@
 
     if (kind === 5) {
       // Inflation vs Deposit real purchasing power
-      const dep = pick(rng, [15, 20, 25]);
-      const inf = pick(rng, [10, 12, 20]);
+      const dep = pick(rng, [18, 22, 26]);
+      const inf = pick(rng, [8, 10, 12]);
       const ratio = ((1 + dep / 100) / (1 + inf / 100) - 1) * 100;
       const realPct = ratio.toFixed(1).replace(".0", "");
       const naivePct = dep - inf;
@@ -598,10 +598,10 @@
         min: -50,
         max: 40,
         step: 1,
-        initial: 0,
+        initial: 5,
         unit: "%",
         answer: ans,
-        tolerance: 4,
+        tolerance: 3,
         explain: `От 1 000 ₽ после −${drop}% остаётся ${formatRub(1000 * (1 - drop / 100))}. Рост на +${drop}% от меньшей суммы не возвращает к старту — итог ${ans}%.`,
         visual: { type: "flow", steps: [{ val: "100%", sub: "Старт" }, { val: `${100 - drop}%`, sub: `−${drop}%`, err: true }, { val: "?", sub: `+${drop}% от остатка`, accent: true }] }
       };
@@ -641,7 +641,7 @@
         initial: Math.round((v1 + v2) / 2),
         unit: " км/ч",
         answer: ans,
-        tolerance: 3,
+        tolerance: 1,
         explain: `В медленную сторону тратится больше времени, поэтому средняя скорость ниже простого среднего: 2×${v1}×${v2} / (${v1}+${v2}) ≈ ${ans} км/ч.`,
         visual: { type: "scale", left: `Туда ${v1} км/ч`, leftSub: "быстрее", mid: "+", right: `Обратно ${v2} км/ч`, rightSub: "дольше в пути" }
       };
@@ -669,16 +669,16 @@
 
     if (kind === 5) {
       // Rule of 72 doubling years
-      const rate = pick(rng, [6, 8, 9, 12, 18, 24]);
+      const rate = pick(rng, [4, 6, 8, 9, 12, 18]);
       const ans = Math.round(72 / rate);
       return {
         id: "gsl-r72-" + Math.floor(rng() * 1e6),
         tag: "ПРАВИЛО 72",
         prompt: `Расходы растут на +${rate}% в год (сложный рост). Примерно через сколько лет сумма удвоится?`,
         min: 1,
-        max: 20,
+        max: 30,
         step: 1,
-        initial: Math.min(18, Math.round(100 / rate)),
+        initial: Math.min(26, Math.round(100 / rate)),
         unit: " л.",
         answer: ans,
         tolerance: 1,
@@ -780,7 +780,7 @@
     const calcPairs = [
       [`−${d1}%, потом −${d2}%`, `Скидка ${combinedDisc}%, не ${d1 + d2}%`],
       [`−${dropP}%, затем +${dropP}%`, `Итог ниже старта на ${dropLoss}%`],
-      [`12 мес. по цене ${12 - freeM}`, `Выгода ~${subSave}% за год`],
+      [`12 мес. по цене ${12 - freeM}`, `Выгода ${freeM === 3 ? "25" : `~${subSave}`}% за год`],
       [`Наценка +${markupM}%`, `Маржа в чеке ${marginRes}%`],
       [`Рост +100%, затем −50%`, `Ровно возврат к старту`],
       [`Туда 60, обратно 40`, `Средняя 48 км/ч`]

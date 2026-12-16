@@ -1219,7 +1219,7 @@
     if (lessonId === "4-2") {
       return [
         { kind: "quiz", track: "calc", label: "1/5 · НЕВОЗВРАТНЫЕ ТРАТЫ", item: one(DATA.calcScenarios, "calc-4", 3) },
-        { kind: "quiz", track: "fact", label: "2/5 · КИНОТЕАТР", item: one(DATA.factScenarios, "fact-16", 4) },
+        { kind: "quiz", track: "fact", label: "2/5 · ЭФФЕКТ БАРНУМА", item: one(DATA.factScenarios, "fact-21", 4) },
         { kind: "quiz", track: "speech", label: "3/5 · СТАДНЫЙ ДОВОД", item: one(DATA.speechScenarios, "sp-22", 5) },
         { kind: "quiz", track: "fact", label: "4/5 · ЯКОРЬ ЦЕНЫ", item: one(DATA.factScenarios, "fact-19", 6) },
         { kind: "truth-trap", track: "fact", label: "5/5 · ИЛЛЮЗИЯ ТАРИФА", item: one(DATA.truthTrapTasks, "tf-22", 10) }
