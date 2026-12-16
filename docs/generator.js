@@ -394,7 +394,7 @@
     return {
       id: "gcalc-rate-" + Math.floor(rng() * 1e6),
       tag: "ТЕМП",
-      prompt: `Если ${workers} мастера за ${hours} ч собирают ${workers} шкафа (каждый по одному), за сколько часов ${bigN} мастеров соберут ${bigN} шкафов?`,
+      prompt: `${workers} мастера собирают по одному шкафу за ${hours} ч. За сколько часов ${bigN} мастеров одновременно соберут ${bigN} шкафов?`,
       options,
       correct,
       passLine: "Ловушку с параллельной работой обошёл.",
@@ -403,9 +403,9 @@
   }
 
   // --- 3. Parametric Slider Guess Generator ---
-  function generateSliderGuess(seedStr) {
+  function generateSliderGuess(seedStr, allowBayes) {
     const rng = createRng(seedStr);
-    const kind = Math.floor(rng() * 3);
+    const kind = Math.floor(rng() * (allowBayes ? 4 : 3));
 
     if (kind === 0) {
       const price = pick(rng, [8000, 10000, 12000, 15000]);
@@ -437,7 +437,7 @@
       return {
         id: "gsl-drop-" + Math.floor(rng() * 1e6),
         tag: "ПАДЕНИЕ И РОСТ",
-        prompt: `Сумма упала на ${drop}%, а затем выросла на ${drop}%. Где она теперь относительно старта (в %)?`,
+        prompt: `Цена акции упала на ${drop}%, а затем выросла на ${drop}%. На сколько % она изменилась от старта?`,
         min: -50,
         max: 40,
         step: 1,
@@ -449,14 +449,33 @@
       };
     }
 
+    if (kind === 2) {
+      const price = pick(rng, [40000, 50000, 60000, 80000]);
+      const pct = pick(rng, [8, 10, 12, 15]);
+      const fee = Math.round(price * (pct / 100));
+      return {
+        id: "gsl-fee-" + Math.floor(rng() * 1e6),
+        tag: "СКРЫТАЯ ПЕРЕПЛАТА",
+        prompt: `Ноутбук стоит ${formatRub(price)}. В «рассрочку 0%» просят сразу доплатить ${formatRub(fee)} за страховку. Какая реальная переплата в процентах?`,
+        min: 0,
+        max: 30,
+        step: 1,
+        initial: 5,
+        unit: "%",
+        answer: pct,
+        tolerance: 2,
+        explain: `${formatRub(fee)} от ${formatRub(price)} — это ровно ${pct}% переплаты сразу на старте под видом обязательной услуги.`
+      };
+    }
+
     const total = 1000;
     const fp = pick(rng, [3, 5, 8]);
     const falseAlarms = Math.round((total - 1) * (fp / 100));
     const ans = Math.max(1, Math.round((1 / (1 + falseAlarms)) * 100));
     return {
       id: "gsl-bayes-" + Math.floor(rng() * 1e6),
-      tag: "ОЦЕНКА ШАНСА",
-      prompt: `Тест на редкий брак (1 деталь из 1000) ошибается в ${fp}% случаев на целых деталях, но брак находит всегда. Прибор запищал. Поставь ползунок на реальный шанс брака:`,
+      tag: "РЕДКИЙ ШАНС",
+      prompt: `На складе 1000 деталей. Бракованная среди них ровно 1, целых — 999. Прибор всегда ловит брак, но на ${fp}% целых деталей пищит ложно. Он запищал — каков реальный шанс, что деталь бракованная?`,
       min: 0,
       max: 100,
       step: 1,
@@ -464,7 +483,25 @@
       unit: "%",
       answer: ans,
       tolerance: 5,
-      explain: `Из 1000 деталей бракованная только 1, а ложный сигнал дадут ~${falseAlarms} целых деталей. Реальный шанс брака: 1 из ${1 + falseAlarms}, около ${ans}%.`
+      explain: `Из 1000 деталей брак всего 1, а ложный сигнал дадут ~${falseAlarms} целых деталей. Реальный шанс: 1 из ${1 + falseAlarms}, около ${ans}%.`
+    };
+  }
+
+  function generateTruthTrap(seedStr) {
+    const rng = createRng(seedStr);
+    const up = pick(rng, [25, 60, 100]);
+    const equivalentDown = Math.round((up / (100 + up)) * 100);
+    const isTrap = rng() > 0.5;
+    const claimedDown = isTrap ? up : equivalentDown;
+    const isTruth = claimedDown === equivalentDown;
+    return {
+      id: "gtf-" + Math.floor(rng() * 1e6),
+      tag: "БЫСТРЫЙ РАСЧЁТ",
+      statement: `Если цена выросла на ${up}%, то скидка −${claimedDown}% вернёт её ровно к прежней сумме.`,
+      isTruth,
+      explain: isTruth
+        ? `После +${up}% цена стала ${100 + up}. Скидка ${claimedDown}% забирает ровно ${up} — возврат к 100.`
+        : `После +${up}% цена стала ${100 + up}. Чтобы вернуться к 100, нужна скидка ровно ${equivalentDown}%, а −${claimedDown}% опустит ниже старта.`
     };
   }
 
@@ -542,6 +579,7 @@
     generateCalcScenario,
     generateSliderGuess,
     generateChartFix,
-    generateOddOneOut
+    generateOddOneOut,
+    generateTruthTrap
   };
 })();
