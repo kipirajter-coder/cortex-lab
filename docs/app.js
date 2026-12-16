@@ -884,7 +884,6 @@
           ${bars}
         </svg>
       </div>
-      ${isScroll ? `<div class="pvt-scroll-hint">← листай историю →</div>` : ""}
     `;
   }
 
