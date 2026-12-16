@@ -1950,8 +1950,8 @@
           </div>
 
           <div class="profile-banner-foot">
-            <span class="profile-banner-lbl">${bannerArt ? `Баннер: ${bannerArt.title}` : "Баннер не выбран — открой картину в главе"}</span>
-            ${bannerArt ? `<button type="button" class="profile-3d-btn" id="btnInspectBanner">3D · Сменить</button>` : ""}
+            <span class="profile-banner-lbl">${bannerArt ? `Баннер: ${bannerArt.title}` : "Баннер не выбран"}</span>
+            <button type="button" class="profile-3d-btn" id="btnSelectBanner">${bannerArt ? "Сменить баннер" : "Выбрать баннер"}</button>
           </div>
         </div>
       </section>
@@ -1963,11 +1963,9 @@
         <div class="kpi-cell"><div class="kpi-val" style="color:var(--ice);">${bestPvt}</div><div class="kpi-lbl">Лучший PVT</div></div>
       </div>
 
-      <button class="btn-primary" id="btnProfileDuel" type="button">⚔️ Онлайн-баттл с моим баннером</button>
-
       <section class="card">
         <div class="section-head" style="margin-top:0;margin-bottom:10px;">
-          <h3 class="section-title">Галерея коллекции (3D)</h3>
+          <h3 class="section-title">Галерея коллекции</h3>
           <span class="section-meta">${unlockedCount} / ${gallery.length}</span>
         </div>
         <div class="gallery-grid">
@@ -2320,15 +2318,14 @@
       };
     });
 
-    const inspectBannerBtn = document.getElementById("btnInspectBanner");
-    if (inspectBannerBtn) {
-      inspectBannerBtn.onclick = () => {
-        const art = (DATA.artGallery || []).find((a) => a.id === state.equippedBanner);
-        if (art) { sfx("tap"); haptic("light"); openArtModal(art); }
+    const selectBannerBtn = document.getElementById("btnSelectBanner");
+    if (selectBannerBtn) {
+      selectBannerBtn.onclick = () => {
+        sfx("tap");
+        haptic("light");
+        openBannerPickerModal();
       };
     }
-    const profDuelBtn = document.getElementById("btnProfileDuel");
-    if (profDuelBtn) profDuelBtn.onclick = () => { sfx("tap"); haptic("medium"); openDuelHub(); };
 
     const progSoundBtn = document.getElementById("btnProgSound");
     if (progSoundBtn) {
@@ -5116,69 +5113,160 @@
     };
   }
 
-  function openArtModal(art) {
-    openModal("ГАЛЕРЕЯ · 3D ОСМОТР", art.title, false);
-    const isEquipped = state.equippedBanner === art.id;
+  function openBannerPickerModal() {
+    const gallery = DATA.artGallery || [];
+    const unlocked = gallery.filter((a) => state.unlockedArt.includes(a.id));
+    openModal("БАННЕР ПРОФИЛЯ", "Выбор обложки", false);
+    if (!unlocked.length) {
+      setModalScene(`
+        <div class="card">
+          <div class="section-title" style="margin-bottom:6px;">Коллекция пока закрыта</div>
+          <p style="font-size:13.5px;color:var(--text-2);line-height:1.5;margin:0;">
+            Пройди любую главу на «Трассе» и открой сундук — открытые картины появятся здесь для установки на баннер.
+          </p>
+        </div>
+      `, false);
+      return;
+    }
     const pane = setModalScene(`
-      <div class="art-3d-stage">
-        <div class="card art-reveal-card art-3d-card" id="artTiltCard" style="padding:0;overflow:hidden;">
-          <div class="chapter-media art-3d-media">
-            <div class="chapter-bg" style="background-image:url('${art.img}');"></div>
-            <img class="chapter-img" src="${art.img}" alt="${art.title}" />
-            <div class="art-3d-glare" id="artTiltGlare"></div>
-          </div>
-          <div style="padding:14px;">
-            <div style="font-family:var(--mono);font-size:11px;color:var(--accent);margin-bottom:4px;font-weight:700;">${art.author}</div>
-            <p style="font-size:13.5px;color:var(--text);line-height:1.52;margin:0;">${art.insight}</p>
+      <div class="gallery-grid">
+        ${unlocked.map((art) => {
+          const isEquipped = state.equippedBanner === art.id;
+          return `
+            <button type="button" class="art-tile ${isEquipped ? "equipped" : ""}" data-pick-banner="${art.id}">
+              <img src="${art.img}" alt="${art.title}" loading="lazy" />
+              ${isEquipped ? `<span class="art-equipped-badge">БАННЕР</span>` : ""}
+              <span class="art-tile-cap">${art.title}</span>
+            </button>
+          `;
+        }).join("")}
+      </div>
+      ${state.equippedBanner ? `<button class="btn-secondary" id="btnClearBanner" type="button">Убрать баннер</button>` : ""}
+    `, false);
+
+    pane.querySelectorAll("[data-pick-banner]").forEach((btn) => {
+      btn.onclick = () => {
+        const id = btn.getAttribute("data-pick-banner");
+        if (!state.unlockedArt.includes(id)) return;
+        state.equippedBanner = id;
+        saveState();
+        sfx("win");
+        haptic("success");
+        showToast("Баннер профиля обновлён!");
+        closeModal();
+      };
+    });
+
+    const clearBtn = pane.querySelector("#btnClearBanner");
+    if (clearBtn) {
+      clearBtn.onclick = () => {
+        state.equippedBanner = "";
+        saveState();
+        sfx("tap");
+        haptic("light");
+        showToast("Баннер снят");
+        closeModal();
+      };
+    }
+  }
+
+  function openArtModal(art) {
+    openModal("КАРТИНА", art.title, false);
+    const pane = setModalScene(`
+      <div class="art-3d-stage" id="artTiltStage">
+        <div class="art-3d-tilt" id="artTiltWrap">
+          <div class="art-3d-flipper" id="artFlipCard">
+            <div class="art-face art-face-front">
+              <img class="art-full-img" src="${art.img}" alt="${art.title}" draggable="false" />
+              <span class="art-flip-chip">↻ Оборот</span>
+            </div>
+            <div class="art-face art-face-back">
+              <div class="art-back-kicker">НА ОБОРОТЕ ХОЛСТА</div>
+              <h3 class="art-back-title">${art.title}</h3>
+              <div class="art-back-author">${art.author}</div>
+              <div class="art-back-rule"></div>
+              <p class="art-back-insight">${art.insight}</p>
+              <span class="art-flip-chip">↻ Картина</span>
+            </div>
           </div>
         </div>
       </div>
-      <div class="art-3d-hint">Поводи пальцем или мышкой по картине, чтобы покрутить её в 3D</div>
-      <button class="btn-primary ${isEquipped ? "ok-btn" : ""}" id="btnEquipBanner" type="button" ${isEquipped ? "disabled" : ""}>
-        ${isEquipped ? "✓ Стоит баннером профиля" : "Поставить баннером профиля"}
-      </button>
-      <button class="btn-secondary" id="btnCloseArt" type="button">Закрыть</button>
     `, false);
 
-    const card = pane.querySelector("#artTiltCard");
-    const glare = pane.querySelector("#artTiltGlare");
-    if (card && !reducedMotion()) {
-      const updateTilt = (clientX, clientY) => {
-        const rect = card.getBoundingClientRect();
-        if (!rect.width || !rect.height) return;
-        const px = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-        const py = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
-        const ry = (px - 0.5) * 26;
-        const rx = (0.5 - py) * 22;
-        card.classList.add("tilting");
-        card.style.transform = `perspective(900px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) scale(1.02)`;
-        if (glare) {
-          glare.style.opacity = "1";
-          glare.style.background = `radial-gradient(circle at ${(px * 100).toFixed(1)}% ${(py * 100).toFixed(1)}%, rgba(255,255,255,0.28) 0%, transparent 58%)`;
-        }
-      };
-      const resetTilt = () => {
-        card.classList.remove("tilting");
-        card.style.transform = "perspective(900px) rotateX(0deg) rotateY(0deg) scale(1)";
-        if (glare) glare.style.opacity = "0";
-      };
-      card.addEventListener("pointerdown", (e) => { updateTilt(e.clientX, e.clientY); });
-      card.addEventListener("pointermove", (e) => { updateTilt(e.clientX, e.clientY); });
-      card.addEventListener("pointerup", resetTilt);
-      card.addEventListener("pointercancel", resetTilt);
-      card.addEventListener("pointerleave", resetTilt);
-    }
+    const stage = pane.querySelector("#artTiltStage");
+    const tiltWrap = pane.querySelector("#artTiltWrap");
+    const flipCard = pane.querySelector("#artFlipCard");
+    if (!stage || !tiltWrap || !flipCard) return;
 
-    pane.querySelector("#btnEquipBanner").onclick = () => {
-      if (!state.unlockedArt.includes(art.id)) return;
-      state.equippedBanner = art.id;
-      saveState();
-      sfx("win");
-      haptic("success");
-      showToast("Баннер профиля обновлён!");
-      openArtModal(art);
+    let targetRx = 0;
+    let targetRy = 0;
+    let curRx = 0;
+    let curRy = 0;
+    let pointerDown = false;
+    let dragged = false;
+    let downX = 0;
+    let downY = 0;
+
+    const animTick = () => {
+      if (!tiltWrap.isConnected) return;
+      curRx += (targetRx - curRx) * 0.14;
+      curRy += (targetRy - curRy) * 0.14;
+      if (Math.abs(curRx) > 0.02 || Math.abs(curRy) > 0.02 || targetRx !== 0 || targetRy !== 0) {
+        tiltWrap.style.transform = `rotateX(${curRx.toFixed(2)}deg) rotateY(${curRy.toFixed(2)}deg)`;
+      } else {
+        tiltWrap.style.transform = "rotateX(0deg) rotateY(0deg)";
+      }
+      requestAnimationFrame(animTick);
     };
-    pane.querySelector("#btnCloseArt").onclick = () => { sfx("tap"); closeModal(); };
+    if (!reducedMotion()) requestAnimationFrame(animTick);
+
+    const setTiltTarget = (clientX, clientY) => {
+      if (reducedMotion()) return;
+      const rect = stage.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const px = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const py = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+      targetRy = (px - 0.5) * 24;
+      targetRx = (0.5 - py) * 20;
+    };
+
+    const resetTiltTarget = () => {
+      pointerDown = false;
+      targetRx = 0;
+      targetRy = 0;
+    };
+
+    stage.addEventListener("pointerdown", (e) => {
+      pointerDown = true;
+      dragged = false;
+      downX = e.clientX;
+      downY = e.clientY;
+      if (stage.setPointerCapture) {
+        try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+      setTiltTarget(e.clientX, e.clientY);
+    });
+
+    stage.addEventListener("pointermove", (e) => {
+      if (!pointerDown && e.pointerType === "touch") return;
+      if (pointerDown && Math.hypot(e.clientX - downX, e.clientY - downY) > 9) {
+        dragged = true;
+      }
+      setTiltTarget(e.clientX, e.clientY);
+    });
+
+    stage.addEventListener("pointerup", () => {
+      const shouldFlip = pointerDown && !dragged;
+      resetTiltTarget();
+      if (shouldFlip) {
+        flipCard.classList.toggle("is-flipped");
+        sfx("tap");
+        haptic("light");
+      }
+    });
+
+    stage.addEventListener("pointercancel", resetTiltTarget);
+    stage.addEventListener("pointerleave", resetTiltTarget);
   }
 
   // --- Check-in Sheet & About ---
