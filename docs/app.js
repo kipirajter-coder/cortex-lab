@@ -1297,12 +1297,12 @@
     }
     const tier = Math.min(4, Math.ceil(chNum / 2));
     return [
-      { kind: "slider-guess", track: "calc", label: "1/5 · ОЦЕНКА", item: GEN.generateSliderGuess("a-" + lessonId, chNum >= 6) },
-      { kind: "chart-fix", track: "fact", label: "2/5 · ГРАФИК", item: rng() > 0.5 ? GEN.generateChartFix("acf-" + lessonId) : cf },
-      { kind: "trim-text", track: "speech", label: "3/5 · СЖАТИЕ", item: trim },
-      { kind: "pair-match", track: "speech", label: "4/5 · ПАРЫ", item: pm },
-      { kind: "quiz", track: chNum % 2 === 0 ? "fact" : "calc", label: "5/5 · КЕЙС", item: rng() > 0.45 ? GEN.generateCalcScenario("aq-" + lessonId, tier) : fPool[0] },
-      { kind: "truth-trap", track: "calc", label: "6/6 · ФИНАЛ", item: ttPool[0] }
+      { kind: "slider-guess", track: "calc", label: "1/6 · ОЦЕНКА", item: GEN.generateSliderGuess("a-" + lessonId, chNum >= 6) },
+      { kind: "chart-fix", track: "fact", label: "2/6 · ГРАФИК", item: rng() > 0.5 ? GEN.generateChartFix("acf-" + lessonId) : cf },
+      { kind: "trim-text", track: "speech", label: "3/6 · СЖАТИЕ", item: trim },
+      { kind: "pair-match", track: "speech", label: "4/6 · ПАРЫ", item: rng() > 0.45 ? GEN.generatePairMatch("apm-" + lessonId, tier) : pm },
+      { kind: "quiz", track: chNum % 2 === 0 ? "fact" : "calc", label: "5/6 · КЕЙС", item: rng() > 0.45 ? GEN.generateCalcScenario("aq-" + lessonId, tier) : fPool[0] },
+      { kind: "truth-trap", track: "calc", label: "6/6 · ФИНАЛ", item: rng() > 0.5 ? GEN.generateTruthTrap("att-" + lessonId) : ttPool[0] }
     ];
   }
 
@@ -3481,8 +3481,8 @@
       return { kind: "quiz", track: "calc", label: `${idxLabel} · ${q.tag}`, item: q };
     }
     if (blockId === "slider") {
-      const sg = Math.random() < 0.6
-        ? GEN.generateSliderGuess("pgsg-" + Date.now() + "-" + Math.random(), false)
+      const sg = Math.random() < 0.72
+        ? GEN.generateSliderGuess("pgsg-" + Date.now() + "-" + Math.random(), true)
         : pickUnseen(DATA.sliderGuessTasks, 1)[0];
       return { kind: "slider-guess", track: "calc", label: `${idxLabel} · ${sg.tag}`, item: sg };
     }
@@ -3511,7 +3511,9 @@
       return { kind: "quiz", track: "speech", label: `${idxLabel} · ${s.tag}`, item: s };
     }
     if (blockId === "pairs") {
-      const pm = pickUnseen(DATA.pairMatchTasks, 1)[0];
+      const pm = Math.random() < 0.45
+        ? GEN.generatePairMatch("pgpm-" + Date.now() + "-" + Math.random(), Math.max(2, state.unlockedModule || 2))
+        : pickUnseen(DATA.pairMatchTasks, 1)[0];
       return { kind: "pair-match", track: "speech", label: `${idxLabel} · ${pm.tag}`, item: pm };
     }
     if (blockId === "odd") {

@@ -561,7 +561,7 @@
   // --- 3. Parametric Slider Guess Generator ---
   function generateSliderGuess(seedStr, allowBayes) {
     const rng = createRng(seedStr);
-    const kind = Math.floor(rng() * (allowBayes ? 4 : 3));
+    const kind = Math.floor(rng() * (allowBayes ? 7 : 6));
 
     if (kind === 0) {
       const price = pick(rng, [8000, 10000, 12000, 15000]);
@@ -627,6 +627,66 @@
       };
     }
 
+    if (kind === 3) {
+      // Average speed there & back (harmonic mean)
+      const pairs = [[60, 40, 48], [90, 60, 72], [80, 40, 53], [60, 30, 40]];
+      const [v1, v2, ans] = pick(rng, pairs);
+      return {
+        id: "gsl-spd-" + Math.floor(rng() * 1e6),
+        tag: "СРЕДНЯЯ СКОРОСТЬ",
+        prompt: `Курьер ехал туда со скоростью ${v1} км/ч, а обратно тем же путём с грузом — ${v2} км/ч. Выставь среднюю скорость за весь маршрут:`,
+        min: Math.min(v1, v2) - 5,
+        max: Math.max(v1, v2) + 5,
+        step: 1,
+        initial: Math.round((v1 + v2) / 2),
+        unit: " км/ч",
+        answer: ans,
+        tolerance: 3,
+        explain: `В медленную сторону тратится больше времени, поэтому средняя скорость ниже простого среднего: 2×${v1}×${v2} / (${v1}+${v2}) ≈ ${ans} км/ч.`,
+        visual: { type: "scale", left: `Туда ${v1} км/ч`, leftSub: "быстрее", mid: "+", right: `Обратно ${v2} км/ч`, rightSub: "дольше в пути" }
+      };
+    }
+
+    if (kind === 4) {
+      // Margin vs markup
+      const markup = pick(rng, [25, 50, 100]);
+      const ans = Math.round((markup / (100 + markup)) * 100);
+      return {
+        id: "gsl-mrg-" + Math.floor(rng() * 1e6),
+        tag: "МАРЖА В ЧЕКЕ",
+        prompt: `Товар закупили за 1 000 ₽ и поставили наценку +${markup}% (продажа по ${formatRub(1000 * (1 + markup / 100))}). Какая доля (%) от итогового чека — прибыль?`,
+        min: 10,
+        max: 80,
+        step: 1,
+        initial: markup,
+        unit: "%",
+        answer: ans,
+        tolerance: 3,
+        explain: `Прибыль ${formatRub(markup * 10)} делят на цену продажи ${formatRub(1000 + markup * 10)}, а не на закупку. Маржа выходит ${ans}%, а не ${markup}%.`,
+        visual: { type: "bars", rows: [{ label: "Закупка", text: "1 000 ₽", pct: 100 - ans }, { label: "Прибыль в цене", text: `${ans}%`, pct: ans, accent: true }] }
+      };
+    }
+
+    if (kind === 5) {
+      // Rule of 72 doubling years
+      const rate = pick(rng, [6, 8, 9, 12, 18, 24]);
+      const ans = Math.round(72 / rate);
+      return {
+        id: "gsl-r72-" + Math.floor(rng() * 1e6),
+        tag: "ПРАВИЛО 72",
+        prompt: `Расходы растут на +${rate}% в год (сложный рост). Примерно через сколько лет сумма удвоится?`,
+        min: 1,
+        max: 20,
+        step: 1,
+        initial: Math.min(18, Math.round(100 / rate)),
+        unit: " л.",
+        answer: ans,
+        tolerance: 1,
+        explain: `По правилу 72: 72 ÷ ${rate} = ${ans} лет. Обычное деление 100 на ${rate} завышает срок, потому что каждый год процент идёт на накопленный прирост.`,
+        visual: { type: "flow", steps: [{ val: "1×", sub: "Старт" }, { val: `+${rate}%`, sub: "в год", accent: true }, { val: "2×", sub: "год ?", ok: true }] }
+      };
+    }
+
     const total = 1000;
     const fp = pick(rng, [3, 5, 8]);
     const falseAlarms = Math.round((total - 1) * (fp / 100));
@@ -649,20 +709,109 @@
 
   function generateTruthTrap(seedStr) {
     const rng = createRng(seedStr);
-    const up = pick(rng, [25, 60, 100]);
-    const equivalentDown = Math.round((up / (100 + up)) * 100);
-    const isTrap = rng() > 0.5;
-    const claimedDown = isTrap ? up : equivalentDown;
-    const isTruth = claimedDown === equivalentDown;
+    const kind = Math.floor(rng() * 3);
+
+    if (kind === 0) {
+      const up = pick(rng, [25, 60, 100]);
+      const equivalentDown = Math.round((up / (100 + up)) * 100);
+      const isTrap = rng() > 0.5;
+      const claimedDown = isTrap ? up : equivalentDown;
+      const isTruth = claimedDown === equivalentDown;
+      return {
+        id: "gtf-" + Math.floor(rng() * 1e6),
+        tag: "БЫСТРЫЙ РАСЧЁТ",
+        statement: `Если цена выросла на ${up}%, то скидка −${claimedDown}% вернёт её ровно к прежней сумме.`,
+        isTruth,
+        explain: isTruth
+          ? `После +${up}% цена стала ${100 + up}. Скидка ${claimedDown}% забирает ровно ${up} — возврат к 100.`
+          : `После +${up}% цена стала ${100 + up}. Чтобы вернуться к 100, нужна скидка ровно ${equivalentDown}%, а −${claimedDown}% опустит ниже старта.`,
+        visual: { type: "flow", steps: [{ val: "100", sub: "Старт" }, { val: `${100 + up}`, sub: `+${up}%` }, { val: "100?", sub: `−${claimedDown}%`, accent: true }] }
+      };
+    }
+
+    if (kind === 1) {
+      const pct = pick(rng, [20, 30, 40, 50]);
+      const loss = Math.round((pct * pct) / 100);
+      const isTruth = rng() > 0.5;
+      const statement = isTruth
+        ? `После падения на −${pct}% и роста на +${pct}% итоговая сумма будет ниже старта на ${loss}%.`
+        : `После падения на −${pct}% и роста на +${pct}% цена вернётся ровно к 100% от старта.`;
+      return {
+        id: "gtf-dr-" + Math.floor(rng() * 1e6),
+        tag: "ПАДЕНИЕ И РОСТ",
+        statement,
+        isTruth,
+        explain: `Со 100 ₽ после −${pct}% остаётся ${100 - pct} ₽. Рост +${pct}% от ${100 - pct} даёт ${100 - loss} ₽ — потеря ровно ${loss}%.`,
+        visual: { type: "flow", steps: [{ val: "100", sub: "Старт" }, { val: `${100 - pct}`, sub: `−${pct}%`, err: true }, { val: `${100 - loss}`, sub: `+${pct}%`, accent: true }] }
+      };
+    }
+
+    const d = pick(rng, [16, 20, 25]);
+    const inf = pick(rng, [8, 10, 12]);
+    const real = (((1 + d / 100) / (1 + inf / 100) - 1) * 100).toFixed(1).replace(".0", "");
+    const naive = d - inf;
+    const isTruth = rng() > 0.5;
     return {
-      id: "gtf-" + Math.floor(rng() * 1e6),
-      tag: "БЫСТРЫЙ РАСЧЁТ",
-      statement: `Если цена выросла на ${up}%, то скидка −${claimedDown}% вернёт её ровно к прежней сумме.`,
+      id: "gtf-inf-" + Math.floor(rng() * 1e6),
+      tag: "ИНФЛЯЦИЯ",
+      statement: isTruth
+        ? `При доходе +${d}% и росте цен +${inf}% реальная выгода равна не ровно ${naive}%, а около +${real}%.`
+        : `При вкладе +${d}% и инфляции +${inf}% реальная выгода всегда получается выше ${naive}%.`,
       isTruth,
-      explain: isTruth
-        ? `После +${up}% цена стала ${100 + up}. Скидка ${claimedDown}% забирает ровно ${up} — возврат к 100.`
-        : `После +${up}% цена стала ${100 + up}. Чтобы вернуться к 100, нужна скидка ровно ${equivalentDown}%, а −${claimedDown}% опустит ниже старта.`,
-      visual: { type: "flow", steps: [{ val: "100", sub: "Старт" }, { val: `${100 + up}`, sub: `+${up}%` }, { val: "100?", sub: `−${claimedDown}%`, accent: true }] }
+      explain: `Делим ${100 + d} на ${100 + inf}: реальный прирост покупательной способности составляет +${real}%, что чуть меньше простого вычитания ${naive}%.`,
+      visual: { type: "scale", left: `Вклад +${d}%`, leftSub: `${100 + d} ₽`, mid: "÷", right: `Цены +${inf}%`, rightSub: `${100 + inf} ₽` }
+    };
+  }
+
+  // --- 3b. Procedural 4x4 Pair-Match Generator ---
+  function generatePairMatch(seedStr, tier) {
+    const rng = createRng(seedStr);
+    const t = tier || 2;
+    const d1 = pick(rng, [20, 30]);
+    const d2 = pick(rng, [10, 20]);
+    const combinedDisc = Math.round((1 - (1 - d1 / 100) * (1 - d2 / 100)) * 100);
+    const dropP = pick(rng, [20, 30, 40]);
+    const dropLoss = Math.round((dropP * dropP) / 100);
+    const freeM = pick(rng, [2, 3]);
+    const subSave = Math.round((freeM / 12) * 100);
+    const markupM = pick(rng, [25, 50]);
+    const marginRes = Math.round((markupM / (100 + markupM)) * 100);
+
+    const calcPairs = [
+      [`−${d1}%, потом −${d2}%`, `Скидка ${combinedDisc}%, не ${d1 + d2}%`],
+      [`−${dropP}%, затем +${dropP}%`, `Итог ниже старта на ${dropLoss}%`],
+      [`12 мес. по цене ${12 - freeM}`, `Выгода ~${subSave}% за год`],
+      [`Наценка +${markupM}%`, `Маржа в чеке ${marginRes}%`],
+      [`Рост +100%, затем −50%`, `Ровно возврат к старту`],
+      [`Туда 60, обратно 40`, `Средняя 48 км/ч`]
+    ];
+
+    const logicSpeechPairs = [
+      ["«Сделай красиво»", "Нет измеримого критерия"],
+      ["Подмена тезиса", "Спор с выдуманной крайностью"],
+      ["Невозвратные траты", "Досмотреть скучное «раз куплено»"],
+      ["Ошибка выжившего", "Судить только по победителям"],
+      ["Ось графика не с 0", "Мелкий сдвиг раздут в ×5"],
+      ["Эффект низкой базы", "«+300%» при росте с 1 до 4"],
+      ["Апеллировать к...", "Ссылаться в защиту на факт"],
+      ["Имплицитно", "Скрыто, между строк"],
+      ["Прерогатива", "Исключительное право роли"],
+      ["Откат к среднему", "После крайности идёт норма"],
+      ["Цена-якорь", "Зачёркнутый выдуманный ценник"],
+      ["Ложная развилка", "Навязано 2 крайности без 3-й"]
+    ];
+
+    const pool = t <= 2 && rng() < 0.55
+      ? shuffle(rng, calcPairs)
+      : shuffle(rng, logicSpeechPairs);
+    const pairs = pool.slice(0, 4);
+    const isMath = pool[0][0].includes("%") || pool[0][0].includes("мес") || pool[0][0].includes("60");
+    return {
+      id: "gpm-" + Math.floor(rng() * 1e6),
+      tag: isMath ? "СВЕЖИЕ ПАРЫ · РАСЧЁТ" : "СВЕЖИЕ ПАРЫ · ЯСНОСТЬ",
+      prompt: "Соедини левую ситуацию с точным смыслом:",
+      pairs,
+      explain: "Быстрое сопоставление закрепляет распознавание уловок и процентов без долгого счёта в уме."
     };
   }
 
@@ -741,6 +890,7 @@
     generateSliderGuess,
     generateChartFix,
     generateOddOneOut,
-    generateTruthTrap
+    generateTruthTrap,
+    generatePairMatch
   };
 })();
