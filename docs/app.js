@@ -4,6 +4,7 @@
   const DATA = window.CORTEX_DATA;
   const GEN = window.CORTEX_GEN;
   const STORAGE_KEY = "cortex_v3_state";
+  const CAMP_KEY = "cortex_v3_camp";
   const SEEN_KEY = "cortex_v3_seen";
   const COVERS_KEY = "cortex_v3_prog_covers";
   const DAILY_LESSON_GOAL = 1;
@@ -84,6 +85,7 @@
     sparks: 10,
     freezes: 0,
     unlockedArt: [],
+    equippedBanner: "",
     dailyQuest: {
       date: "",
       lessonsToday: 0,
@@ -338,7 +340,16 @@
       lastDailyDate: String(p.lastDailyDate || ""),
       sparks: p.sparks !== undefined ? Math.max(0, Number(p.sparks) || 0) : DEFAULT_STATE.sparks,
       freezes: Math.max(0, Math.min(2, Number(p.freezes) || 0)),
-      unlockedArt: Array.isArray(p.unlockedArt) ? Array.from(new Set(p.unlockedArt)).slice(0, 8) : [],
+      unlockedArt: (() => {
+        const list = Array.isArray(p.unlockedArt) ? Array.from(new Set(p.unlockedArt)).slice(0, 30) : [];
+        return list;
+      })(),
+      equippedBanner: (() => {
+        const list = Array.isArray(p.unlockedArt) ? Array.from(new Set(p.unlockedArt)).slice(0, 30) : [];
+        return typeof p.equippedBanner === "string" && list.includes(p.equippedBanner)
+          ? p.equippedBanner
+          : (list[0] || "");
+      })(),
       dailyQuest: {
         date: String(dq.date || ""),
         lessonsToday: dq.lessonsToday !== undefined
@@ -407,17 +418,30 @@
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       if (hasCloudStorage()) {
-        const cloudCopy = JSON.parse(JSON.stringify(state));
-        let payload = JSON.stringify(cloudCopy);
-        if (payload.length >= 3800 && cloudCopy.pvtHistory.length > 45) {
-          cloudCopy.pvtHistory = cloudCopy.pvtHistory.slice(-45);
-          payload = JSON.stringify(cloudCopy);
+        const mainCopy = JSON.parse(JSON.stringify(state));
+        const campCopy = {
+          unlockedArt: Array.isArray(mainCopy.unlockedArt) ? mainCopy.unlockedArt : [],
+          campaign: mainCopy.campaign || { completed: [], perfect: [], claimedChests: [] }
+        };
+        delete mainCopy.unlockedArt;
+        delete mainCopy.campaign;
+
+        let payload = JSON.stringify(mainCopy);
+        if (payload.length >= 3800 && mainCopy.pvtHistory.length > 45) {
+          mainCopy.pvtHistory = mainCopy.pvtHistory.slice(-45);
+          payload = JSON.stringify(mainCopy);
         }
-        while (payload.length >= 3800 && cloudCopy.pvtHistory.length > 12) {
-          cloudCopy.pvtHistory = cloudCopy.pvtHistory.slice(8);
-          payload = JSON.stringify(cloudCopy);
+        while (payload.length >= 3800 && mainCopy.pvtHistory.length > 12) {
+          mainCopy.pvtHistory = mainCopy.pvtHistory.slice(8);
+          payload = JSON.stringify(mainCopy);
         }
         tg.CloudStorage.setItem(STORAGE_KEY, payload);
+        const hasCampData = campCopy.unlockedArt.length || campCopy.campaign.completed.length || campCopy.campaign.perfect.length || campCopy.campaign.claimedChests.length;
+        if (hasCampData) {
+          tg.CloudStorage.setItem(CAMP_KEY, JSON.stringify(campCopy));
+        } else if (tg.CloudStorage.removeItem) {
+          tg.CloudStorage.removeItem(CAMP_KEY);
+        }
       }
     } catch (_) {}
   }
@@ -427,22 +451,32 @@
     try {
       tg.CloudStorage.getItem(STORAGE_KEY, (err, val) => {
         if (err || !val) return;
-        try {
-          const cloud = mergeState(JSON.parse(val));
-          const cloudBetter =
-            cloud.pvtHistory.length > state.pvtHistory.length ||
-            totalXp(cloud) > totalXp(state) ||
-            cloud.campaign.completed.length > state.campaign.completed.length ||
-            cloud.streak > state.streak ||
-            cloud.unlockedArt.length > state.unlockedArt.length ||
-            (!state.onboarded && cloud.onboarded);
-          if (cloudBetter) {
-            state = cloud;
-            syncStreakOnLoad();
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-            render();
-          }
-        } catch (_) {}
+        tg.CloudStorage.getItem(CAMP_KEY, (campErr, campVal) => {
+          try {
+            const rawMain = JSON.parse(val);
+            if (!campErr && campVal) {
+              const rawCamp = JSON.parse(campVal);
+              if (rawCamp && typeof rawCamp === "object") {
+                if (Array.isArray(rawCamp.unlockedArt)) rawMain.unlockedArt = rawCamp.unlockedArt;
+                if (rawCamp.campaign) rawMain.campaign = rawCamp.campaign;
+              }
+            }
+            const cloud = mergeState(rawMain);
+            const cloudBetter =
+              cloud.pvtHistory.length > state.pvtHistory.length ||
+              totalXp(cloud) > totalXp(state) ||
+              cloud.campaign.completed.length > state.campaign.completed.length ||
+              cloud.streak > state.streak ||
+              cloud.unlockedArt.length > state.unlockedArt.length ||
+              (!state.onboarded && cloud.onboarded);
+            if (cloudBetter) {
+              state = cloud;
+              syncStreakOnLoad();
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+              render();
+            }
+          } catch (_) {}
+        });
       });
     } catch (_) {}
   }
@@ -469,6 +503,34 @@
       need = 50 * level;
     }
     return { level, cur: rem, need, pct: Math.min(100, Math.round((rem / need) * 100)) };
+  }
+
+  function getOverallLevelInfo() {
+    let rem = totalXp(state);
+    let level = 1;
+    let need = 100;
+    while (rem >= need && level < 99) {
+      rem -= need;
+      level += 1;
+      need = 100 * level;
+    }
+    return { level, cur: rem, need, totalXpVal: totalXp(state), pct: Math.min(100, Math.round((rem / need) * 100)) };
+  }
+
+  function getApiBase() {
+    const apiParam = new URLSearchParams(window.location.search).get("api");
+    return apiParam ? apiParam.replace(/\/$/, "") : "";
+  }
+
+  function getTelegramUserProfile() {
+    const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
+    const name = u && (u.first_name || u.username)
+      ? [u.first_name, u.last_name].filter(Boolean).join(" ").trim() || String(u.username)
+      : "Игрок Cortex";
+    const handle = u && u.username ? `@${u.username}` : "";
+    const photoUrl = u && u.photo_url ? String(u.photo_url) : "";
+    const initial = name.replace(/[^A-Za-zА-Яа-яЁё0-9]/g, "").slice(0, 1).toUpperCase() || "C";
+    return { id: u && u.id ? u.id : null, name, handle, photoUrl, initial };
   }
 
   function syncStreakOnLoad() {
@@ -1100,7 +1162,7 @@
 
     return [
       ...lessons.map((l) => Object.assign({}, l, { chNum })),
-      { id: `ch${chNum}`, chNum, off: "off-c", icon: "chest", label: chNum <= 8 ? `Сундук Главы ${chNum}` : "Сундук Арены", sub: chNum <= 8 ? "Картина + 25–35 ✦" : "Награда + 25–35 ✦", kind: "chest" }
+      { id: `ch${chNum}`, chNum, off: "off-c", icon: "chest", label: chNum <= 8 ? `Сундук Главы ${chNum}` : `Сундук Арены #${chNum - 8}`, sub: chNum <= 30 ? "Картина + 25–35 ✦" : "Награда + 25–35 ✦", kind: "chest" }
     ];
   }
 
@@ -1370,6 +1432,7 @@
 
     if (currentTab === "today") main.innerHTML = renderCampaignTab();
     else if (currentTab === "tracks") main.innerHTML = renderPolygonTab();
+    else if (currentTab === "profile") main.innerHTML = renderProfileTab();
     else main.innerHTML = renderProgressTab();
 
     bindEvents();
@@ -1477,7 +1540,8 @@
     if (viewMod === 4 && !isModLocked) {
       let extraArenaNum = 9;
       while (claimed.includes(`ch${extraArenaNum - 1}`)) {
-        const art = DATA.artGallery[(extraArenaNum - 1) % DATA.artGallery.length];
+        const gallery = DATA.artGallery || [];
+        const art = gallery[extraArenaNum - 1] || gallery[(extraArenaNum - 1) % gallery.length];
         chaptersToShow.push({
           num: extraArenaNum,
           title: `Арена #${extraArenaNum - 8}`,
@@ -1844,6 +1908,88 @@
     return `Твоя средняя скорость по ${state.pvtHistory.length} замерам: ${avg} мс.`;
   }
 
+  function renderBannerArtMini(artId) {
+    const art = artId ? (DATA.artGallery || []).find((a) => a.id === artId) : null;
+    if (!art) return `<div class="duel-mini-art empty">Без баннера</div>`;
+    return `<div class="duel-mini-art" style="background-image:url('${art.img}');"><span>${art.title}</span></div>`;
+  }
+
+  function renderProfileTab() {
+    const gallery = DATA.artGallery || [];
+    const unlockedCount = state.unlockedArt.length;
+    const ov = getOverallLevelInfo();
+    const user = getTelegramUserProfile();
+    const bannerArt = state.equippedBanner ? gallery.find((a) => a.id === state.equippedBanner) : null;
+    const validPvt = state.pvtHistory.map((p) => Number(p && (p.medianMs ?? p.avg))).filter((n) => Number.isFinite(n) && n > 0);
+    const bestPvt = validPvt.length ? `${Math.min(...validPvt)} мс` : "—";
+
+    return `
+      <section class="profile-hero-card ${bannerArt ? "has-banner" : ""}">
+        ${bannerArt ? `<div class="profile-banner-bg" style="background-image:url('${bannerArt.img}');"></div>` : ""}
+        <div class="profile-hero-overlay">
+          <div class="profile-head-row">
+            <div class="profile-avatar">
+              ${user.photoUrl
+                ? `<img class="profile-avatar-img" src="${escapeHtml(user.photoUrl)}" alt="${escapeHtml(user.name)}" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='grid';" /><span class="profile-avatar-fallback" style="display:none;">${escapeHtml(user.initial)}</span>`
+                : `<span class="profile-avatar-fallback">${escapeHtml(user.initial)}</span>`}
+            </div>
+            <div class="profile-id-meta">
+              <div class="profile-name">${escapeHtml(user.name)}</div>
+              <div class="profile-sub-line">
+                <span class="profile-lvl-pill">УРОВЕНЬ ${ov.level}</span>
+                ${user.handle ? `<span>${escapeHtml(user.handle)}</span>` : ""}
+              </div>
+            </div>
+          </div>
+
+          <div class="profile-xp-wrap">
+            <div class="xp-bar-row" style="margin:0;">
+              <div class="xp-track"><div class="xp-fill" style="width:${ov.pct}%;"></div></div>
+              <span class="xp-text" style="color:#E7E9EF;">${ov.cur}/${ov.need} XP</span>
+            </div>
+          </div>
+
+          <div class="profile-banner-foot">
+            <span class="profile-banner-lbl">${bannerArt ? `Баннер: ${bannerArt.title}` : "Баннер не выбран — открой картину в главе"}</span>
+            ${bannerArt ? `<button type="button" class="profile-3d-btn" id="btnInspectBanner">3D · Сменить</button>` : ""}
+          </div>
+        </div>
+      </section>
+
+      <div class="profile-stats-4">
+        <div class="kpi-cell"><div class="kpi-val" style="color:var(--accent);">${state.streak}</div><div class="kpi-lbl">Серия 🔥</div></div>
+        <div class="kpi-cell"><div class="kpi-val" style="color:var(--ok);">${unlockedCount}/${gallery.length}</div><div class="kpi-lbl">Картин</div></div>
+        <div class="kpi-cell"><div class="kpi-val" style="color:var(--gold);">${state.campaign.perfect.length}</div><div class="kpi-lbl">100% 👑</div></div>
+        <div class="kpi-cell"><div class="kpi-val" style="color:var(--ice);">${bestPvt}</div><div class="kpi-lbl">Лучший PVT</div></div>
+      </div>
+
+      <button class="btn-primary" id="btnProfileDuel" type="button">⚔️ Онлайн-баттл с моим баннером</button>
+
+      <section class="card">
+        <div class="section-head" style="margin-top:0;margin-bottom:10px;">
+          <h3 class="section-title">Галерея коллекции (3D)</h3>
+          <span class="section-meta">${unlockedCount} / ${gallery.length}</span>
+        </div>
+        <div class="gallery-grid">
+          ${gallery.map((art, idx) => {
+            const has = state.unlockedArt.includes(art.id);
+            const isEquipped = has && state.equippedBanner === art.id;
+            if (!has) {
+              return `<div class="art-tile locked">${nodeIconSvg("lock")}<span>Глава ${idx + 1} · Сундук</span></div>`;
+            }
+            return `
+              <button type="button" class="art-tile ${isEquipped ? "equipped" : ""}" data-art="${art.id}">
+                <img src="${art.img}" alt="${art.title}" loading="lazy" />
+                ${isEquipped ? `<span class="art-equipped-badge">БАННЕР</span>` : ""}
+                <span class="art-tile-cap">${art.title}</span>
+              </button>
+            `;
+          }).join("")}
+        </div>
+      </section>
+    `;
+  }
+
   function renderProgressTab() {
     const notes = DATA.scienceNotes.filter((n) => scienceFilter === "all" || n.category === scienceFilter);
     const gallery = DATA.artGallery || [];
@@ -1906,27 +2052,6 @@
         <button class="btn-secondary" id="btnBuyFreeze" type="button" ${canBuyFreeze ? "" : "disabled"}>
           ${state.freezes >= 2 ? "Запасено максимум (2 / 2 ❄)" : `Купить заморозку · ${freezeCost} ✦`}
         </button>
-      </section>
-
-      <section class="card">
-        <div class="section-head" style="margin-top:0;margin-bottom:10px;">
-          <h3 class="section-title">Галерея коллекции</h3>
-          <span class="section-meta">${unlockedCount} / ${gallery.length}</span>
-        </div>
-        <div class="gallery-grid">
-          ${gallery.map((art, idx) => {
-            const has = state.unlockedArt.includes(art.id);
-            if (!has) {
-              return `<div class="art-tile locked">${nodeIconSvg("lock")}<span>Глава ${idx + 1} · Сундук</span></div>`;
-            }
-            return `
-              <button type="button" class="art-tile" data-art="${art.id}">
-                <img src="${art.img}" alt="${art.title}" loading="lazy" />
-                <span class="art-tile-cap">${art.title}</span>
-              </button>
-            `;
-          }).join("")}
-        </div>
       </section>
 
       <section class="card">
@@ -2122,7 +2247,7 @@
         sfx("tap");
         haptic("medium");
         const act = el.getAttribute("data-action");
-        if (act === "duel") launchDuel();
+        if (act === "duel") openDuelHub();
         else if (act === "blitz") launchBlitz(null);
       };
     });
@@ -2194,6 +2319,16 @@
         if (art) { sfx("tap"); haptic("light"); openArtModal(art); }
       };
     });
+
+    const inspectBannerBtn = document.getElementById("btnInspectBanner");
+    if (inspectBannerBtn) {
+      inspectBannerBtn.onclick = () => {
+        const art = (DATA.artGallery || []).find((a) => a.id === state.equippedBanner);
+        if (art) { sfx("tap"); haptic("light"); openArtModal(art); }
+      };
+    }
+    const profDuelBtn = document.getElementById("btnProfileDuel");
+    if (profDuelBtn) profDuelBtn.onclick = () => { sfx("tap"); haptic("medium"); openDuelHub(); };
 
     const progSoundBtn = document.getElementById("btnProgSound");
     if (progSoundBtn) {
@@ -3673,20 +3808,127 @@
     showToast("Результат и ссылка скопированы");
   }
 
-  // --- 6. Seeded Duel ---
-  function launchDuel(incomingSeed) {
+  // --- 6. Seeded & Level-Matched Banner Duel ---
+  function duelBannerNum(artId) {
+    const n = parseInt(String(artId || "").replace("art-", ""), 10);
+    return Number.isFinite(n) && n >= 1 && n <= 30 ? n : 0;
+  }
+
+  function submitDuelToApi(seed, score, sec) {
+    try {
+      const apiBase = getApiBase();
+      if (!apiBase || !tg || !tg.initData) return;
+      const myLvl = getOverallLevelInfo().level;
+      fetch(`${apiBase}/api/duel/submit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          initData: tg.initData,
+          level: myLvl,
+          bannerId: state.equippedBanner || "",
+          seed,
+          score,
+          sec
+        })
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
+  function openDuelHub() {
+    const myLvl = getOverallLevelInfo().level;
+    const myUser = getTelegramUserProfile();
+    const apiBase = getApiBase();
+    openModal("АРЕНА ДУЭЛЕЙ", "Баттл с баннером", false);
+    const pane = setModalScene(`
+      <div class="card">
+        <div class="prompt-context" style="margin-bottom:6px;">ТВОЯ КАРТОЧКА В БАТТЛЕ · УР. ${myLvl}</div>
+        ${renderBannerArtMini(state.equippedBanner)}
+        <div style="font-size:13px;color:var(--text-2);margin-top:8px;line-height:1.4;">
+          Выбери вызов другу по ссылке или подбор соперника уровня <strong>${Math.max(1, myLvl - 2)}–${myLvl + 2}</strong> с его баннером.
+        </div>
+      </div>
+      <div id="duelHubStatus"></div>
+      <button class="btn-primary" id="btnDuelFindMatch" type="button">⚔️ Найти соперника (Ур. ${myLvl} ± 2)</button>
+      <button class="btn-secondary" id="btnDuelNewFriend" type="button">🔗 Бросить вызов другу (новый код)</button>
+    `, false);
+
+    pane.querySelector("#btnDuelNewFriend").onclick = () => {
+      sfx("tap");
+      haptic("medium");
+      launchDuel(null);
+    };
+
+    const findBtn = pane.querySelector("#btnDuelFindMatch");
+    const statusBox = pane.querySelector("#duelHubStatus");
+    findBtn.onclick = async () => {
+      sfx("tap");
+      haptic("light");
+      if (!apiBase) {
+        statusBox.innerHTML = `
+          <div class="card" style="border-color:rgba(242,184,75,0.45);padding:11px 13px;">
+            <div style="font-size:12.5px;color:var(--text-2);line-height:1.4;">
+              Онлайн-подбор по уровню заработает, как только бот будет запущен на сервере (<code>?api=...</code>). Сейчас можно сразу сыграть раунд и отправить вызов другу — в нём уже видны твой <strong>Уровень ${myLvl}</strong> и баннер.
+            </div>
+          </div>
+        `;
+        return;
+      }
+      findBtn.disabled = true;
+      findBtn.textContent = "Ищем соперника...";
+      try {
+        const uid = myUser.id ? encodeURIComponent(String(myUser.id)) : "";
+        const resp = await fetch(`${apiBase}/api/duel/match?level=${myLvl}&exclude_uid=${uid}`);
+        const data = await resp.json();
+        if (data && data.opponent) {
+          launchDuel(data.opponent.seed, data.opponent);
+          return;
+        }
+        statusBox.innerHTML = `
+          <div class="card" style="padding:11px 13px;">
+            <div style="font-size:12.5px;color:var(--text-2);line-height:1.4;">
+              Пока нет записанных баттлов уровня ${myLvl} ± 2. Сыграй первый раунд — твой баннер и результат сразу попадут в подбор!
+            </div>
+          </div>
+        `;
+      } catch (_) {
+        statusBox.innerHTML = `
+          <div class="card" style="border-color:var(--err);padding:11px 13px;">
+            <div style="font-size:12.5px;color:var(--err);">Сервер подбора временно недоступен — попробуй вызов по ссылке.</div>
+          </div>
+        `;
+      }
+      findBtn.disabled = false;
+      findBtn.textContent = `⚔️ Найти соперника (Ур. ${myLvl} ± 2)`;
+    };
+  }
+
+  function launchDuel(incomingSeed, serverOpponent) {
+    const myLvl = getOverallLevelInfo().level;
     const raw = String(incomingSeed || "").trim();
     let seed = raw;
-    let friendScore = null;
-    let friendSec = null;
-    const match = /^([a-z0-9]{4,12})-([0-5])-([0-9]{1,4})$/i.exec(raw);
-    if (match) {
+    let opp = serverOpponent ? {
+      name: serverOpponent.first_name || "Соперник",
+      level: Number(serverOpponent.level) || 1,
+      bannerId: serverOpponent.banner_id || "",
+      score: Number(serverOpponent.score),
+      sec: Number(serverOpponent.sec)
+    } : null;
+
+    const match = /^([a-z0-9]{4,12})-([0-5])-([0-9]{1,4})(?:-([0-9]{1,3})-([0-9]{1,2}))?$/i.exec(raw);
+    if (!opp && match) {
       seed = match[1];
-      friendScore = Number(match[2]);
-      friendSec = Number(match[3]);
+      const bn = match[5] ? Number(match[5]) : 0;
+      opp = {
+        name: "Соперник",
+        level: match[4] ? Number(match[4]) : null,
+        bannerId: bn >= 1 && bn <= 30 ? `art-${bn}` : "",
+        score: Number(match[2]),
+        sec: Number(match[3])
+      };
     } else if (!seed) {
       seed = Math.random().toString(36).slice(2, 9);
     }
+
     const rng = GEN.createRng("duel-" + seed);
     const mats = GEN.generateMatrixSet(2, "dmat-" + seed);
     const calcs = DATA.calcScenarios.slice().sort(() => rng() - 0.5).slice(0, 2);
@@ -3699,46 +3941,85 @@
       { kind: "matrix", track: "focus", label: `ДУЭЛЬ ${seed} · 5/5`, item: mats[1] }
     ];
 
-    const startedAt = Date.now();
-    const modalSub = friendScore !== null
-      ? `Цель: ${friendScore}/5 за ${friendSec} с · Код ${seed}`
-      : `Код: ${seed}`;
-    runMixedSession("ДУЭЛЬ", modalSub, rounds, (stats) => {
-      const sec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
-      const boxes = stats.pattern.map((x) => (x ? "🟩" : "🟥")).join(" ");
-      let compareHtml = "";
-      if (friendScore !== null) {
-        const myWon = stats.correctCount > friendScore || (stats.correctCount === friendScore && sec < friendSec);
-        const isTie = stats.correctCount === friendScore && sec === friendSec;
-        const cls = myWon ? "win" : (isTie ? "tie" : "lose");
-        const badge = myWon ? "ПОБЕДА НАД СОПЕРНИКОМ" : (isTie ? "РОВНАЯ НИЧЬЯ" : "СОПЕРНИК ВПЕРЕДИ");
-        compareHtml = `
-          <div class="duel-compare-banner ${cls}">
-            <div class="duel-compare-tag">${badge}</div>
-            <div class="duel-compare-row">
-              <span>Ты: <strong>${stats.correctCount}/5</strong> (${sec} с)</span>
-              <span>Соперник: <strong>${friendScore}/5</strong> (${friendSec} с)</span>
+    function startDuelRounds() {
+      const startedAt = Date.now();
+      const modalSub = opp
+        ? `Цель: ${opp.score}/5 за ${opp.sec} с · Код ${seed}`
+        : `Код: ${seed}`;
+      runMixedSession("ДУЭЛЬ", modalSub, rounds, (stats) => {
+        const sec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+        const boxes = stats.pattern.map((x) => (x ? "🟩" : "🟥")).join(" ");
+        let compareHtml = "";
+        if (opp) {
+          const myWon = stats.correctCount > opp.score || (stats.correctCount === opp.score && sec < opp.sec);
+          const isTie = stats.correctCount === opp.score && sec === opp.sec;
+          const cls = myWon ? "win" : (isTie ? "tie" : "lose");
+          const badge = myWon ? "ПОБЕДА НАД СОПЕРНИКОМ" : (isTie ? "РОВНАЯ НИЧЬЯ" : "СОПЕРНИК ВПЕРЕДИ");
+          compareHtml = `
+            <div class="duel-compare-banner ${cls}">
+              <div class="duel-compare-tag">${badge}</div>
+              <div class="duel-vs-row">
+                <div class="duel-side">
+                  ${renderBannerArtMini(state.equippedBanner)}
+                  <div class="duel-side-meta">Ты (Ур. ${myLvl}): <strong>${stats.correctCount}/5</strong> (${sec} с)</div>
+                </div>
+                <div class="duel-side">
+                  ${renderBannerArtMini(opp.bannerId)}
+                  <div class="duel-side-meta">${escapeHtml(opp.name)}${opp.level ? ` (Ур. ${opp.level})` : ""}: <strong>${opp.score}/5</strong> (${opp.sec} с)</div>
+                </div>
+              </div>
             </div>
+          `;
+        }
+        const bNum = duelBannerNum(state.equippedBanner);
+        const encodedSeed = `${seed}-${stats.correctCount}-${sec}-${myLvl}-${bNum}`;
+        const msg = `Cortex · Дуэль ${seed} (Ур. ${myLvl})\n${boxes} · ${stats.correctCount}/5 за ${sec} сек\nПопробуй побить мой результат и баннер:`;
+        const shareUrl = getShareUrl(encodedSeed);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(`${msg}\n${shareUrl}`).catch(() => {});
+        }
+        showToast(`Дуэль ${seed} (${sec}с): итог скопирован`);
+        trackEvent("duel_done", { seed, score: stats.correctCount, level: myLvl });
+        submitDuelToApi(seed, stats.correctCount, sec);
+        return {
+          extraHtml: compareHtml,
+          shareLabel: opp ? "Отправить свой счёт в ответ" : "Отправить дуэль другу",
+          shareText: msg,
+          shareUrl,
+          rematchLabel: serverOpponent ? "Следующий соперник" : "Реванш (новый код)",
+          rematchFn: () => (serverOpponent ? openDuelHub() : launchDuel(null))
+        };
+      });
+    }
+
+    if (opp) {
+      openModal("ВЫЗОВ НА БАТТЛ", `Код ${seed}`, true);
+      const vsPane = setModalScene(`
+        <div class="vs-card">
+          <div class="duel-vs-col">
+            <span class="prompt-context">ТЫ · УР. ${myLvl}</span>
+            ${renderBannerArtMini(state.equippedBanner)}
           </div>
-        `;
-      }
-      const encodedSeed = `${seed}-${stats.correctCount}-${sec}`;
-      const msg = `Cortex · Дуэль ${seed}\n${boxes} · ${stats.correctCount}/5 за ${sec} сек\nПопробуй побить мой результат:`;
-      const shareUrl = getShareUrl(encodedSeed);
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(`${msg}\n${shareUrl}`).catch(() => {});
-      }
-      showToast(`Дуэль ${seed} (${sec}с): итог скопирован`);
-      trackEvent("duel_done", { seed, score: stats.correctCount });
-      return {
-        extraHtml: compareHtml,
-        shareLabel: friendScore !== null ? "Отправить свой счёт в ответ" : "Отправить дуэль другу",
-        shareText: msg,
-        shareUrl,
-        rematchLabel: "Реванш (новый код)",
-        rematchFn: () => launchDuel(null)
+          <div class="vs-badge">VS</div>
+          <div class="duel-vs-col">
+            <span class="prompt-context">${escapeHtml(opp.name)}${opp.level ? ` · УР. ${opp.level}` : ""}</span>
+            ${renderBannerArtMini(opp.bannerId)}
+          </div>
+        </div>
+        <div class="hero-card" style="padding:13px 15px;">
+          <div class="hero-tag" style="margin-bottom:4px;">ЦЕЛЬ БАТТЛА</div>
+          <div style="font-size:15px;font-weight:800;">Нужно набрать лучше <strong>${opp.score}/5</strong> (быстрее <strong>${opp.sec} с</strong>)</div>
+        </div>
+        <button class="btn-primary" id="btnStartDuelRounds" type="button">Принять баттл →</button>
+      `, false);
+      vsPane.querySelector("#btnStartDuelRounds").onclick = () => {
+        sfx("tap");
+        haptic("medium");
+        startDuelRounds();
       };
-    });
+    } else {
+      startDuelRounds();
+    }
   }
 
   // --- 6b. Custom Playlist Programs ---
@@ -4707,7 +4988,7 @@
     const isDaily = mode === "daily";
     const chestKey = `ch${chNum}`;
     const alreadyDone = isDaily ? state.dailyQuest.chestClaimed : state.campaign.claimedChests.includes(chestKey);
-    const title = isDaily ? "Сундук дня" : (chNum <= 8 ? `Сундук Главы ${chNum}` : "Сундук Арены");
+    const title = isDaily ? "Сундук дня" : (chNum <= 8 ? `Сундук Главы ${chNum}` : `Сундук Арены #${chNum - 8}`);
     openModal("НАГРАДА", title, false);
 
     if (alreadyDone) {
@@ -4715,7 +4996,7 @@
         <div class="hero-card">
           <div class="hero-tag">СУНДУК УЖЕ ОТКРЫТ</div>
           <h3 class="hero-title">Награда уже в коллекции</h3>
-          <p class="hero-lead">Все открытые картины можно посмотреть в разделе «Прогресс → Галерея».</p>
+          <p class="hero-lead">Все открытые картины можно посмотреть в разделе «Профиль → Галерея».</p>
         </div>
         <button class="btn-primary" id="chestBack" type="button">Понятно</button>
       `, false);
@@ -4734,7 +5015,7 @@
         </div>
         <p style="font-size:15.5px;font-weight:800;color:var(--text);margin:0;">Нажми на сундук, чтобы открыть</p>
         <p style="font-size:12.5px;color:var(--text-2);margin:0;">
-          ${isDaily ? "Внутри: Искры ✦ и картина в коллекцию" : chNum <= 8 ? "Внутри: 25–35 ✦ и гарантированная картина главы" : "Внутри: 25–35 ✦ и бонусы Арены"}
+          ${isDaily ? "Внутри: Искры ✦ и картина в коллекцию" : chNum <= 30 ? "Внутри: 25–35 ✦ и гарантированная картина главы" : "Внутри: 25–35 ✦ и бонусы Арены"}
         </p>
       </div>
     `, false);
@@ -4768,7 +5049,7 @@
           let unlockedNow = null;
           let extraText = "";
 
-          if (!isDaily && chNum <= 8) {
+          if (!isDaily && chNum <= 30) {
             const targetArt = gallery[chNum - 1];
             if (targetArt && !state.unlockedArt.includes(targetArt.id)) {
               state.unlockedArt.push(targetArt.id);
@@ -4795,6 +5076,9 @@
               state.sparks += 20;
               extraText = "+20 ✦ сверху (вся коллекция и заморозки полны!)";
             }
+          }
+          if (unlockedNow && !state.equippedBanner) {
+            state.equippedBanner = unlockedNow.id;
           }
 
           if (isDaily) state.dailyQuest.chestClaimed = true;
@@ -4833,20 +5117,67 @@
   }
 
   function openArtModal(art) {
-    openModal("ГАЛЕРЕЯ · КЛАССИКА", art.title, false);
+    openModal("ГАЛЕРЕЯ · 3D ОСМОТР", art.title, false);
+    const isEquipped = state.equippedBanner === art.id;
     const pane = setModalScene(`
-      <div class="card art-reveal-card" style="padding:0;overflow:hidden;">
-        <div class="chapter-media">
-          <div class="chapter-bg" style="background-image:url('${art.img}');"></div>
-          <img class="chapter-img" src="${art.img}" alt="${art.title}" />
-        </div>
-        <div style="padding:14px;">
-          <div style="font-family:var(--mono);font-size:11px;color:var(--accent);margin-bottom:4px;font-weight:700;">${art.author}</div>
-          <p style="font-size:13.5px;color:var(--text);line-height:1.52;margin:0;">${art.insight}</p>
+      <div class="art-3d-stage">
+        <div class="card art-reveal-card art-3d-card" id="artTiltCard" style="padding:0;overflow:hidden;">
+          <div class="chapter-media art-3d-media">
+            <div class="chapter-bg" style="background-image:url('${art.img}');"></div>
+            <img class="chapter-img" src="${art.img}" alt="${art.title}" />
+            <div class="art-3d-glare" id="artTiltGlare"></div>
+          </div>
+          <div style="padding:14px;">
+            <div style="font-family:var(--mono);font-size:11px;color:var(--accent);margin-bottom:4px;font-weight:700;">${art.author}</div>
+            <p style="font-size:13.5px;color:var(--text);line-height:1.52;margin:0;">${art.insight}</p>
+          </div>
         </div>
       </div>
+      <div class="art-3d-hint">Поводи пальцем или мышкой по картине, чтобы покрутить её в 3D</div>
+      <button class="btn-primary ${isEquipped ? "ok-btn" : ""}" id="btnEquipBanner" type="button" ${isEquipped ? "disabled" : ""}>
+        ${isEquipped ? "✓ Стоит баннером профиля" : "Поставить баннером профиля"}
+      </button>
       <button class="btn-secondary" id="btnCloseArt" type="button">Закрыть</button>
     `, false);
+
+    const card = pane.querySelector("#artTiltCard");
+    const glare = pane.querySelector("#artTiltGlare");
+    if (card && !reducedMotion()) {
+      const updateTilt = (clientX, clientY) => {
+        const rect = card.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const px = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        const py = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+        const ry = (px - 0.5) * 26;
+        const rx = (0.5 - py) * 22;
+        card.classList.add("tilting");
+        card.style.transform = `perspective(900px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) scale(1.02)`;
+        if (glare) {
+          glare.style.opacity = "1";
+          glare.style.background = `radial-gradient(circle at ${(px * 100).toFixed(1)}% ${(py * 100).toFixed(1)}%, rgba(255,255,255,0.28) 0%, transparent 58%)`;
+        }
+      };
+      const resetTilt = () => {
+        card.classList.remove("tilting");
+        card.style.transform = "perspective(900px) rotateX(0deg) rotateY(0deg) scale(1)";
+        if (glare) glare.style.opacity = "0";
+      };
+      card.addEventListener("pointerdown", (e) => { updateTilt(e.clientX, e.clientY); });
+      card.addEventListener("pointermove", (e) => { updateTilt(e.clientX, e.clientY); });
+      card.addEventListener("pointerup", resetTilt);
+      card.addEventListener("pointercancel", resetTilt);
+      card.addEventListener("pointerleave", resetTilt);
+    }
+
+    pane.querySelector("#btnEquipBanner").onclick = () => {
+      if (!state.unlockedArt.includes(art.id)) return;
+      state.equippedBanner = art.id;
+      saveState();
+      sfx("win");
+      haptic("success");
+      showToast("Баннер профиля обновлён!");
+      openArtModal(art);
+    };
     pane.querySelector("#btnCloseArt").onclick = () => { sfx("tap"); closeModal(); };
   }
 
@@ -4920,7 +5251,9 @@
       }
       state = JSON.parse(JSON.stringify(DEFAULT_STATE));
       seenIds = [];
-      try { localStorage.removeItem(COVERS_KEY); } catch (_) {}
+      try {
+        localStorage.removeItem(COVERS_KEY);
+      } catch (_) {}
       saveState();
       saveSeenIds();
       sfx("err");

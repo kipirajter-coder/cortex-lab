@@ -63,6 +63,21 @@ class BotDatabase:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS duel_runs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL,
+                    first_name TEXT DEFAULT '',
+                    level INTEGER NOT NULL DEFAULT 1,
+                    banner_id TEXT DEFAULT '',
+                    seed TEXT NOT NULL,
+                    score INTEGER NOT NULL DEFAULT 0,
+                    sec INTEGER NOT NULL DEFAULT 30,
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
 
     @staticmethod
     def _local_today(tz_offset_hours: int = 3) -> str:
@@ -217,4 +232,73 @@ class BotDatabase:
                 "lesson_users": lesson_users,
                 "sources": sources,
                 "goals": goals,
+            }
+
+    def save_duel_run(
+        self,
+        user_id: int,
+        first_name: str,
+        level: int,
+        banner_id: str,
+        seed: str,
+        score: int,
+        sec: int,
+    ) -> None:
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        clean_seed = "".join(ch for ch in seed if ch.isalnum())[:12]
+        if not clean_seed:
+            return
+        clean_banner = banner_id[:16]
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO duel_runs (user_id, first_name, level, banner_id, seed, score, sec, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    user_id,
+                    (first_name or "Игрок")[:40],
+                    max(1, min(99, int(level))),
+                    clean_banner,
+                    clean_seed,
+                    max(0, min(5, int(score))),
+                    max(1, min(999, int(sec))),
+                    now,
+                ),
+            )
+
+    def find_duel_opponent(
+        self,
+        target_level: int,
+        exclude_user_id: Optional[int] = None,
+    ) -> Optional[Dict[str, Any]]:
+        lvl = max(1, min(99, int(target_level)))
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT user_id, first_name, level, banner_id, seed, score, sec, created_at
+                FROM duel_runs
+                WHERE (? IS NULL OR user_id != ?)
+                ORDER BY
+                    CASE WHEN ABS(level - ?) <= 2 THEN 0 ELSE 1 END ASC,
+                    ABS(level - ?) ASC,
+                    id DESC
+                LIMIT 12
+                """,
+                (exclude_user_id, exclude_user_id, lvl, lvl),
+            ).fetchall()
+            if not rows:
+                return None
+            import random
+            near = [r for r in rows if abs(int(r["level"]) - lvl) <= 2]
+            pool = near[:6] if near else rows[:3]
+            row = random.choice(pool)
+            return {
+                "user_id": int(row["user_id"]),
+                "first_name": str(row["first_name"] or "Игрок"),
+                "level": int(row["level"]),
+                "banner_id": str(row["banner_id"] or ""),
+                "seed": str(row["seed"]),
+                "score": int(row["score"]),
+                "sec": int(row["sec"]),
             }

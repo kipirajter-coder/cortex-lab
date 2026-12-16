@@ -81,6 +81,54 @@ def create_api_app(db: BotDatabase, bot_token: str, tz_offset: int) -> web.Appli
 
         return web.json_response({"ok": True})
 
+    async def handle_duel_submit(request: web.Request) -> web.Response:
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
+
+        init_data = str(body.get("initData", ""))
+        user = verify_telegram_init_data(init_data, bot_token)
+        if user is None or "id" not in user:
+            return web.json_response({"ok": False, "error": "unauthorized"}, status=401)
+
+        uid = int(user["id"])
+        first_name = str(user.get("first_name", "") or "Игрок")
+        try:
+            level = int(body.get("level", 1))
+            score = int(body.get("score", 0))
+            sec = int(body.get("sec", 30))
+        except (TypeError, ValueError):
+            return web.json_response({"ok": False, "error": "bad_numbers"}, status=400)
+
+        banner_id = str(body.get("bannerId", "")).strip()[:16]
+        seed = str(body.get("seed", "")).strip()[:12]
+        if not seed:
+            return web.json_response({"ok": False, "error": "missing_seed"}, status=400)
+
+        db.upsert_user(uid, first_name, tz_offset_hours=tz_offset)
+        db.mark_active(uid, tz_offset_hours=tz_offset)
+        db.save_duel_run(uid, first_name, level, banner_id, seed, score, sec)
+        return web.json_response({"ok": True})
+
+    async def handle_duel_match(request: web.Request) -> web.Response:
+        try:
+            target_level = int(request.query.get("level", "1"))
+        except ValueError:
+            target_level = 1
+        exclude_raw = request.query.get("exclude_uid", "").strip()
+        exclude_uid: Optional[int] = None
+        if exclude_raw:
+            try:
+                exclude_uid = int(exclude_raw)
+            except ValueError:
+                exclude_uid = None
+
+        opponent = db.find_duel_opponent(target_level, exclude_user_id=exclude_uid)
+        return web.json_response({"ok": True, "opponent": opponent})
+
     app.router.add_get("/health", handle_health)
     app.router.add_post("/api/event", handle_event)
+    app.router.add_post("/api/duel/submit", handle_duel_submit)
+    app.router.add_get("/api/duel/match", handle_duel_match)
     return app
