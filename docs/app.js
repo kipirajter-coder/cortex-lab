@@ -644,6 +644,16 @@
       .replace(/'/g, "&#39;");
   }
 
+  function pluralRu(n, one, few, many) {
+    const num = Math.abs(Math.floor(Number(n) || 0));
+    const m100 = num % 100;
+    const m10 = m100 % 10;
+    if (m100 >= 11 && m100 <= 19) return many;
+    if (m10 === 1) return one;
+    if (m10 >= 2 && m10 <= 4) return few;
+    return many;
+  }
+
   function trackEvent(eventName, payload) {
     try {
       const apiBase = new URLSearchParams(window.location.search).get("api");
@@ -1140,7 +1150,7 @@
         { id: "6-4", off: "off-r", icon: "scale", label: "Урок 4 · Итог главы", sub: "Холодный расчёт", kind: "lesson" }
       ],
       7: [
-        { id: "7-1", off: "off-c", icon: "target", label: `Урок 1 · Dual ${state.nbackLevel}-Back`, sub: "Память позиции и звука", kind: "nback" },
+        { id: "7-1", off: "off-c", icon: "target", label: "Урок 1 · Dual N-Back", sub: `Память позиции и звука (${state.nbackLevel}-Back)`, kind: "nback" },
         { id: "7-2", off: "off-l", icon: "chart", label: "Урок 2 · Ошибка выжившего", sub: "Причина ≠ совпадение", kind: "lesson" },
         { id: "7-3", off: "off-c", icon: "matrix", label: "Урок 3 · Сложные матрицы", sub: "Двойные правила 3×3", kind: "lesson" },
         { id: "7-4", off: "off-r", icon: "pairs", label: "Урок 4 · Гигиена мозга", sub: "Пары науки и фактов", kind: "lesson" }
@@ -1192,18 +1202,14 @@
       return tfs.map((item, i) => ({ kind: "truth-trap", track: "calc", label: `ШАГ ${i + 1}/5 · ПРАВДА ИЛИ ЛОВУШКА`, item }));
     }
     if (lessonId === "1-3") {
-      const mats = GEN.generateMatrixSet(4, "c1-m-" + lessonId);
-      const q = GEN.generateCalcScenario("c1-q-" + lessonId);
-      return [
-        ...mats.map((m, i) => ({ kind: "matrix", track: "focus", label: `МАТРИЦА ${i + 1}/5`, item: m })),
-        { kind: "quiz", track: "calc", label: "ШАГ 5/5 · РАСЧЁТ", item: q }
-      ];
+      const mats = GEN.generateMatrixSet(5, "c1-m-" + lessonId, 1);
+      return mats.map((m, i) => ({ kind: "matrix", track: "focus", label: `МАТРИЦА ${i + 1}/5`, item: m }));
     }
     if (lessonId === "1-4") {
       return [
         { kind: "quiz", track: "calc", label: "1/5 · БЫТОВАЯ ЗАДАЧА", item: GEN.generateCalcScenario("c14-a") },
         { kind: "slider-guess", track: "calc", label: "2/5 · ОЦЕНКА", item: GEN.generateSliderGuess("c14-s", false) },
-        { kind: "truth-trap", track: "fact", label: "3/5 · ПРОВЕРКА", item: DATA.truthTrapTasks[0] },
+        { kind: "truth-trap", track: "fact", label: "3/5 · ПРОВЕРКА", item: one(DATA.truthTrapTasks, "tf-10", 9) },
         { kind: "trim-text", track: "speech", label: "4/5 · ЯСНОСТЬ", item: DATA.trimTextTasks[0] },
         { kind: "matrix", track: "focus", label: "5/5 · ЛОГИКА", item: GEN.generateMatrixSet(1, "c14-m")[0] }
       ];
@@ -1211,8 +1217,8 @@
     if (lessonId === "2-1") {
       return [
         { kind: "quiz", track: "fact", label: "1/5 · ГРАФИК", item: DATA.factScenarios[0] },
-        { kind: "chart-fix", track: "fact", label: "2/5 · ПОЧИНИ ОСИ", item: DATA.chartFixTasks[0] },
-        { kind: "chart-fix", track: "fact", label: "3/5 · ОТЧЁТ", item: DATA.chartFixTasks[1] },
+        { kind: "chart-fix", track: "fact", label: "2/5 · ПОЧИНИ ОСИ", item: DATA.chartFixTasks[1] },
+        { kind: "quiz", track: "fact", label: "3/5 · ЗУМ ОКНА", item: one(DATA.factScenarios, "fact-24", 1) },
         { kind: "truth-trap", track: "fact", label: "4/5 · ФАКТ", item: DATA.truthTrapTasks[12] },
         { kind: "chart-fix", track: "fact", label: "5/5 · ПРОВЕРКА", item: GEN.generateChartFix("c21-cf") }
       ];
@@ -1424,6 +1430,8 @@
 
     const main = document.getElementById("mainContent");
     if (lastRenderedTab !== currentTab) {
+      main.scrollTop = 0;
+      window.scrollTo(0, 0);
       main.classList.remove("tab-enter");
       void main.offsetWidth;
       main.classList.add("tab-enter");
@@ -1578,7 +1586,7 @@
         <section class="jump-card">
           <div class="hero-tag" style="margin:0;">МОДУЛЬ ${viewMod} · ${modMeta.title.toUpperCase()}</div>
           <p class="hero-lead" style="margin:0;">
-            ${modMeta.sub}. Чтобы не ждать открытия по главам, сдай короткий проверочный тест из 5 заданий этого уровня (нужно ≥ 4/5).
+            ${modMeta.sub}. Чтобы не ждать открытия по главам, сдай короткий проверочный тест из 5 заданий этого уровня (нужно ≥ 4/5).${viewMod - (state.unlockedModule || 1) > 1 ? ` При успешной сдаче откроются Модули 2–${viewMod}.` : ""}
           </p>
           <button class="btn-primary" id="btnPlacementTest" data-jump-mod="${viewMod}" type="button">
             Перейти через тест (5 задач)
@@ -1588,8 +1596,8 @@
         <section class="daily-goal-card">
           <div class="daily-goal-info">
             <div class="daily-goal-head">
-              <span class="daily-goal-title">Цель дня для серии 🔥</span>
-              <span class="daily-goal-xp">${goalReady ? "1 / 1 урок · Готово" : "Пройди 1 урок целиком (0/1)"}</span>
+              <span class="daily-goal-title">Цель дня для <span style="white-space:nowrap;">серии 🔥</span></span>
+              <span class="daily-goal-xp">${goalReady ? "1 / 1 · Готово" : "1 урок до серии (0/1)"}</span>
             </div>
             <div class="xp-track"><div class="xp-fill" style="width:${goalPct}%;${goalReady ? "background:var(--ok);" : ""}"></div></div>
           </div>
@@ -1695,7 +1703,7 @@
       { key: "focus", attr: "focus-menu", name: "Выдержка и память", payoff: "Поиск сбоя 4×4, Анти-приманка, Матрицы 3×3 и Dual N-Back со звуком.", foot: "4 РЕЖИМА НА ВЫБОР", cta: "ОТКРЫТЬ →" },
       { key: "focus", attr: "corsi", name: "Светлячок (Corsi)", payoff: "Пространственная память: повторяй вспышки плиток по порядку или задом наперёд.", foot: `РЕКОРД: ${recCorsiD} / ${recCorsiR}`, cta: "ЗАПУСТИТЬ →" },
       { key: "focus", attr: "stroop", name: "Струп-переключатель", payoff: "Торможение импульса: правило резко переключается между цветом букв и словом.", foot: `РЕКОРД: ${state.records.stroopScore ? `${state.records.stroopScore} ОЧК.` : "ПОКА НЕТ"} · 20 ШАГОВ`, cta: "СТАРТ →" },
-      { key: "speed", attr: "schulte", name: "Таблица Шульте / Горбова", payoff: "Скорость поиска чисел периферийным зрением: сетки 4×4, 5×5 и ряд Горбова.", foot: `5×5: ${recSchulte5} · ГОРБОВ: ${recGorbov}`, cta: "НА РЕКОРД →" }
+      { key: "speed", attr: "schulte", name: "Таблица Шульте / Горбова", payoff: "Скорость поиска чисел периферийным зрением (качает навык «Скорость» + внимание).", foot: `5×5: ${recSchulte5} · ГОРБОВ: ${recGorbov}`, cta: "НА РЕКОРД →" }
     ];
 
     const lastPvt = state.pvtHistory[state.pvtHistory.length - 1];
@@ -1835,10 +1843,13 @@
   }
 
   function renderPvtChart() {
-    const hist = state.pvtHistory;
-    if (hist.length < 2) {
+    const rawHist = state.pvtHistory;
+    if (rawHist.length < 2) {
       return `<div style="font-size:13px;color:var(--text-2);padding:8px 0;">Сделай хотя бы 2 замера скорости, чтобы увидеть динамику.</div>`;
     }
+    const cleanHist = rawHist.filter((h) => h.medianMs > 0 && h.medianMs <= 1500);
+    const outliersCount = rawHist.length - cleanHist.length;
+    const hist = cleanHist.length >= 2 ? cleanHist : rawHist.slice(-12).map((h) => ({ ...h, medianMs: Math.min(1500, h.medianMs) }));
     const vals = hist.map((h) => h.medianMs);
     const firstVal = vals[0];
     const lastVal = vals[vals.length - 1];
@@ -1887,25 +1898,30 @@
           }).join("")}
         </svg>
       </div>
+      ${outliersCount > 0 ? `<div style="font-size:11px;color:var(--text-3);margin-top:4px;">Отвлечения >1.5 с (${outliersCount}) не искажают масштаб.</div>` : ""}
       ${isScroll ? `<div class="pvt-scroll-hint">← листай историю →</div>` : ""}
     `;
   }
 
   function computeSleepInsight() {
-    if (state.pvtHistory.length < 3) {
-      return `Замеров скорости: ${state.pvtHistory.length}/3. После 3 замеров покажем, как недосып влияет именно на твой темп.`;
+    const raw = state.pvtHistory;
+    if (raw.length < 3) {
+      return `Замеров скорости: ${raw.length}/3. После 3 замеров при разном сне покажем влияние недосыпа на твой темп.`;
     }
-    const low = state.pvtHistory.filter((x) => x.sleepBucket === "<6" || x.sleepBucket === "6-7");
-    const good = state.pvtHistory.filter((x) => x.sleepBucket === "7-8" || x.sleepBucket === "8+");
+    const clean = raw.filter((x) => x.medianMs > 0 && x.medianMs <= 1500);
+    const pool = clean.length >= 2 ? clean : raw;
+    const vals = pool.map((x) => x.medianMs).sort((a, b) => a - b);
+    const med = vals[Math.floor(vals.length / 2)];
+    const low = pool.filter((x) => x.sleepBucket === "<6" || x.sleepBucket === "6-7");
+    const good = pool.filter((x) => x.sleepBucket === "7-8" || x.sleepBucket === "8+");
     if (low.length > 0 && good.length > 0) {
-      const aLow = Math.round(low.reduce((s, x) => s + x.medianMs, 0) / low.length);
-      const aGood = Math.round(good.reduce((s, x) => s + x.medianMs, 0) / good.length);
-      if (aLow > aGood + 5) {
-        return `По твоим замерам: при сне ≤7 ч скорость реакции медленнее на +${aLow - aGood} мс (${aLow} vs ${aGood} мс).`;
+      const mLow = low.map((x) => x.medianMs).sort((a, b) => a - b)[Math.floor(low.length / 2)];
+      const mGood = good.map((x) => x.medianMs).sort((a, b) => a - b)[Math.floor(good.length / 2)];
+      if (mLow > mGood + 5) {
+        return `По твоим замерам: при сне ≤7 ч медиана реакции медленнее на +${mLow - mGood} мс (${mLow} vs ${mGood} мс).`;
       }
     }
-    const avg = Math.round(state.pvtHistory.reduce((s, x) => s + x.medianMs, 0) / state.pvtHistory.length);
-    return `Твоя средняя скорость по ${state.pvtHistory.length} замерам: ${avg} мс.`;
+    return `Медиана скорости по ${pool.length} замерам: ${med} мс. Сделай замеры при разном сне (<7 ч и 7–8+ ч), чтобы увидеть разницу.`;
   }
 
   function renderBannerArtMini(artId) {
@@ -2232,10 +2248,22 @@
         else if (kind === "nback") launchNBack(id);
         else if (kind === "blitz") launchBlitz(id);
         else {
-          const rounds = buildLessonRounds(ch, id);
-          runMixedSession(`ГЛАВА ${ch}`, btn.closest(".route-node-wrap").querySelector(".route-node-label").textContent, rounds, (stats) => {
-            return completeCampaignLesson(id, stats.correctCount === stats.totalSteps);
-          });
+          const lessonTitle = btn.closest(".route-node-wrap").querySelector(".route-node-label").textContent;
+          const runCampaignLesson = () => {
+            const rounds = buildLessonRounds(ch, id);
+            runMixedSession(`ГЛАВА ${ch}`, lessonTitle, rounds, (stats) => {
+              if (stats.accPct < 60) {
+                return {
+                  passed: false,
+                  failTag: "НУЖНО ДОЖАТЬ",
+                  failSub: "Для зачёта урока на трассе нужно минимум 60% верных ответов.",
+                  retryFn: runCampaignLesson
+                };
+              }
+              return Object.assign({ passed: true }, completeCampaignLesson(id, stats.allClean && stats.correctCount === stats.totalSteps));
+            });
+          };
+          runCampaignLesson();
         }
       };
     });
@@ -2471,7 +2499,7 @@
     }
   }
 
-  function showFeedbackSheet({ ok, xpGain, levelUp, lead, explain, btnLabel, onNext }) {
+  function showFeedbackSheet({ ok, xpGain, levelUp, lead, explain, visual, btnLabel, onNext }) {
     const sheet = document.getElementById("feedbackSheet");
     const bd = document.getElementById("modalBackdrop");
     if (bd) bd.classList.remove("hidden");
@@ -2485,6 +2513,7 @@
         ${xpText ? `<span class="xp-gain-pill">${xpText}</span>` : ""}
       </div>
       <p class="feedback-explain">${explain}</p>
+      ${visual ? `<div style="margin-top:4px;">${renderVisual(visual)}</div>` : ""}
       <button type="button" id="fbNextBtn" class="btn-primary ${ok ? "ok-btn" : "err-btn"}">${btnLabel || "Дальше"}</button>
     `;
     document.getElementById("fbNextBtn").onclick = () => {
@@ -2548,7 +2577,7 @@
     render();
   }
 
-  function renderFinaleAccuracy(xpNum, accPct, comboText, animate) {
+  function renderFinaleAccuracy(xpNum, accPct, comboText, animate, thirdCap) {
     const html = `
       <div class="finale-grid">
         <div class="finale-card xp">
@@ -2560,7 +2589,7 @@
           <div class="finale-val" id="finAcc">${animate ? 0 : accPct}%</div>
         </div>
         <div class="finale-card combo">
-          <div class="finale-cap">КОМБО</div>
+          <div class="finale-cap">${thirdCap || "КОМБО"}</div>
           <div class="finale-val">${comboText}</div>
         </div>
       </div>
@@ -2653,7 +2682,7 @@
           ${p.cells.map((c) => `<div class="matrix-cell ${c === null ? "missing" : ""}">${GEN.renderCellSvg(c)}</div>`).join("")}
         </div>
         <div class="options-grid-4">
-          ${p.options.map((opt, oi) => `<button class="option-svg-btn" data-opt="${oi}">${GEN.renderCellSvg(opt)}</button>`).join("")}
+          ${p.options.map((opt, oi) => `<button class="option-svg-btn" data-opt="${oi}" aria-label="Вариант ${String.fromCharCode(65 + oi)}">${GEN.renderCellSvg(opt)}</button>`).join("")}
         </div>
       `, true);
       pane.querySelectorAll("[data-opt]").forEach((btn) => {
@@ -2754,12 +2783,14 @@
     let maxCombo = 0;
     let sessionXp = 0;
     let perfectSteps = 0;
+    let allClean = true;
     const pattern = [];
     openModal(kicker, title, true);
 
-    function finishRound(ok, isClean, track, lead, explain) {
+    function finishRound(ok, isClean, track, lead, explain, visual) {
       pattern.push(ok);
-      if (isClean) perfectSteps += 1;
+      if (ok) perfectSteps += 1;
+      if (!isClean) allClean = false;
       if (ok) {
         combo += 1;
         if (combo > maxCombo) maxCombo = combo;
@@ -2778,6 +2809,7 @@
         levelUp: res.levelUp,
         lead,
         explain,
+        visual,
         btnLabel: idx + 1 < rounds.length ? "Дальше" : "К итогу",
         onNext: () => { idx++; renderRound(); }
       });
@@ -2791,26 +2823,47 @@
         setModalProgress(1, false);
         const totalSteps = rounds.length;
         const accPct = totalSteps > 0 ? Math.round((perfectSteps / totalSteps) * 100) : 100;
-        const completeMeta = onComplete ? onComplete({ pattern, correctCount: perfectSteps, totalSteps, accPct }) : null;
+        const completeMeta = onComplete ? onComplete({ pattern, correctCount: perfectSteps, totalSteps, accPct, allClean }) : null;
+        const passed = completeMeta && typeof completeMeta.passed === "boolean"
+          ? completeMeta.passed
+          : (totalSteps >= 3 ? accPct >= 50 : true);
 
-        let bonusSparks = 5;
+        let bonusSparks = 0;
         let extraPolygonPerfect = 0;
-        if (completeMeta && completeMeta.perfectBonus) {
-          bonusSparks += completeMeta.perfectBonus;
-        } else if (accPct === 100 && (!completeMeta || completeMeta.isFirstComplete === undefined)) {
-          extraPolygonPerfect = 3;
-          bonusSparks += 3;
+        let streakRes = { extended: false, prevStreak: state.streak, newStreak: state.streak };
+        if (passed) {
+          bonusSparks = 5;
+          if (completeMeta && completeMeta.perfectBonus) {
+            bonusSparks += completeMeta.perfectBonus;
+          } else if (accPct === 100 && allClean && (!completeMeta || completeMeta.isFirstComplete === undefined)) {
+            extraPolygonPerfect = 3;
+            bonusSparks += 3;
+          }
+          state.sparks = (state.sparks || 0) + 5 + extraPolygonPerfect;
+          streakRes = markDailyExerciseDone();
         }
-        state.sparks = (state.sparks || 0) + 5 + extraPolygonPerfect;
-        const streakRes = markDailyExerciseDone();
         saveState();
 
-        sfx("win");
-        launchConfetti();
-        haptic("success");
+        if (passed) {
+          sfx("win");
+          launchConfetti();
+          haptic("success");
+        } else {
+          sfx("err");
+          haptic("error");
+        }
 
         const grid = pattern.map((ok) => (ok ? "🟩" : "🟥")).join(" ");
-        const isGolden = accPct === 100;
+        const isGolden = passed && accPct === 100 && allClean;
+        const heroTag = passed
+          ? `${isGolden ? "👑 ИДЕАЛЬНО (100%)" : "УРОК ПРОЙДЕН"} · +${bonusSparks} ✦`
+          : (completeMeta && completeMeta.failTag ? completeMeta.failTag : "НУЖНО ТОЧНЕЕ");
+        const failNoteHtml = !passed
+          ? `<p class="hero-lead">${(completeMeta && completeMeta.failSub) || `Набрано ${accPct}% — нужно хотя бы 50%, чтобы засчитать прохождение.`}</p>`
+          : "";
+        const retryFn = completeMeta && typeof completeMeta.retryFn === "function"
+          ? completeMeta.retryFn
+          : (!passed ? () => runMixedSession(kicker, title, rounds, onComplete) : null);
         const extraHtml = completeMeta && completeMeta.extraHtml ? completeMeta.extraHtml : "";
         const shareBtnHtml = completeMeta && completeMeta.shareText
           ? `<button class="btn-secondary" id="sessShare" type="button" style="margin-top:8px;">${completeMeta.shareLabel || "Поделиться"}</button>`
@@ -2819,21 +2872,26 @@
           ? `<button class="btn-secondary" id="sessRematch" type="button" style="margin-top:8px;">${completeMeta.rematchLabel || "Реванш"}</button>`
           : "";
         const pane = setModalScene(`
-          ${renderStreakFlameScene(streakRes)}
-          <div class="hero-card" ${isGolden ? 'style="border-color:var(--gold);"' : ""}>
-            <div class="hero-tag" ${isGolden ? 'style="color:var(--gold);"' : ""}>
-              ${isGolden ? "👑 ИДЕАЛЬНО (100%)" : "УРОК ПРОЙДЕН"} · +${bonusSparks} ✦
+          ${passed ? renderStreakFlameScene(streakRes) : ""}
+          <div class="hero-card" ${isGolden ? 'style="border-color:var(--gold);"' : !passed ? 'style="border-color:var(--err);"' : ""}>
+            <div class="hero-tag" ${isGolden ? 'style="color:var(--gold);"' : !passed ? 'style="color:var(--err);"' : ""}>
+              ${heroTag}
             </div>
             <div class="big-num">${perfectSteps} <span style="font-size:18px;color:var(--text-2);">/ ${totalSteps}</span></div>
             <div class="wordle-box" style="margin-top:4px;">${grid}</div>
+            ${failNoteHtml}
           </div>
           ${extraHtml}
           ${renderFinaleAccuracy(sessionXp, accPct, `x${maxCombo}`, true)}
-          <button class="btn-primary ${isGolden ? "ok-btn" : ""}" id="sessDone" type="button">Забрать опыт</button>
+          ${!passed && retryFn ? `<button class="btn-primary" id="sessRetry" type="button">Пройти заново</button><button class="btn-secondary" id="sessDone" type="button">Закрыть</button>` : `<button class="btn-primary ${isGolden ? "ok-btn" : ""}" id="sessDone" type="button">${passed ? "Забрать опыт" : "Закрыть"}</button>`}
           ${shareBtnHtml}
           ${rematchBtnHtml}
         `, true);
         pane.querySelector("#sessDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
+        const sessRetryBtn = pane.querySelector("#sessRetry");
+        if (sessRetryBtn && retryFn) {
+          sessRetryBtn.onclick = () => { sfx("tap"); haptic("medium"); retryFn(); };
+        }
         const sessShareBtn = pane.querySelector("#sessShare");
         if (sessShareBtn && completeMeta) {
           sessShareBtn.onclick = () => {
@@ -2883,7 +2941,7 @@
             });
             if (ok) triggerPop(btn);
             else triggerShake(btn);
-            finishRound(ok, ok, r.track, ok ? "В точку!" : "Попался на миф", tf.explain);
+            finishRound(ok, ok, r.track, ok ? "В точку!" : "Попался на миф", tf.explain, tf.explainVisual);
           };
         });
         return;
@@ -3024,6 +3082,7 @@
         function formatTrimPhrase(chunks) {
           let txt = chunks.map((c) => c.text).join(" ").trim();
           txt = txt.replace(/[,;:\s—-]+$/, "");
+          txt = txt.replace(/^([a-zа-яё])/i, (m) => m.toUpperCase());
           if (txt && !/[.!?]$/.test(txt)) txt += ".";
           return txt;
         }
@@ -3116,7 +3175,7 @@
             </div>
           `;
           if (!ok) triggerShake(slot);
-          finishRound(ok, ok, r.track, ok ? "В цель!" : "Мимо", sg.explain);
+          finishRound(ok, ok, r.track, ok ? "В цель!" : "Мимо", sg.explain, sg.explainVisual);
         };
         return;
       }
@@ -3129,7 +3188,7 @@
             ${p.cells.map((c) => `<div class="matrix-cell ${c === null ? "missing" : ""}">${GEN.renderCellSvg(c)}</div>`).join("")}
           </div>
           <div class="options-grid-4">
-            ${p.options.map((opt, oi) => `<button class="option-svg-btn" data-opt="${oi}">${GEN.renderCellSvg(opt)}</button>`).join("")}
+            ${p.options.map((opt, oi) => `<button class="option-svg-btn" data-opt="${oi}" aria-label="Вариант ${String.fromCharCode(65 + oi)}">${GEN.renderCellSvg(opt)}</button>`).join("")}
           </div>
         `, slideIn);
         let locked = false;
@@ -3306,7 +3365,7 @@
           });
           if (ok) triggerPop(btn);
           else triggerShake(btn);
-          finishRound(ok, ok, r.track, ok ? "Верно!" : "Разбор", item.explain);
+          finishRound(ok, ok, r.track, ok ? "Верно!" : "Разбор", item.explain, item.explainVisual);
         };
       });
     }
@@ -3341,18 +3400,24 @@
       setComboBadge(0);
       setModalProgress(1, false);
       const sec = Math.max(1, Math.min(60, Math.round((Date.now() - startedAt) / 1000)));
-      let bonusSparks = 5;
+      const passed = hits >= Math.ceil(pool.length * 0.5);
+      let bonusSparks = passed ? 5 : 0;
       const isPerfect = hits === pool.length;
-      if (completeLessonId) {
+      if (passed && completeLessonId) {
         const res = completeCampaignLesson(completeLessonId, isPerfect);
         if (res.perfectBonus) bonusSparks += res.perfectBonus;
       }
-      state.sparks = (state.sparks || 0) + 5;
-      const streakRes = markDailyExerciseDone();
+      if (passed) state.sparks = (state.sparks || 0) + 5;
+      const streakRes = passed ? markDailyExerciseDone() : { extended: false, prevStreak: state.streak, newStreak: state.streak };
       saveState();
-      sfx("win");
-      launchConfetti();
-      haptic("success");
+      if (passed) {
+        sfx("win");
+        launchConfetti();
+        haptic("success");
+      } else {
+        sfx("err");
+        haptic("error");
+      }
 
       const reviewHtml = blitzMistakes.length
         ? `<details class="blitz-review-card">
@@ -3369,17 +3434,21 @@
         : "";
 
       const pane = setModalScene(`
-        ${renderStreakFlameScene(streakRes)}
-        <div class="hero-card">
-          <div class="hero-tag">${isPerfect ? "👑 ЧИСТЫЙ БЛИЦ" : "БЛИЦ ЗАВЕРШЁН"} · +${bonusSparks} ✦</div>
+        ${passed ? renderStreakFlameScene(streakRes) : ""}
+        <div class="hero-card" ${!passed ? 'style="border-color:var(--err);"' : ""}>
+          <div class="hero-tag" ${!passed ? 'style="color:var(--err);"' : ""}>
+            ${passed ? `${isPerfect ? "👑 ЧИСТЫЙ БЛИЦ" : "БЛИЦ ЗАВЕРШЁН"} · +${bonusSparks} ✦` : "НУЖНО ПОТОЧНЕЕ"}
+          </div>
           <div class="big-num">${hits} <span style="font-size:18px;color:var(--text-2);">/ ${pool.length}</span></div>
-          <p class="hero-lead">Максимальное комбо в спринте: <strong>x${maxCombo}</strong>.</p>
+          <p class="hero-lead">${passed ? `Максимальное комбо в спринте: <strong>x${maxCombo}</strong>.` : `Для зачёта блица нужно минимум ${Math.ceil(pool.length * 0.5)}/${pool.length}.`}</p>
         </div>
         ${renderFinaleSpeed(earned, `${hits}/${pool.length}`, `${sec} с`, "ТЕМП")}
         ${reviewHtml}
-        <button class="btn-primary" id="blitzDone" type="button">Забрать опыт</button>
+        ${!passed ? `<button class="btn-primary" id="blitzRetry" type="button">Повторить блиц</button><button class="btn-secondary" id="blitzDone" type="button">Закрыть</button>` : `<button class="btn-primary" id="blitzDone" type="button">Забрать опыт</button>`}
       `, true);
       pane.querySelector("#blitzDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
+      const br = pane.querySelector("#blitzRetry");
+      if (br) br.onclick = () => { sfx("tap"); launchBlitz(completeLessonId); };
     }
 
     function nextCard() {
@@ -3499,29 +3568,39 @@
       if (idx >= rounds.length) {
         setComboBadge(0);
         const sec = ((Date.now() - startedAt) / 1000).toFixed(1);
-        let bonusSparks = 5;
+        const passed = hits >= Math.ceil(rounds.length * 0.5);
+        let bonusSparks = passed ? 5 : 0;
         const isPerfect = hits === rounds.length;
-        if (completeLessonId) {
+        if (passed && completeLessonId) {
           const res = completeCampaignLesson(completeLessonId, isPerfect);
           if (res.perfectBonus) bonusSparks += res.perfectBonus;
         }
-        state.sparks = (state.sparks || 0) + 5;
-        const streakRes = markDailyExerciseDone();
+        if (passed) state.sparks = (state.sparks || 0) + 5;
+        const streakRes = passed ? markDailyExerciseDone() : { extended: false, prevStreak: state.streak, newStreak: state.streak };
         saveState();
-        sfx("win");
-        launchConfetti();
-        haptic("success");
+        if (passed) {
+          sfx("win");
+          launchConfetti();
+          haptic("success");
+        } else {
+          sfx("err");
+          haptic("error");
+        }
         const pane = setModalScene(`
-          ${renderStreakFlameScene(streakRes)}
-          <div class="hero-card">
-            <div class="hero-tag">${isPerfect ? "👑 ИДЕАЛЬНО" : "СКАН ЗАВЕРШЁН"} · +${bonusSparks} ✦</div>
+          ${passed ? renderStreakFlameScene(streakRes) : ""}
+          <div class="hero-card" ${!passed ? 'style="border-color:var(--err);"' : ""}>
+            <div class="hero-tag" ${!passed ? 'style="color:var(--err);"' : ""}>
+              ${passed ? `${isPerfect ? "👑 ИДЕАЛЬНО" : "СКАН ЗАВЕРШЁН"} · +${bonusSparks} ✦` : "НУЖНО ВНИМАТЕЛЬНЕЕ"}
+            </div>
             <div class="big-num">${hits} <span style="font-size:16px;color:var(--text-2);">/ ${rounds.length}</span></div>
-            <p class="hero-lead">Время на 5 сеток — твоя чистая скорость сканирования.</p>
+            <p class="hero-lead">${passed ? "Время на 5 сеток — твоя чистая скорость сканирования." : `Нужно минимум ${Math.ceil(rounds.length * 0.5)}/${rounds.length} верных сеток.`}</p>
           </div>
           ${renderFinaleSpeed(earned, `x${maxCombo}`, `${sec} с`, "КОМБО")}
-          <button class="btn-primary" id="oddDone">Забрать опыт</button>
+          ${!passed ? `<button class="btn-primary" id="oddRetry">Повторить</button><button class="btn-secondary" id="oddDone">Закрыть</button>` : `<button class="btn-primary" id="oddDone">Забрать опыт</button>`}
         `, true);
         pane.querySelector("#oddDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
+        const oddRetryBtn = pane.querySelector("#oddRetry");
+        if (oddRetryBtn) oddRetryBtn.onclick = () => { sfx("tap"); launchOddOneOut(completeLessonId); };
         return;
       }
 
@@ -3586,30 +3665,40 @@
       if (step >= total) {
         const targetsTotal = Math.max(1, hits + misses);
         const accPct = Math.max(0, Math.round(((hits - baitClicks) / targetsTotal) * 100));
-        const xpGain = awardBonusXp("focus", Math.max(15, hits * 5 - baitClicks * 3));
-        let bonusSparks = 5;
-        const isPerfect = baitClicks === 0 && misses === 0;
-        if (completeLessonId) {
+        const passed = hits > 0 && accPct >= 50;
+        const xpGain = awardBonusXp("focus", Math.max(5, hits * 5 - baitClicks * 3));
+        let bonusSparks = passed ? 5 : 0;
+        const isPerfect = passed && baitClicks === 0 && misses === 0;
+        if (passed && completeLessonId) {
           const res = completeCampaignLesson(completeLessonId, isPerfect);
           if (res.perfectBonus) bonusSparks += res.perfectBonus;
         }
-        state.sparks = (state.sparks || 0) + 5;
-        const streakRes = markDailyExerciseDone();
+        if (passed) state.sparks = (state.sparks || 0) + 5;
+        const streakRes = passed ? markDailyExerciseDone() : { extended: false, prevStreak: state.streak, newStreak: state.streak };
         saveState();
-        sfx("win");
-        launchConfetti();
-        haptic("success");
+        if (passed) {
+          sfx("win");
+          launchConfetti();
+          haptic("success");
+        } else {
+          sfx("err");
+          haptic("error");
+        }
         const pane = setModalScene(`
-          ${renderStreakFlameScene(streakRes)}
-          <div class="hero-card">
-            <div class="hero-tag">${isPerfect ? "👑 ЖЕЛЕЗНАЯ ВЫДЕРЖКА" : "ВЫДЕРЖКА"} · +${bonusSparks} ✦</div>
+          ${passed ? renderStreakFlameScene(streakRes) : ""}
+          <div class="hero-card" ${!passed ? 'style="border-color:var(--err);"' : ""}>
+            <div class="hero-tag" ${!passed ? 'style="color:var(--err);"' : ""}>
+              ${passed ? `${isPerfect ? "👑 ЖЕЛЕЗНАЯ ВЫДЕРЖКА" : "ВЫДЕРЖКА"} · +${bonusSparks} ✦` : "ПОТРЕНИРУЙ ВЫДЕРЖКУ"}
+            </div>
             <div class="big-num">${hits} <span style="font-size:16px;color:var(--text-2);">попаданий</span></div>
-            <p class="hero-lead">Срывов на приманку: <strong>${baitClicks}</strong> · Пропусков: <strong>${misses}</strong>.</p>
+            <p class="hero-lead">Срывов на приманку: <strong>${baitClicks}</strong> · Пропусков: <strong>${misses}</strong>${!passed ? " · Нужно ≥ 50% и хотя бы 1 попадание." : "."}</p>
           </div>
           ${renderFinaleAccuracy(xpGain, Math.min(100, accPct), `${baitClicks} срыв.`, true)}
-          <button class="btn-primary" id="abDone">Забрать опыт</button>
+          ${!passed ? `<button class="btn-primary" id="abRetry">Повторить</button><button class="btn-secondary" id="abDone">Закрыть</button>` : `<button class="btn-primary" id="abDone">Забрать опыт</button>`}
         `, true);
         pane.querySelector("#abDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
+        const abRetryBtn = pane.querySelector("#abRetry");
+        if (abRetryBtn) abRetryBtn.onclick = () => { sfx("tap"); launchAntiBait(completeLessonId); };
         return;
       }
 
@@ -3841,13 +3930,57 @@
         <div class="prompt-context" style="margin-bottom:6px;">ТВОЯ КАРТОЧКА В БАТТЛЕ · УР. ${myLvl}</div>
         ${renderBannerArtMini(state.equippedBanner)}
         <div style="font-size:13px;color:var(--text-2);margin-top:8px;line-height:1.4;">
-          Выбери вызов другу по ссылке или подбор соперника уровня <strong>${Math.max(1, myLvl - 2)}–${myLvl + 2}</strong> с его баннером.
+          Введи код от друга, создай новый вызов или подбери соперника уровня <strong>${Math.max(1, myLvl - 2)}–${myLvl + 2}</strong>.
+        </div>
+        <div class="duel-code-form">
+          <input class="duel-code-input" id="duelCodeInput" type="text" placeholder="Код или ссылка от друга" autocomplete="off" spellcheck="false" />
+          <button class="duel-code-btn" id="btnDuelAcceptCode" type="button">Принять</button>
         </div>
       </div>
       <div id="duelHubStatus"></div>
       <button class="btn-primary" id="btnDuelFindMatch" type="button">⚔️ Найти соперника (Ур. ${myLvl} ± 2)</button>
       <button class="btn-secondary" id="btnDuelNewFriend" type="button">🔗 Бросить вызов другу (новый код)</button>
     `, false);
+
+    const statusBox = pane.querySelector("#duelHubStatus");
+    const codeInput = pane.querySelector("#duelCodeInput");
+    const acceptCodeBtn = pane.querySelector("#btnDuelAcceptCode");
+
+    function extractDuelToken(raw) {
+      let val = String(raw || "").trim();
+      if (!val) return "";
+      const saMatch = /startapp=duel_([^&\s]+)/i.exec(val);
+      if (saMatch) val = decodeURIComponent(saMatch[1]);
+      else {
+        const qMatch = /[?&]duel=([^&\s]+)/i.exec(val);
+        if (qMatch) val = decodeURIComponent(qMatch[1]);
+      }
+      if (/^[a-z0-9]{4,12}(?:-[0-5]-[0-9]{1,4}(?:-[0-9]{1,3}-[0-9]{1,2})?)?$/i.test(val)) {
+        return val;
+      }
+      return "";
+    }
+
+    const submitManualCode = () => {
+      const token = extractDuelToken(codeInput.value);
+      if (!token) {
+        sfx("err");
+        haptic("error");
+        statusBox.innerHTML = `
+          <div class="card" style="border-color:var(--err);padding:10px 12px;">
+            <div style="font-size:12.5px;color:var(--err);line-height:1.4;">
+              Неверный формат. Вставь код (например, <code>5ur3r9b</code>) или полную ссылку на дуэль от друга.
+            </div>
+          </div>
+        `;
+        return;
+      }
+      sfx("tap");
+      haptic("medium");
+      launchDuel(token);
+    };
+    acceptCodeBtn.onclick = submitManualCode;
+    codeInput.addEventListener("keydown", (e) => { if (e.key === "Enter") submitManualCode(); });
 
     pane.querySelector("#btnDuelNewFriend").onclick = () => {
       sfx("tap");
@@ -3856,7 +3989,6 @@
     };
 
     const findBtn = pane.querySelector("#btnDuelFindMatch");
-    const statusBox = pane.querySelector("#duelHubStatus");
     findBtn.onclick = async () => {
       sfx("tap");
       haptic("light");
@@ -4357,10 +4489,14 @@
         saveState();
         trackEvent("module_jump", { to: targetMod, score: stats.correctCount });
         showToast(`🔓 Модуль ${targetMod} (${modMeta.title}) открыт!`);
-      } else {
-        showToast(`Набрано ${stats.correctCount}/5 — для перехода нужно 4/5`);
+        return { passed: true };
       }
-      return null;
+      return {
+        passed: false,
+        failTag: "ТЕСТ НЕ СДАН",
+        failSub: `Набрано ${stats.correctCount}/5 — для перехода в Модуль ${targetMod} нужно минимум 4/5.`,
+        retryFn: () => launchPlacementTest(targetMod)
+      };
     });
   }
 
@@ -4391,7 +4527,7 @@
 
     const intro = setModalScene(`
       <div class="prompt-card">
-        <p class="prompt-main">Отмечай совпадение позиции или звука ровно <strong>${N} шаг(а) назад</strong>. Тренирует концентрацию внимания.</p>
+        <p class="prompt-main">Сравнивай текущую позицию или звук с тем, что было ровно <strong>${N} ${pluralRu(N, "шаг", "шага", "шагов")} назад</strong>. Первые ${N} ${pluralRu(N, "шаг", "шага", "шагов")} только запоминай.</p>
         <label class="nback-toggle-row">
           <input type="checkbox" id="nbLettersToggle" ${showLetters ? "checked" : ""} />
           <span>Показывать буквы на клетках (подсказка без звука)</span>
@@ -4445,35 +4581,45 @@
           const hits = posHits + audHits;
           const errs = posErr + audErr;
           const acc = targets > 0 ? Math.max(0, Math.round(((hits - errs * 0.5) / targets) * 100)) : 100;
+          const passed = acc >= 50 && hits > 0;
           let msg = `Уровень остаётся ${N}-Back.`;
           if (acc >= 80 && N < 4) { state.nbackLevel = N + 1; msg = `Точность ${acc}% — следующий запуск будет ${N + 1}-Back.`; }
           else if (acc < 45 && N > 1) { state.nbackLevel = N - 1; msg = `Точность ${acc}% — снизили до ${N - 1}-Back.`; }
 
-          const xpGain = awardBonusXp("focus", Math.max(15, hits * 6));
-          let bonusSparks = 5;
-          const isPerfect = acc === 100;
-          if (completeLessonId) {
+          const xpGain = awardBonusXp("focus", Math.max(5, hits * 6));
+          let bonusSparks = passed ? 5 : 0;
+          const isPerfect = passed && acc === 100;
+          if (passed && completeLessonId) {
             const res = completeCampaignLesson(completeLessonId, isPerfect);
             if (res.perfectBonus) bonusSparks += res.perfectBonus;
           }
-          state.sparks = (state.sparks || 0) + 5;
-          const streakRes = markDailyExerciseDone();
+          if (passed) state.sparks = (state.sparks || 0) + 5;
+          const streakRes = passed ? markDailyExerciseDone() : { extended: false, prevStreak: state.streak, newStreak: state.streak };
           saveState();
-          sfx("win");
-          launchConfetti();
-          haptic("success");
+          if (passed) {
+            sfx("win");
+            launchConfetti();
+            haptic("success");
+          } else {
+            sfx("err");
+            haptic("error");
+          }
 
           const fin = setModalScene(`
-            ${renderStreakFlameScene(streakRes)}
-            <div class="hero-card">
-              <div class="hero-tag">DUAL ${N}-BACK ЗАВЕРШЁН · +${bonusSparks} ✦</div>
+            ${passed ? renderStreakFlameScene(streakRes) : ""}
+            <div class="hero-card" ${!passed ? 'style="border-color:var(--err);"' : ""}>
+              <div class="hero-tag" ${!passed ? 'style="color:var(--err);"' : ""}>
+                ${passed ? `DUAL ${N}-BACK ЗАВЕРШЁН · +${bonusSparks} ✦` : `НУЖНО ХОТЯ БЫ 50%`}
+              </div>
               <div class="big-num">${hits} <span style="font-size:16px;color:var(--text-2);">попаданий</span></div>
               <p class="hero-lead">Ошибок: ${errs}. ${msg}</p>
             </div>
             ${renderFinaleAccuracy(xpGain, Math.min(100, acc), `Lvl ${N}`, true)}
-            <button class="btn-primary" id="nbDone">Забрать опыт</button>
+            ${!passed ? `<button class="btn-primary" id="nbRetry">Повторить</button><button class="btn-secondary" id="nbDone">Закрыть</button>` : `<button class="btn-primary" id="nbDone">Забрать опыт</button>`}
           `, true);
           fin.querySelector("#nbDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
+          const nbRetryBtn = fin.querySelector("#nbRetry");
+          if (nbRetryBtn) nbRetryBtn.onclick = () => { sfx("tap"); launchNBack(completeLessonId); };
           return;
         }
 
@@ -4481,8 +4627,8 @@
         bPos.classList.remove("flash-ok", "flash-err");
         bAud.classList.remove("flash-ok", "flash-err");
         boardPane.querySelector("#nbProg").textContent = step < N
-          ? `Шаг ${step + 1}/${totalSteps} · запоминай`
-          : `Шаг ${step + 1}/${totalSteps} · сравни с ${N} назад`;
+          ? `Шаг ${step + 1}/${totalSteps} · запоминай (сравнение с шага ${N + 1})`
+          : `Шаг ${step + 1}/${totalSteps} · сравни на ${N} ${pluralRu(N, "шаг", "шага", "шагов")} назад`;
 
         for (let i = 0; i < 9; i++) {
           const c = boardPane.querySelector(`#nbCell${i}`);
@@ -4537,7 +4683,7 @@
               : "Запомни порядок вспышек на сетке и повтори его касаниями."}
           </p>
         </div>
-        <button class="btn-primary" id="corsiStart" type="button">Начать со 3 плиток</button>
+        <button class="btn-primary" id="corsiStart" type="button">Начать ${len === 2 ? "со 2" : `с ${len}`} плиток</button>
       `, false);
       pane.querySelector("#cModeDirect").onclick = () => { sfx("tap"); reverseMode = false; renderIntro(); };
       pane.querySelector("#cModeRev").onclick = () => { sfx("tap"); reverseMode = true; renderIntro(); };
@@ -4562,7 +4708,7 @@
           <div class="hero-tag" ${isNewRec ? 'style="color:var(--gold);"' : ""}>
             ${isNewRec ? "👑 НОВЫЙ РЕКОРД" : "СВЕТЛЯЧОК ЗАВЕРШЁН"} · +5 ✦
           </div>
-          <div class="big-num">${bestCleared} <span style="font-size:16px;color:var(--text-2);">плиток подряд</span></div>
+          <div class="big-num">${bestCleared} <span style="font-size:16px;color:var(--text-2);">${pluralRu(bestCleared, "плитка", "плитки", "плиток")} подряд</span></div>
           <p class="hero-lead">${reverseMode ? "Обратный режим" : "Прямой режим"} · Личный рекорд: <strong>${state.records[recKey]} пл.</strong></p>
         </div>
         ${renderFinaleAccuracy(xpGain, Math.min(100, Math.round((bestCleared / 9) * 100)), reverseMode ? "N→1" : "1→N", true)}
@@ -4709,7 +4855,7 @@
           <div class="big-num">${score} <span style="font-size:16px;color:var(--text-2);">очков</span></div>
           <p class="hero-lead">Точность: ${hits}/${total} (${acc}%)${avgSwitch ? ` · Средний ответ при смене правила: ${avgSwitch} мс` : ""}.</p>
         </div>
-        ${renderFinaleAccuracy(xpGain, acc, `${state.records.stroopScore} очк.`, true)}
+        ${renderFinaleAccuracy(xpGain, acc, `${score} очк.`, true, "ОЧКИ")}
         <div style="display:flex;flex-direction:column;gap:8px;width:100%;">
           <button class="btn-primary" id="stDone" type="button">Забрать опыт</button>
           <button class="btn-secondary" id="stRetry" type="button">Ещё заход</button>
@@ -4801,6 +4947,7 @@
   // --- 10. Schulte / Gorbov Peripheral Scan ("Шульте / Горбов") ---
   function launchSchulte() {
     let mode = "5"; // "4" | "5" | "gorbov"
+    let dimDone = false;
     let clockIv = null;
     openModal("ПЕРИФЕРИЙНЫЙ СКАН", "Таблица Шульте", false);
 
@@ -4812,6 +4959,7 @@
 
     function renderIntro() {
       const rec = mode === "4" ? state.records.schulte4Ms : mode === "5" ? state.records.schulte5Ms : state.records.gorbovMs;
+      if (mode !== "gorbov") dimDone = true;
       const pane = setModalScene(`
         <div class="prompt-card">
           <div class="prompt-context" style="margin-bottom:6px;">РЕКОРД РЕЖИМА: ${fmtRec(rec)}</div>
@@ -4822,15 +4970,23 @@
           </div>
           <p class="prompt-main" style="margin:0;">
             ${mode === "gorbov"
-              ? "Чередуй два ряда на одной сетке: <strong>чёрные 1→8 вверх</strong> и <strong>красные 8→1 вниз</strong> (Ч1 → К8 → Ч2 → К7…)."
-              : "Удерживай взгляд ближе к центру сетки и быстро находи числа по порядку от 1 до " + (mode === "4" ? "16" : "25") + "."}
+              ? "Чередуй два ряда на одной сетке: <strong>чёрные 1→8 вверх</strong> и <strong>красные 8→1 вниз</strong> (Ч1 → К8 → Ч2 → К7…). За ошибку +2 с."
+              : "Удерживай взгляд ближе к центру сетки и быстро находи числа по порядку от 1 до " + (mode === "4" ? "16" : "25") + ". За ошибку +2 с."}
           </p>
+          ${mode === "gorbov" ? `
+            <label class="schulte-hint-row">
+              <input type="checkbox" id="scDimToggle" ${dimDone ? "checked" : ""} />
+              <span>Для новичков: затемнять уже нажатые клетки</span>
+            </label>
+          ` : ""}
         </div>
         <button class="btn-primary" id="schulteStart" type="button">Запустить таблицу</button>
       `, false);
-      pane.querySelector("#scM4").onclick = () => { sfx("tap"); mode = "4"; renderIntro(); };
-      pane.querySelector("#scM5").onclick = () => { sfx("tap"); mode = "5"; renderIntro(); };
-      pane.querySelector("#scMG").onclick = () => { sfx("tap"); mode = "gorbov"; renderIntro(); };
+      pane.querySelector("#scM4").onclick = () => { sfx("tap"); mode = "4"; dimDone = true; renderIntro(); };
+      pane.querySelector("#scM5").onclick = () => { sfx("tap"); mode = "5"; dimDone = true; renderIntro(); };
+      pane.querySelector("#scMG").onclick = () => { sfx("tap"); mode = "gorbov"; dimDone = false; renderIntro(); };
+      const dt = pane.querySelector("#scDimToggle");
+      if (dt) dt.onchange = (e) => { dimDone = !!e.target.checked; };
       pane.querySelector("#schulteStart").onclick = () => { getAudioCtx(); sfx("tap"); startBoard(); };
     }
 
@@ -4897,7 +5053,7 @@
       updateTarget();
 
       clockIv = regInterval(() => {
-        const s = ((performance.now() - startAt) / 1000).toFixed(1);
+        const s = (((performance.now() - startAt) + mistakes * 2000) / 1000).toFixed(1);
         if (clockEl) clockEl.textContent = `${s} с`;
       }, 100);
 
@@ -4908,14 +5064,20 @@
           const t = targets[step];
           if (!t) return;
           if (cell.n === t.n && cell.col === t.col) {
-            btn.classList.add("done-cell");
-            btn.disabled = true;
+            if (dimDone) {
+              btn.classList.add("done-cell");
+              btn.disabled = true;
+            } else {
+              triggerPop(btn);
+            }
             if (state.soundEnabled) playTone(380 + step * 18, 42, "sine", 0.055, 0);
             haptic("light");
             step += 1;
             if (step >= targets.length) {
               stopClock();
-              const totalMs = Math.max(500, Math.round(performance.now() - startAt));
+              const penaltyMs = mistakes * 2000;
+              const rawMs = Math.max(500, Math.round(performance.now() - startAt));
+              const totalMs = rawMs + penaltyMs;
               const recKey = mode === "4" ? "schulte4Ms" : mode === "5" ? "schulte5Ms" : "gorbovMs";
               const prevBest = state.records[recKey] || 0;
               const isNewRec = !prevBest || totalMs < prevBest;
@@ -4934,7 +5096,7 @@
                     ${isNewRec ? "👑 НОВЫЙ РЕКОРД" : "ТАБЛИЦА ПРОЙДЕНА"} · +5 ✦
                   </div>
                   <div class="big-num">${(totalMs / 1000).toFixed(1)} <span style="font-size:18px;color:var(--text-2);">сек</span></div>
-                  <p class="hero-lead">Ошибочных нажатий: <strong>${mistakes}</strong> · Рекорд: <strong>${(state.records[recKey] / 1000).toFixed(1)} с</strong>.</p>
+                  <p class="hero-lead">Ошибок: <strong>${mistakes}</strong>${penaltyMs ? ` (+${mistakes * 2} с штраф)` : ""} · Рекорд: <strong>${(state.records[recKey] / 1000).toFixed(1)} с</strong>.</p>
                 </div>
                 ${renderFinaleSpeed(xpGain, `${targets.length}/${targets.length}`, `${(totalMs / 1000).toFixed(1)} с`, "СКОРОСТЬ")}
                 <div style="display:flex;flex-direction:column;gap:8px;width:100%;">

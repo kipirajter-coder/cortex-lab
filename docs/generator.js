@@ -203,7 +203,7 @@
     const { options, correct } = buildUniqueOptions(rng, answer, pool);
     return {
       title: "Сдвиг точки и диагональ",
-      rule: `Точка сдвигается по углам ${step === 1 ? "по часовой" : "против часовой"} стрелки, а центральная черта чередуется.`,
+      rule: `Точка сдвигается по углам ${step === 1 ? "по часовой стрелке" : "против часовой стрелки"}, а центральная черта чередуется.`,
       cells,
       options,
       correct
@@ -577,11 +577,11 @@
         prompt: `Товар стоит ${formatRub(price)}. Сначала скидка ${d1}%, а на кассе добавляют ещё −${d2}% от новой цены. Выставь итоговую сумму:`,
         min,
         max,
-        step: 100,
-        initial: Math.round(price * (1 - (d1 + d2) / 100) / 100) * 100,
+        step: 5,
+        initial: Math.round(price * (1 - (d1 + d2) / 100) / 5) * 5,
         unit: " ₽",
         answer: ans,
-        tolerance: 150,
+        tolerance: 125,
         explain: `После −${d1}% цена снижается до ${formatRub(after1)}. Затем −${d2}% берут уже от ${formatRub(after1)} — выходит ${formatRub(ans)}.`,
         visual: { type: "flow", steps: [{ val: formatRub(price), sub: "Старт" }, { val: formatRub(after1), sub: `−${d1}%` }, { val: "?", sub: `−${d2}% от ${formatRub(after1)}`, accent: true }] }
       };
@@ -663,7 +663,7 @@
         answer: ans,
         tolerance: 3,
         explain: `Прибыль ${formatRub(markup * 10)} делят на цену продажи ${formatRub(1000 + markup * 10)}, а не на закупку. Маржа выходит ${ans}%, а не ${markup}%.`,
-        visual: { type: "bars", rows: [{ label: "Закупка", text: "1 000 ₽", pct: 100 - ans }, { label: "Прибыль в цене", text: `${ans}%`, pct: ans, accent: true }] }
+        explainVisual: { type: "bars", rows: [{ label: "Закупка", text: "1 000 ₽", pct: 100 - ans }, { label: "Прибыль в цене", text: `${ans}%`, pct: ans, accent: true }] }
       };
     }
 
@@ -683,7 +683,7 @@
         answer: ans,
         tolerance: 1,
         explain: `По правилу 72: 72 ÷ ${rate} = ${ans} лет. Обычное деление 100 на ${rate} завышает срок, потому что каждый год процент идёт на накопленный прирост.`,
-        visual: { type: "flow", steps: [{ val: "1×", sub: "Старт" }, { val: `+${rate}%`, sub: "в год", accent: true }, { val: "2×", sub: "год ?", ok: true }] }
+        visual: { type: "flow", steps: [{ val: "1×", sub: "Старт" }, { val: `+${rate}%`, sub: "в год", accent: true }, { val: "2×", sub: "через ? л." }] }
       };
     }
 

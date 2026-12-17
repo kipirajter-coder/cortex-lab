@@ -19,7 +19,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Процентное падение и отскок посчитал точно.",
       explain: "Допустим, было 1 000 ₽. После падения на 50% осталось 500 ₽. Рост на 50% от 500 ₽ добавляет только 250 ₽ — итого 750 ₽, на 25% ниже старта.",
-      visual: { type: "flow", steps: [{ val: "100%", sub: "Старт" }, { val: "50%", sub: "−50%", err: true }, { val: "?", sub: "+50% от остатка", accent: true }] }
+      explainVisual: { type: "flow", steps: [{ val: "100%", sub: "Старт" }, { val: "50%", sub: "−50%", err: true }, { val: "?", sub: "+50% от остатка", accent: true }] }
     },
     {
       id: "calc-3",
@@ -104,7 +104,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Эффект приманки в меню увидел сразу.",
       explain: "Средний тариф почти в цену большого — это «приманка». На его фоне большой стакан кажется выгодной сделкой, и средний чек растёт.",
-      visual: { type: "bars", rows: [{ label: "200 мл", text: "180 ₽", pct: 50 }, { label: "300 мл", text: "290 ₽", pct: 95, accent: true }, { label: "400 мл", text: "300 ₽", pct: 100, ok: true }] }
+      explainVisual: { type: "bars", rows: [{ label: "200 мл", text: "180 ₽", pct: 50 }, { label: "300 мл", text: "290 ₽", pct: 95, accent: true }, { label: "400 мл", text: "300 ₽", pct: 100, ok: true }] }
     },
     {
       id: "calc-10",
@@ -226,7 +226,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Разницу между наценкой и маржой поймал.",
       explain: "Прибыль 1 000 ₽ делится на цену продажи 3 000 ₽: 1 000 / 3 000 ≈ 33.3% (наценка 50% ≠ марже 50%).",
-      visual: { type: "bars", rows: [{ label: "Закупка", text: "2 000 ₽", pct: 67 }, { label: "Прибыль в чеке", text: "1 000 ₽ (33%)", pct: 33, accent: true }] }
+      explainVisual: { type: "bars", rows: [{ label: "Закупка", text: "2 000 ₽", pct: 67 }, { label: "Прибыль в чеке", text: "1 000 ₽ (33%)", pct: 33, accent: true }] }
     },
     {
       id: "calc-19",
@@ -253,7 +253,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Удвоение по правилу 72 оценил точно.",
       explain: "Быстрая оценка: 72 / 12 = 6 лет (1.12 в 6-й степени = 1.97). Без этого часто делят 100 на 12 и ошибаются.",
-      visual: { type: "flow", steps: [{ val: "1.0×", sub: "Старт" }, { val: "+12%/год", sub: "сложный рост", accent: true }, { val: "≈ 2.0×", sub: "год ?", ok: true }] }
+      explainVisual: { type: "flow", steps: [{ val: "1.0×", sub: "Старт" }, { val: "+12%/год", sub: "сложный рост", accent: true }, { val: "≈ 2.0×", sub: "год ?", ok: true }] }
     },
     {
       id: "calc-21",
@@ -269,7 +269,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Процент от разной базы сравнил чисто.",
       explain: "10 мин от 40 — это −25%, а 10 мин от 60 — около −16.7%. Одинаковый выигрыш в минутах даёт разную долю.",
-      visual: { type: "bars", rows: [{ label: "Сборка", text: "−10 мин от 40", pct: 25, ok: true }, { label: "Доставка", text: "−10 мин от 60", pct: 17, accent: true }] }
+      explainVisual: { type: "bars", rows: [{ label: "Сборка", text: "−10 мин от 40", pct: 25, ok: true }, { label: "Доставка", text: "−10 мин от 60", pct: 17, accent: true }] }
     },
     {
       id: "calc-22",
@@ -320,7 +320,7 @@ window.CORTEX_DATA = {
       correct: 0,
       passLine: "Громкие проценты в рекламе не обманули.",
       explain: "Маркетологи делят 1% на 2% и получают «снижение вдвое (50%)», хотя по факту помогло всего 1 человеку из сотни.",
-      visual: { type: "bars", rows: [{ label: "Контроль (из 100)", text: "2 выгорели", pct: 40, err: true }, { label: "С курсом (из 100)", text: "1 выгорел (−50%!)", pct: 20, accent: true }] }
+      explainVisual: { type: "bars", rows: [{ label: "Контроль (из 100)", text: "2 выгорели", pct: 40, err: true }, { label: "С курсом (из 100)", text: "1 выгорел (−50%!)", pct: 20, accent: true }] }
     },
     {
       id: "fact-3",
@@ -400,7 +400,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Подбор удобных дат проверил правильно.",
       explain: "Это «вишнёвый выбор» дат: если взять дно падения за старт и пик за финиш, даже убыточный за год актив можно показать с огромным плюсом.",
-      visual: { type: "flow", steps: [{ val: "Дно", sub: "Выбранный старт" }, { val: "+64%", sub: "Отрезок скрина", ok: true }, { val: "?", sub: "Что до и после", err: true }] }
+      explainVisual: { type: "flow", steps: [{ val: "Дно", sub: "Выбранный старт" }, { val: "+64%", sub: "Отрезок скрина", ok: true }, { val: "?", sub: "Что до и после", err: true }] }
     },
     {
       id: "fact-8",
@@ -416,7 +416,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Перекос аудитории в опросе увидел.",
       explain: "Аудитория канала про технологии уже интересуется ИИ. Переносить её ответы на всех жителей страны — грубая ошибка выборки.",
-      visual: { type: "bars", rows: [{ label: "Подписчики техноканала", text: "89% с ИИ", pct: 89, accent: true }, { label: "Все жители страны", text: "не опрошены", pct: 24 }] }
+      explainVisual: { type: "bars", rows: [{ label: "Подписчики техноканала", text: "89% с ИИ", pct: 89, accent: true }, { label: "Все жители страны", text: "не опрошены", pct: 24 }] }
     },
     {
       id: "fact-9",
@@ -448,7 +448,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Ошибку «после — значит из-за» увидел.",
       explain: "«После» не означает «вследствие». Обычные состояния (простуда, лёгкий ожог, спад настроения) часто проходят сами за пару дней.",
-      visual: { type: "flow", steps: [{ val: "Пн", sub: "ожог" }, { val: "Крем", sub: "реклама", accent: true }, { val: "Чт", sub: "прошло", ok: true }] }
+      explainVisual: { type: "flow", steps: [{ val: "Пн", sub: "ожог" }, { val: "Крем", sub: "реклама", accent: true }, { val: "Чт", sub: "прошло", ok: true }] }
     },
     {
       id: "fact-11",
@@ -464,7 +464,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Уловку с ростом с нуля заметил.",
       explain: "Эффект низкой базы: рост с 1 до 4 штук формально равен +300%, но в деньгах и масштабе это всё ещё 4 продажи.",
-      visual: { type: "bars", rows: [{ label: "Прошлая нед.", text: "1 шт.", pct: 18 }, { label: "Эта нед. (+300%!)", text: "4 шт.", pct: 72, accent: true }] }
+      explainVisual: { type: "bars", rows: [{ label: "Прошлая нед.", text: "1 шт.", pct: 18 }, { label: "Эта нед. (+300%!)", text: "4 шт.", pct: 72, accent: true }] }
     },
     {
       id: "fact-12",
@@ -496,7 +496,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Перекос средней цифры заметил.",
       explain: "Если из расчёта выпадают ушедшие или фанаты ходят почти каждый день, среднее значение не отражает поведение обычного клиента.",
-      visual: { type: "bars", rows: [{ label: "Половина новичков", text: "ушли за 10 дн.", pct: 15, err: true }, { label: "Фанаты зала", text: "6–7 раз/нед.", pct: 92, accent: true }, { label: "«Среднее» в отчёте", text: "4 раза/нед.", pct: 58 }] }
+      explainVisual: { type: "bars", rows: [{ label: "Половина новичков", text: "ушли за 10 дн.", pct: 15, err: true }, { label: "Фанаты зала", text: "6–7 раз/нед.", pct: 92, accent: true }, { label: "«Среднее» в отчёте", text: "4 раза/нед.", pct: 58 }] }
     },
     {
       id: "fact-14",
@@ -512,7 +512,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Откат к среднему распознал точно.",
       explain: "После редкого рекорда или резкого провала следующий результат почти всегда ближе к привычному среднему — независимо от крика или похвалы.",
-      visual: { type: "flow", steps: [{ val: "Провал", sub: "редкое дно", err: true }, { val: "Крик", sub: "тренера", accent: true }, { val: "Обычный", sub: "матч", ok: true }] }
+      explainVisual: { type: "flow", steps: [{ val: "Провал", sub: "редкое дно", err: true }, { val: "Крик", sub: "тренера", accent: true }, { val: "Обычный", sub: "матч", ok: true }] }
     },
     {
       id: "fact-15",
@@ -563,7 +563,7 @@ window.CORTEX_DATA = {
       correct: 0,
       passLine: "Парадокс Симпсона разобрал безошибочно.",
       explain: "Когда один метод тестируют в основном на сложных пациентах, а второй — на лёгких, общая средняя переворачивает картину (парадокс Симпсона).",
-      visual: { type: "bars", rows: [{ label: "Лёгкие: А vs Б", text: "90% > 85%", pct: 90, ok: true }, { label: "Тяжёлые: А vs Б", text: "40% > 30%", pct: 40, accent: true }, { label: "Смешали доли →", text: "перекос веса", pct: 62, err: true }] }
+      explainVisual: { type: "bars", rows: [{ label: "Лёгкие: А vs Б", text: "90% > 85%", pct: 90, ok: true }, { label: "Тяжёлые: А vs Б", text: "40% > 30%", pct: 40, accent: true }, { label: "Смешали доли →", text: "перекос веса", pct: 62, err: true }] }
     },
     {
       id: "fact-18",
@@ -580,7 +580,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Смещение публикаций увидел сразу.",
       explain: "Журналы редко печатают итог «ничего не изменилось». Из 20 случайных попыток 1–3 статистически выглядят как «успех» (publication bias).",
-      visual: { type: "dot-grid", total: 19, bad: 3, fp: 0, badLbl: "3 вышли в печать", fpLbl: "16 «нулей» в столе" }
+      explainVisual: { type: "dot-grid", total: 19, bad: 3, fp: 0, badLbl: "3 вышли в печать", fpLbl: "16 «нулей» в столе" }
     },
     {
       id: "fact-19",
@@ -597,7 +597,7 @@ window.CORTEX_DATA = {
       correct: 0,
       passLine: "Ценовой якорь не сбил тебя с толку.",
       explain: "Несуществующая старая цена служит «якорем» — мозг оценивает выгоду 49 000 ₽, а не реальную ценность курса за 19 900 ₽.",
-      visual: { type: "scale", left: "69 000 ₽ (выдумано)", leftSub: "якорь внимания", mid: "→", right: "19 900 ₽", rightSub: "кажется «даром»" }
+      explainVisual: { type: "scale", left: "69 000 ₽ (выдумано)", leftSub: "якорь внимания", mid: "→", right: "19 900 ₽", rightSub: "кажется «даром»" }
     },
     {
       id: "fact-20",
@@ -614,7 +614,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Декоративную точность цифр распознал.",
       explain: "Если погрешность метода равна ±9%, два знака после запятой (14.37%) — это иллюзия надёжного расчёта без реальной опоры.",
-      visual: { type: "scale", left: "14.37%", leftSub: "видимость точности", mid: "vs", right: "±9%", rightSub: "реальный разброс" }
+      explainVisual: { type: "scale", left: "14.37%", leftSub: "видимость точности", mid: "vs", right: "±9%", rightSub: "реальный разброс" }
     },
     {
       id: "fact-21",
@@ -631,7 +631,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Эффект Барнума не провёл тебя.",
       explain: "Общие двойственные формулы («бываете строги, но в глубине мягки») мозг сам наполняет личными воспоминаниями — так работают гороскопы и часть онлайн-тестов.",
-      visual: { type: "scale", left: "Размытый тезис", leftSub: "подходит 90% людей", mid: "→", right: "«Это про меня»", rightSub: "додумывание памяти" }
+      explainVisual: { type: "scale", left: "Размытый тезис", leftSub: "подходит 90% людей", mid: "→", right: "«Это про меня»", rightSub: "додумывание памяти" }
     },
     {
       id: "fact-22",
@@ -648,7 +648,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Смещение самоотбора в отзывах увидел.",
       explain: "Большинство довольных «на четвёрку» клиентов просто закрывают страницу. В отзывы добровольно приходят крайние эмоции — это смещение самоотбора.",
-      visual: { type: "bars", rows: [{ label: "Восторг 5★ / Злость 1★", text: "пишут активно", pct: 86, accent: true }, { label: "Обычные 3★–4★", text: "молчат", pct: 18 }] }
+      explainVisual: { type: "bars", rows: [{ label: "Восторг 5★ / Злость 1★", text: "пишут активно", pct: 86, accent: true }, { label: "Обычные 3★–4★", text: "молчат", pct: 18 }] }
     },
     {
       id: "fact-23",
@@ -665,7 +665,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Смешанные факторы отделил чисто.",
       explain: "Без контрольной группы или отсечения по регионам невозможно честно отделить вклад рекламы от скидок и сезонного спроса.",
-      visual: { type: "flow", steps: [{ val: "Скидки + Сезон", sub: "фоновый рост" }, { val: "Баннер", sub: "один из факторов", accent: true }, { val: "Выручка ×2", sub: "приписали ему", err: true }] }
+      explainVisual: { type: "flow", steps: [{ val: "Скидки + Сезон", sub: "фоновый рост" }, { val: "Баннер", sub: "один из факторов", accent: true }, { val: "Выручка ×2", sub: "приписали ему", err: true }] }
     },
     {
       id: "fact-24",
@@ -682,7 +682,7 @@ window.CORTEX_DATA = {
       correct: 0,
       passLine: "Оптический зум на шуме поймал.",
       explain: "На отрезке в 2–3 дня любое случайное колебание выглядит как обвал или взлёт. Реальный тренд виден только на длинной дистанции.",
-      visual: { type: "scale", left: "3 дня (зум)", leftSub: "кажется обвалом", mid: "vs", right: "12 месяцев", rightSub: "обычный коридор" }
+      explainVisual: { type: "scale", left: "3 дня (зум)", leftSub: "кажется обвалом", mid: "vs", right: "12 месяцев", rightSub: "обычный коридор" }
     },
     {
       id: "fact-25",
@@ -699,7 +699,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Разницу дозировок заметил сразу.",
       explain: "Почти любая громкая новость про «продукт продлевает жизнь» строится на сверхконцентратах в пробирке или на животных, недостижимых с обычной едой.",
-      visual: { type: "scale", left: "Опыт на мышах", leftSub: "чистый экстракт", mid: "≠", right: "1 чашка чая", rightSub: "нужно ×40 в день" }
+      explainVisual: { type: "scale", left: "Опыт на мышах", leftSub: "чистый экстракт", mid: "≠", right: "1 чашка чая", rightSub: "нужно ×40 в день" }
     },
     {
       id: "fact-26",
@@ -716,7 +716,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Абсолютный сдвиг от «в разы» отделил.",
       explain: "Рост с 1% до 2% — это +100% относительно старого процента, но лишь +1 процентный пункт в реальной работе сервиса.",
-      visual: { type: "bars", rows: [{ label: "Стало без сбоя", text: "98 из 100", pct: 98, ok: true }, { label: "Прибавка сбоев", text: "+1 на сотню", pct: 6, err: true }] }
+      explainVisual: { type: "bars", rows: [{ label: "Стало без сбоя", text: "98 из 100", pct: 98, ok: true }, { label: "Прибавка сбоев", text: "+1 на сотню", pct: 6, err: true }] }
     },
     {
       id: "fact-27",
@@ -733,7 +733,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Предвзятость подтверждения увидел.",
       explain: "Предвзятость подтверждения (confirmation bias) заставляет отфильтровывать неудобные аргументы. Защита — специально искать хотя бы 2 сильных довода против.",
-      visual: { type: "scale", left: "Только «за»", leftSub: "читает и верит", mid: "✕", right: "Доводы «против»", rightSub: "сразу отбрасывает" }
+      explainVisual: { type: "scale", left: "Только «за»", leftSub: "читает и верит", mid: "✕", right: "Доводы «против»", rightSub: "сразу отбрасывает" }
     },
     {
       id: "fact-28",
@@ -750,7 +750,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Подмену абсолюта на долю распознал.",
       explain: "В мегаполисе с 15 млн жителей почти любой абсолютный счётчик больше, чем в городе на 500 тыс. Шанс показывает только доля на жителя.",
-      visual: { type: "scale", left: "15 млн жителей", leftSub: "много всего по сумме", mid: "÷", right: "Доля на 1 000", rightSub: "реальный шанс" }
+      explainVisual: { type: "scale", left: "15 млн жителей", leftSub: "много всего по сумме", mid: "÷", right: "Доля на 1 000", rightSub: "реальный шанс" }
     }
   ],
 
@@ -868,7 +868,7 @@ window.CORTEX_DATA = {
       correct: 0,
       passLine: "Значение «нивелировать» выбрано точно.",
       explain: "Нивелировать — сгладить, свести разницу к нулю. Эскалировать — обострять. Дублировать — повторять. Форсировать — резко ускорять.",
-      visual: { type: "bars", rows: [{ label: "Доставка", text: "выросла (+)", pct: 74, err: true }, { label: "Скидка", text: "уравновесила (−)", pct: 70, ok: true }, { label: "Итоговый чек", text: "почти без сдвига", pct: 40 }] }
+      explainVisual: { type: "bars", rows: [{ label: "Доставка", text: "выросла (+)", pct: 74, err: true }, { label: "Скидка", text: "уравновесила (−)", pct: 70, ok: true }, { label: "Итоговый чек", text: "почти без сдвига", pct: 40 }] }
     },
     {
       id: "sp-10",
@@ -928,7 +928,7 @@ window.CORTEX_DATA = {
       correct: 0,
       passLine: "Значение слова определено точно.",
       explain: "Дискредитировать — подорвать доверие. Модернизировать — обновить. Делегировать — передать задачу. Регламентировать — закрепить правилами.",
-      visual: { type: "flow", steps: [{ val: "Слова", sub: "на встрече" }, { val: "Глагол (?)", sub: "подрыв веры", err: true }, { val: "Доверие", sub: "с нуля" }] }
+      explainVisual: { type: "flow", steps: [{ val: "Слова", sub: "на встрече" }, { val: "Глагол (?)", sub: "подрыв веры", err: true }, { val: "Доверие", sub: "с нуля" }] }
     },
     {
       id: "sp-15",
@@ -944,7 +944,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Скрытую речевую ошибку заметил.",
       explain: "Частая склейка двух фраз: «занять позицию» + «сыграть роль». Правильно: «занять активную позицию» или «сыграть активную роль».",
-      visual: { type: "scale", left: "«Занять»", leftSub: "позицию / место", mid: "✕", right: "«... роль»", rightSub: "другой глагол" }
+      explainVisual: { type: "scale", left: "«Занять»", leftSub: "позицию / место", mid: "✕", right: "«... роль»", rightSub: "другой глагол" }
     },
     {
       id: "sp-16",
@@ -1001,7 +1001,7 @@ window.CORTEX_DATA = {
       correct: 0,
       passLine: "Подмену тезиса остановил спокойно.",
       explain: "Оппонент подменил тезис на абсурдную крайность («соломенное чучело»). Короткое «не X, а Y» возвращает спор на место.",
-      visual: { type: "scale", left: "Ваш тезис", leftSub: "1 письмо в нед.", mid: "≠", right: "Подмена", rightSub: "«закрыть весь отдел»" }
+      explainVisual: { type: "scale", left: "Ваш тезис", leftSub: "1 письмо в нед.", mid: "≠", right: "Подмена", rightSub: "«закрыть весь отдел»" }
     },
     {
       id: "sp-20",
@@ -1018,7 +1018,7 @@ window.CORTEX_DATA = {
       correct: 0,
       passLine: "Третий рабочий вариант найден точно.",
       explain: "Ложная дилемма прячет третий путь. Выбирая минимальную проверку критичного пути, вы снимаете риск и держите срок.",
-      visual: { type: "scale", left: "Без тестов", leftSub: "риск сбоя", mid: "→ 3-й путь", right: "Срыв срока", rightSub: "потеря недели" }
+      explainVisual: { type: "scale", left: "Без тестов", leftSub: "риск сбоя", mid: "→ 3-й путь", right: "Срыв срока", rightSub: "потеря недели" }
     },
     {
       id: "sp-21",
@@ -1035,7 +1035,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Эмоцию перевёл в рабочее действие.",
       explain: "Оправдания и лекции о тоне затягивают перепалку. Конкретный вопрос про столбец и готовность поправить закрывают сбой за минуту.",
-      visual: { type: "flow", steps: [{ val: "Упрёк", sub: "эмоция в чате", err: true }, { val: "Уточнение", sub: "где сбой?", accent: true }, { val: "Фикс", sub: "за 1 минуту", ok: true }] }
+      explainVisual: { type: "flow", steps: [{ val: "Упрёк", sub: "эмоция в чате", err: true }, { val: "Уточнение", sub: "где сбой?", accent: true }, { val: "Фикс", sub: "за 1 минуту", ok: true }] }
     },
     {
       id: "sp-22",
@@ -1052,7 +1052,7 @@ window.CORTEX_DATA = {
       correct: 0,
       passLine: "Аргумент удержал на своих цифрах.",
       explain: "Довод «все так делают» не учитывает вашу маржу и аудиторию. Спокойный перевод к счёту своего теста сильнее спора про «весь рынок».",
-      visual: { type: "scale", left: "«Весь рынок»", leftSub: "чужой масштаб", mid: "vs", right: "Ваша маржа", rightSub: "тест и окупаемость" }
+      explainVisual: { type: "scale", left: "«Весь рынок»", leftSub: "чужой масштаб", mid: "vs", right: "Ваша маржа", rightSub: "тест и окупаемость" }
     },
     {
       id: "sp-23",
@@ -1064,7 +1064,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Разницу паронимов уловил точно.",
       explain: "Эффектный — производящий внешнее впечатление. Эффективный — дающий нужный результат и пользу.",
-      visual: { type: "scale", left: "Эффектный", leftSub: "внешний блеск", mid: "≠", right: "Эффективный", rightSub: "даёт результат" }
+      explainVisual: { type: "scale", left: "Эффектный", leftSub: "внешний блеск", mid: "≠", right: "Эффективный", rightSub: "даёт результат" }
     },
     {
       id: "sp-24",
@@ -1076,7 +1076,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Одеть / надеть знаешь безошибочно.",
       explain: "Надевают вещь на себя («надеть пиджак»). Одевают кого-то другого («одеть ребёнка»).",
-      visual: { type: "scale", left: "На себя", leftSub: "надеть вещь", mid: "vs", right: "Кого-то", rightSub: "одеть человека" }
+      explainVisual: { type: "scale", left: "На себя", leftSub: "надеть вещь", mid: "vs", right: "Кого-то", rightSub: "одеть человека" }
     },
     {
       id: "sp-25",
@@ -1093,7 +1093,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Спокойный отказ с вариантами сработал.",
       explain: "Спор «сколько минут это занимает» проигрышный. Профессиональная позиция фиксирует новый объём как доп. пакет или обмен по объёму.",
-      visual: { type: "flow", steps: [{ val: "Доп. объём", sub: "сверх ТЗ" }, { val: "Цена / обмен", sub: "чётким блоком", ok: true }, { val: "Нет спора", sub: "о часах" }] }
+      explainVisual: { type: "flow", steps: [{ val: "Доп. объём", sub: "сверх ТЗ" }, { val: "Цена / обмен", sub: "чётким блоком", ok: true }, { val: "Нет спора", sub: "о часах" }] }
     },
     {
       id: "sp-26",
@@ -1110,7 +1110,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Скрытую цену срочности показал ясно.",
       explain: "Фраза «что сдвинуть ради новой срочности» передаёт выбор владельцу приоритетов и спасает от молчаливого срыва всех дедлайнов сразу.",
-      visual: { type: "scale", left: "Взять новую", leftSub: "сейчас", mid: "→", right: "Что сдвигаем?", rightSub: "оплату / отчёт" }
+      explainVisual: { type: "scale", left: "Взять новую", leftSub: "сейчас", mid: "→", right: "Что сдвигаем?", rightSub: "оплату / отчёт" }
     },
     {
       id: "sp-27",
@@ -1127,7 +1127,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Апелляцию к авторитету развернул к фактам.",
       explain: "Самый быстрый способ остудить довод «известный человек сказал» — спросить ваши собственные цифры за прошлый период.",
-      visual: { type: "scale", left: "Мнение спикера", leftSub: "без данных", mid: "vs", right: "Ваши цифры", rightSub: "продажи за месяц" }
+      explainVisual: { type: "scale", left: "Мнение спикера", leftSub: "без данных", mid: "vs", right: "Ваши цифры", rightSub: "продажи за месяц" }
     },
     {
       id: "sp-28",
@@ -1144,7 +1144,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Скидку обменял на урезание объёма.",
       explain: "Уступка цены без уменьшения объёма показывает, что цена была завышена. Правило переговоров: меньше денег = меньше опций.",
-      visual: { type: "scale", left: "Цена −25%", leftSub: "запрос клиента", mid: "↔", right: "Объём −опции", rightSub: "честный обмен" }
+      explainVisual: { type: "scale", left: "Цена −25%", leftSub: "запрос клиента", mid: "↔", right: "Объём −опции", rightSub: "честный обмен" }
     },
     {
       id: "sp-29",
@@ -1161,7 +1161,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Ясный срок и шаг заботы выбрал точно.",
       explain: "Клиенту неважно, кто виноват среди подрядчиков — ему нужен новый точный час и понятная компенсация неудобства.",
-      visual: { type: "flow", steps: [{ val: "Сбой", sub: "без оправданий" }, { val: "Завтра 12:00", sub: "точный час", accent: true }, { val: "Бонус", sub: "за наш счёт", ok: true }] }
+      explainVisual: { type: "flow", steps: [{ val: "Сбой", sub: "без оправданий" }, { val: "Завтра 12:00", sub: "точный час", accent: true }, { val: "Бонус", sub: "за наш счёт", ok: true }] }
     },
     {
       id: "sp-30",
@@ -1178,7 +1178,7 @@ window.CORTEX_DATA = {
       correct: 0,
       passLine: "Опередил размытое ТЗ до старта.",
       explain: "Слово «солидно» у двух людей означает разное. Пара живых примеров до начала работы снимает 80% будущих правок.",
-      visual: { type: "scale", left: "«Солидно»", leftSub: "догадки", mid: "→", right: "2–3 примера", rightSub: "общий ориентир" }
+      explainVisual: { type: "scale", left: "«Солидно»", leftSub: "догадки", mid: "→", right: "2–3 примера", rightSub: "общий ориентир" }
     }
   ],
 
@@ -1539,7 +1539,7 @@ window.CORTEX_DATA = {
       answer: -25,
       tolerance: 5,
       explain: "От 1 000 ₽ после −50% остаётся 500 ₽. Рост на +50% от 500 ₽ даёт 750 ₽ — это на 25% ниже старта.",
-      visual: { type: "flow", steps: [{ val: "1 000 ₽", sub: "Старт" }, { val: "500 ₽", sub: "−50%", err: true }, { val: "?", sub: "+50% от 500 ₽", accent: true }] }
+      explainVisual: { type: "flow", steps: [{ val: "1 000 ₽", sub: "Старт" }, { val: "500 ₽", sub: "−50%", err: true }, { val: "?", sub: "+50% от 500 ₽", accent: true }] }
     },
     {
       id: "sg-4",
@@ -1562,10 +1562,10 @@ window.CORTEX_DATA = {
     {
       id: "tf-1",
       tag: "ПРОЦЕНТЫ",
-      statement: "Если цена сначала выросла на 25%, а потом снизилась на 20%, она вернулась точно к исходной сумме.",
-      isTruth: true,
-      explain: "100 + 25% = 125. Скидка 20% от 125 равна 25 — итог снова 100.",
-      visual: { type: "flow", steps: [{ val: "100", sub: "Старт" }, { val: "125", sub: "+25%" }, { val: "100?", sub: "−20%", accent: true }] }
+      statement: "Две скидки подряд — сначала −10%, а потом ещё −10% от новой цены — суммарно дают скидку ровно 20%.",
+      isTruth: false,
+      explain: "От 100 ₽ после первых −10% остаётся 90 ₽. Вторые −10% берутся уже от 90 ₽ (−9 ₽) — итоговая цена 81 ₽, то есть скидка 19%, а не 20%.",
+      explainVisual: { type: "flow", steps: [{ val: "100 ₽", sub: "Старт" }, { val: "90 ₽", sub: "−10%" }, { val: "81 ₽", sub: "ещё −10% (−19%)", accent: true }] }
     },
     {
       id: "tf-2",
@@ -1581,7 +1581,7 @@ window.CORTEX_DATA = {
       statement: "Слово «нелицеприятный» означает «грубый, неприятный для собеседника».",
       isTruth: false,
       explain: "«Нелицеприятный» значит беспристрастный, честный — оценка без оглядки на статус человека.",
-      visual: { type: "scale", left: "Не глядя на лица", leftSub: "Буквальный корень", mid: "=", right: "Честный / грубый?", rightSub: "Смысл слова" }
+      explainVisual: { type: "scale", left: "Не глядя на лица", leftSub: "Буквальный корень", mid: "=", right: "Честный / грубый?", rightSub: "Смысл слова" }
     },
     {
       id: "tf-4",
@@ -1597,7 +1597,7 @@ window.CORTEX_DATA = {
       statement: "Две недели сна по 6 часов просаживают реакцию и внимание так же сильно, как сутки совсем без сна.",
       isTruth: true,
       explain: "Исследование Van Dongen показало: накопленный недосып бьёт по бдительности на уровне полной бессонной ночи.",
-      visual: { type: "bars", rows: [{ label: "6 ч × 14 ночей", text: "Просадка внимания", pct: 86, err: true }, { label: "24 ч без сна", text: "Контрольный срез", pct: 88, err: true }] }
+      explainVisual: { type: "bars", rows: [{ label: "6 ч × 14 ночей", text: "Просадка внимания", pct: 86, err: true }, { label: "24 ч без сна", text: "Контрольный срез", pct: 88, err: true }] }
     },
     {
       id: "tf-6",
@@ -1605,7 +1605,7 @@ window.CORTEX_DATA = {
       statement: "Короткие головоломки и игры вроде «тренируй мозг 5 минут» сами по себе поднимают общий IQ.",
       isTruth: false,
       explain: "Крупные мета-анализы доказали: игры учат решать именно эту игру, но почти не переносятся на общий интеллект.",
-      visual: { type: "bars", rows: [{ label: "Навык в игре", text: "Растёт быстро", pct: 85, ok: true }, { label: "Общий IQ (перенос)", text: "~0?", pct: 12, accent: true }] }
+      explainVisual: { type: "bars", rows: [{ label: "Навык в игре", text: "Растёт быстро", pct: 85, ok: true }, { label: "Общий IQ (перенос)", text: "~0?", pct: 12, accent: true }] }
     },
     {
       id: "tf-7",
@@ -1621,7 +1621,7 @@ window.CORTEX_DATA = {
       statement: "Надпись «Снижает риск на 50%» всегда означает, что средство помогает половине людей.",
       isTruth: false,
       explain: "Относительные 50% могут означать падение риска с 2 человек из 1000 до 1 из 1000.",
-      visual: { type: "bars", rows: [{ label: "Без курса (из 1000)", text: "2 случая", pct: 40, err: true }, { label: "С курсом (из 1000)", text: "1 случай (−50%!)", pct: 20, accent: true }] }
+      explainVisual: { type: "bars", rows: [{ label: "Без курса (из 1000)", text: "2 случая", pct: 40, err: true }, { label: "С курсом (из 1000)", text: "1 случай (−50%!)", pct: 20, accent: true }] }
     },
     {
       id: "tf-9",
@@ -1629,7 +1629,7 @@ window.CORTEX_DATA = {
       statement: "«Адресант» — это тот, кто отправляет письмо или посылку, а «адресат» — получатель.",
       isTruth: true,
       explain: "Адресант отправляет, адресат принимает. Простая пара, которую часто путают в документах.",
-      visual: { type: "scale", left: "Адресант", leftSub: "Отправитель", mid: "✉▶", right: "Адресат", rightSub: "Получатель" }
+      explainVisual: { type: "scale", left: "Адресант", leftSub: "Отправитель", mid: "✉▶", right: "Адресат", rightSub: "Получатель" }
     },
     {
       id: "tf-10",
@@ -1637,7 +1637,7 @@ window.CORTEX_DATA = {
       statement: "По акции «три вещи по цене двух» реальная скидка на каждый товар составляет ровно 50%.",
       isTruth: false,
       explain: "Вы платите за 2 единицы из 3, значит экономия составляет 1/3 от чека — около 33.3%, а не 50%.",
-      visual: { type: "bars", rows: [{ label: "3 вещи по цене 2", text: "скидка 33%", pct: 33, ok: true }, { label: "2 вещи по цене 1", text: "скидка 50%", pct: 50, accent: true }] }
+      explainVisual: { type: "bars", rows: [{ label: "3 вещи по цене 2", text: "скидка 33%", pct: 33, ok: true }, { label: "2 вещи по цене 1", text: "скидка 50%", pct: 50, accent: true }] }
     },
     {
       id: "tf-11",
@@ -1645,7 +1645,7 @@ window.CORTEX_DATA = {
       statement: "Каждый дополнительный год системного обучения в среднем даёт устойчивый плюс от 1 до 5 баллов к IQ.",
       isTruth: true,
       explain: "Мета-анализ Ritchie на 600+ тысячах человек подтвердил, что именно системная учёба двигает когнитивные навыки.",
-      visual: { type: "flow", steps: [{ val: "База", sub: "Выборка 600к+" }, { val: "+1 год", sub: "Системная учёба" }, { val: "+1..+5", sub: "баллов IQ", ok: true }] }
+      explainVisual: { type: "flow", steps: [{ val: "База", sub: "Выборка 600к+" }, { val: "+1 год", sub: "Системная учёба" }, { val: "+1..+5", sub: "баллов IQ", ok: true }] }
     },
     {
       id: "tf-12",
@@ -1653,7 +1653,7 @@ window.CORTEX_DATA = {
       statement: "Если цены растут на 9% в год, стоимость корзины удвоится примерно через 8 лет.",
       isTruth: true,
       explain: "По правилу 72: 72 ÷ 9 = 8 лет (1.09⁸ ≈ 1.99). Удобная быстрая прикидка сложного процента в уме.",
-      visual: { type: "flow", steps: [{ val: "1.0×", sub: "Старт" }, { val: "+9%/год", sub: "8 лет", accent: true }, { val: "1.99×", sub: "почти ×2", ok: true }] }
+      explainVisual: { type: "flow", steps: [{ val: "1.0×", sub: "Старт" }, { val: "+9%/год", sub: "8 лет", accent: true }, { val: "1.99×", sub: "почти ×2", ok: true }] }
     },
     {
       id: "tf-13",
@@ -1669,7 +1669,7 @@ window.CORTEX_DATA = {
       statement: "В деловой речи правильно говорить «занять активную роль в проекте».",
       isTruth: false,
       explain: "Это склейка двух выражений: роль играют, а позицию — занимают.",
-      visual: { type: "scale", left: "Занять ...", leftSub: "Позицию", mid: "×", right: "Сыграть ...", rightSub: "Роль" }
+      explainVisual: { type: "scale", left: "Занять ...", leftSub: "Позицию", mid: "×", right: "Сыграть ...", rightSub: "Роль" }
     },
     {
       id: "tf-15",
@@ -1677,7 +1677,7 @@ window.CORTEX_DATA = {
       statement: "Повторное прохождение похожего теста IQ почти всегда даёт на ~5 баллов больше просто за счёт привыкания к формату.",
       isTruth: true,
       explain: "Мета-анализ Scharfen показал эффект практики: в среднем +4.9 балла со 2-й попытки без реального роста ума.",
-      visual: { type: "bars", rows: [{ label: "1-я попытка", text: "100 б.", pct: 66 }, { label: "2-я (привычка)", text: "104.9 б.", pct: 84, accent: true }] }
+      explainVisual: { type: "bars", rows: [{ label: "1-я попытка", text: "100 б.", pct: 66 }, { label: "2-я (привычка)", text: "104.9 б.", pct: 84, accent: true }] }
     },
     {
       id: "tf-16",
@@ -1685,7 +1685,7 @@ window.CORTEX_DATA = {
       statement: "Средний тариф, стоящий почти столько же, сколько большой, обычно ставят в меню как приманку ради покупки большого.",
       isTruth: true,
       explain: "Эффект приманки делает дорогой вариант визуально выгоднее на фоне нелепого среднего.",
-      visual: { type: "bars", rows: [{ label: "Малый", text: "180 ₽", pct: 50 }, { label: "Средний (приманка)", text: "290 ₽", pct: 95, accent: true }, { label: "Большой", text: "300 ₽", pct: 100, ok: true }] }
+      explainVisual: { type: "bars", rows: [{ label: "Малый", text: "180 ₽", pct: 50 }, { label: "Средний (приманка)", text: "290 ₽", pct: 95, accent: true }, { label: "Большой", text: "300 ₽", pct: 100, ok: true }] }
     },
     {
       id: "tf-17",
@@ -1693,7 +1693,7 @@ window.CORTEX_DATA = {
       statement: "Люди, полностью перекладывающие написание текстов на нейросети, лучше запоминают детали своей работы.",
       isTruth: false,
       explain: "Эксперимент MIT 2025 показал обратное: без собственного усилия связность ЭЭГ и память текста падают.",
-      visual: { type: "bars", rows: [{ label: "Писал сам (ЭЭГ)", text: "Сильные связи", pct: 86, ok: true }, { label: "Через ИИ", text: "Спад памяти", pct: 40, err: true }] }
+      explainVisual: { type: "bars", rows: [{ label: "Писал сам (ЭЭГ)", text: "Сильные связи", pct: 86, ok: true }, { label: "Через ИИ", text: "Спад памяти", pct: 40, err: true }] }
     },
     {
       id: "tf-18",
@@ -1701,7 +1701,7 @@ window.CORTEX_DATA = {
       statement: "Краткий недосып частично сглаживается высокой разовой дозой креатина за счёт поддержки энергообмена мозга.",
       isTruth: true,
       explain: "Исследование в Scientific Reports (2024) показало защитный эффект креатина (PCr/Pi) при острой нехватке сна.",
-      visual: { type: "bars", rows: [{ label: "21 ч без сна", text: "Спад энергии", pct: 42, err: true }, { label: "С буфером PCr", text: "Сохранение темпа", pct: 76, ok: true }] }
+      explainVisual: { type: "bars", rows: [{ label: "21 ч без сна", text: "Спад энергии", pct: 42, err: true }, { label: "С буфером PCr", text: "Сохранение темпа", pct: 76, ok: true }] }
     },
     {
       id: "tf-19",
@@ -1709,7 +1709,7 @@ window.CORTEX_DATA = {
       statement: "Попытка вспомнить материал по памяти (тест) закрепляет знания сильнее, чем повторное чтение конспекта.",
       isTruth: true,
       explain: "Эффект тестирования (Roediger & Karpicke): активное извлечение из памяти формирует прочные связи, а чтение лишь создаёт иллюзию знания.",
-      visual: { type: "bars", rows: [{ label: "Перечитывание", text: "иллюзия знания", pct: 36 }, { label: "Тест по памяти", text: "долгое удержание", pct: 84, ok: true }] }
+      explainVisual: { type: "bars", rows: [{ label: "Перечитывание", text: "иллюзия знания", pct: 36 }, { label: "Тест по памяти", text: "долгое удержание", pct: 84, ok: true }] }
     },
     {
       id: "tf-20",
@@ -1717,7 +1717,7 @@ window.CORTEX_DATA = {
       statement: "Одновременное переписывание в чате и чтение сложного текста ускоряет общее выполнение дел на 20%.",
       isTruth: false,
       explain: "Мозг не работает параллельно: каждое переключение отнимает время на «перезагрузку» контекста и увеличивает число ошибок.",
-      visual: { type: "flow", steps: [{ val: "Задача А", sub: "фокус" }, { val: "Чат", sub: "переключение", err: true }, { val: "Потеря", sub: "темпа", accent: true }] }
+      explainVisual: { type: "flow", steps: [{ val: "Задача А", sub: "фокус" }, { val: "Чат", sub: "переключение", err: true }, { val: "Потеря", sub: "темпа", accent: true }] }
     },
     {
       id: "tf-21",
@@ -1725,7 +1725,7 @@ window.CORTEX_DATA = {
       statement: "Повышение цены на 50%, а затем скидка −50% возвращают цену ровно к исходной отметке.",
       isTruth: false,
       explain: "100 ₽ + 50% = 150 ₽. Затем −50% от 150 ₽ = 75 ₽ — итоговое падение на 25% ниже старта.",
-      visual: { type: "flow", steps: [{ val: "100", sub: "Старт" }, { val: "150", sub: "+50%" }, { val: "75", sub: "−50% от 150", err: true }] }
+      explainVisual: { type: "flow", steps: [{ val: "100", sub: "Старт" }, { val: "150", sub: "+50%" }, { val: "75", sub: "−50% от 150", err: true }] }
     },
     {
       id: "tf-22",
@@ -1733,7 +1733,7 @@ window.CORTEX_DATA = {
       statement: "Если у пользователей дорогого тарифа средний доход выше, сам переход на дорогой тариф повышает доход.",
       isTruth: false,
       explain: "Причина обратная: люди с высоким доходом просто чаще покупают дорогой тариф.",
-      visual: { type: "scale", left: "Высокий доход", leftSub: "причина", mid: "→", right: "Дорогой тариф", rightSub: "следствие" }
+      explainVisual: { type: "scale", left: "Высокий доход", leftSub: "причина", mid: "→", right: "Дорогой тариф", rightSub: "следствие" }
     },
     {
       id: "tf-23",
@@ -1741,7 +1741,7 @@ window.CORTEX_DATA = {
       statement: "Быстрая лента коротких роликов за 30 минут до сна ухудшает глубину засыпания даже при 8 часах в кровати.",
       isTruth: true,
       explain: "Яркий экран и частые дофаминовые скачки сдвигают выработку мелатонина и дробят фазы сна.",
-      visual: { type: "bars", rows: [{ label: "Спокойный вечер", text: "ровный сон", pct: 82, ok: true }, { label: "Лента перед сном", text: "дробный сон", pct: 44, err: true }] }
+      explainVisual: { type: "bars", rows: [{ label: "Спокойный вечер", text: "ровный сон", pct: 82, ok: true }, { label: "Лента перед сном", text: "дробный сон", pct: 44, err: true }] }
     },
     {
       id: "tf-24",
@@ -1749,7 +1749,7 @@ window.CORTEX_DATA = {
       statement: "В комнате с 23 случайными людьми вероятность совпадения дней рождения хотя бы у двоих уже выше 50%.",
       isTruth: true,
       explain: "Парадокс дней рождения: мы сравниваем не 23 даты, а 253 пары между ними — шанс совпадения равен 50.7%.",
-      visual: { type: "scale", left: "23 человека", leftSub: "253 пары", mid: "▶", right: "Шанс 50.7%", rightSub: "совпадение дат" }
+      explainVisual: { type: "scale", left: "23 человека", leftSub: "253 пары", mid: "▶", right: "Шанс 50.7%", rightSub: "совпадение дат" }
     },
     {
       id: "tf-25",
@@ -1757,7 +1757,7 @@ window.CORTEX_DATA = {
       statement: "Если город вдвое больше соседа, в нём почти всегда будет больше и ДТП в абсолютных штуках, даже при более безопасных дорогах.",
       isTruth: true,
       explain: "Абсолютные числа растут вместе с населением — сравнивать безопасность можно только в расчёте на 1 000 машин или 100 тыс. жителей.",
-      visual: { type: "scale", left: "Город ×2", leftSub: "машин больше", mid: "▶", right: "Штук больше", rightSub: "даже при низком риске" }
+      explainVisual: { type: "scale", left: "Город ×2", leftSub: "машин больше", mid: "▶", right: "Штук больше", rightSub: "даже при низком риске" }
     },
     {
       id: "tf-26",
@@ -1765,7 +1765,7 @@ window.CORTEX_DATA = {
       statement: "Обязательная «страховка 12%» внутри беспроцентной рассрочки делает её дороже обычного чека ровно на те же 12%.",
       isTruth: true,
       explain: "Если покупатель обязан заплатить +12% сверху на старте, слово «рассрочка 0%» — просто рекламная обёртка.",
-      visual: { type: "flow", steps: [{ val: "100%", sub: "Ценник" }, { val: "+12%", sub: "Страховка", err: true }, { val: "112%", sub: "Итог оплаты", accent: true }] }
+      explainVisual: { type: "flow", steps: [{ val: "100%", sub: "Ценник" }, { val: "+12%", sub: "Страховка", err: true }, { val: "112%", sub: "Итог оплаты", accent: true }] }
     },
     {
       id: "tf-27",
@@ -1773,7 +1773,7 @@ window.CORTEX_DATA = {
       statement: "Слова «эффектный» и «эффективный» — полные синонимы, их можно менять местами без потери смысла.",
       isTruth: false,
       explain: "Эффектный — яркий, зрелищный; эффективный — результативный, дающий пользу.",
-      visual: { type: "scale", left: "Эффектный", leftSub: "впечатление", mid: "≠", right: "Эффективный", rightSub: "польза и КПД" }
+      explainVisual: { type: "scale", left: "Эффектный", leftSub: "впечатление", mid: "≠", right: "Эффективный", rightSub: "польза и КПД" }
     },
     {
       id: "tf-28",
@@ -1781,7 +1781,7 @@ window.CORTEX_DATA = {
       statement: "Если закупщик просит снизить цену на 20%, лучшее решение — урезать пропорционально и часть функций или объёма.",
       isTruth: true,
       explain: "Обмен скидки на объём защищает ценность вашей работы, а «голая» уступка учит клиента продавливать дальше.",
-      visual: { type: "scale", left: "−20% цены", leftSub: "условие", mid: "↔", right: "−часть опций", rightSub: "защита маржи" }
+      explainVisual: { type: "scale", left: "−20% цены", leftSub: "условие", mid: "↔", right: "−часть опций", rightSub: "защита маржи" }
     },
     {
       id: "tf-29",
@@ -1789,7 +1789,7 @@ window.CORTEX_DATA = {
       statement: "Если ехать половину расстояния 60 км/ч, а вторую половину — 40 км/ч, средняя скорость равна ровно 50 км/ч.",
       isTruth: false,
       explain: "На более медленном участке вы проводите больше времени, поэтому средняя скорость смещается к 48 км/ч.",
-      visual: { type: "scale", left: "60 км/ч", leftSub: "меньше времени", mid: "+", right: "40 км/ч", rightSub: "дольше в пути" }
+      explainVisual: { type: "scale", left: "60 км/ч", leftSub: "меньше времени", mid: "+", right: "40 км/ч", rightSub: "дольше в пути" }
     },
     {
       id: "tf-30",
@@ -1797,7 +1797,7 @@ window.CORTEX_DATA = {
       statement: "Если вышли 3 статьи об успехе новой таблетки, значит других 15 неудачных опытов по этой теме точно не проводилось.",
       isTruth: false,
       explain: "Журналы неохотно публикуют «нулевые» результаты — это смещение публикаций.",
-      visual: { type: "dot-grid", total: 18, bad: 3, fp: 0, badLbl: "3 вышли в печать", fpLbl: "15 в архиве" }
+      explainVisual: { type: "dot-grid", total: 18, bad: 3, fp: 0, badLbl: "3 вышли в печать", fpLbl: "15 в архиве" }
     },
     {
       id: "tf-31",
@@ -1805,7 +1805,7 @@ window.CORTEX_DATA = {
       statement: "При сложном росте расходов на +12% в год чек удвоится примерно через 6 лет.",
       isTruth: true,
       explain: "72 ÷ 12 = 6 лет (точное значение 1.12⁶ ≈ 1.97). Удобная прикидка в уме без калькулятора.",
-      visual: { type: "flow", steps: [{ val: "1.0×", sub: "Старт" }, { val: "+12%/год", sub: "6 лет", accent: true }, { val: "1.97×", sub: "почти ×2", ok: true }] }
+      explainVisual: { type: "flow", steps: [{ val: "1.0×", sub: "Старт" }, { val: "+12%/год", sub: "6 лет", accent: true }, { val: "1.97×", sub: "почти ×2", ok: true }] }
     },
     {
       id: "tf-32",
@@ -1813,7 +1813,7 @@ window.CORTEX_DATA = {
       statement: "Зачёркнутая на сайте завышенная «старая цена» не влияет на готовность к покупке, если пользователь умеет считать.",
       isTruth: false,
       explain: "Ценовой якорь срабатывает автоматически даже у опытных людей — точка сравнения сдвигается вверх.",
-      visual: { type: "scale", left: "69 000 ₽", leftSub: "выдуманный якорь", mid: "→", right: "19 900 ₽", rightSub: "кажется дешёвым" }
+      explainVisual: { type: "scale", left: "69 000 ₽", leftSub: "выдуманный якорь", mid: "→", right: "19 900 ₽", rightSub: "кажется дешёвым" }
     },
     {
       id: "tf-33",
@@ -1821,7 +1821,7 @@ window.CORTEX_DATA = {
       statement: "Наценка +50% к закупке означает, что прибыль внутри цены продажи равна ровно 50%.",
       isTruth: false,
       explain: "Закупка 100 ₽ + 50% = 150 ₽. Прибыль 50 ₽ от цены 150 ₽ составляет 33.3%, а не 50%.",
-      visual: { type: "bars", rows: [{ label: "Закупка", text: "100 ₽", pct: 67 }, { label: "Прибыль в чеке", text: "50 ₽ (33%)", pct: 33, accent: true }] }
+      explainVisual: { type: "bars", rows: [{ label: "Закупка", text: "100 ₽", pct: 67 }, { label: "Прибыль в чеке", text: "50 ₽ (33%)", pct: 33, accent: true }] }
     },
     {
       id: "tf-34",
@@ -1829,7 +1829,7 @@ window.CORTEX_DATA = {
       statement: "Средняя оценка товара 4.9 при 12 000 отзывах может быть накручена, если 90% отзывов пришли за один день без фото.",
       isTruth: true,
       explain: "Оценивают не только число звёзд, но и распределение во времени и долю подтверждённых заказов.",
-      visual: { type: "bars", rows: [{ label: "Обычные месяцы", text: "единицы/день", pct: 15 }, { label: "1 день всплеска", text: "сотни 5★", pct: 95, err: true }] }
+      explainVisual: { type: "bars", rows: [{ label: "Обычные месяцы", text: "единицы/день", pct: 15 }, { label: "1 день всплеска", text: "сотни 5★", pct: 95, err: true }] }
     },
     {
       id: "tf-35",
@@ -1837,7 +1837,7 @@ window.CORTEX_DATA = {
       statement: "Смена задачи каждые 4 минуты снижает число ошибок по сравнению с 20 минутами непрерывной работы.",
       isTruth: false,
       explain: "Частые переключения оставляют «хвост внимания» от прошлой задачи и заметно увеличивают число промахов.",
-      visual: { type: "flow", steps: [{ val: "Фокус", sub: "20 мин" }, { val: "Частые сбои", sub: "каждые 4 мин", err: true }, { val: "Ошибки", sub: "растут", accent: true }] }
+      explainVisual: { type: "flow", steps: [{ val: "Фокус", sub: "20 мин" }, { val: "Частые сбои", sub: "каждые 4 мин", err: true }, { val: "Ошибки", sub: "растут", accent: true }] }
     },
     {
       id: "tf-36",
@@ -1845,7 +1845,7 @@ window.CORTEX_DATA = {
       statement: "Слово «прецедент» означает крупную аварию или неприятное происшествие на производстве.",
       isTruth: false,
       explain: "Это путаница с «инцидентом». Прецедент — первый случай, который становится образцом для следующих решений.",
-      visual: { type: "scale", left: "Инцидент", leftSub: "происшествие", mid: "≠", right: "Прецедент", rightSub: "первый образец" }
+      explainVisual: { type: "scale", left: "Инцидент", leftSub: "происшествие", mid: "≠", right: "Прецедент", rightSub: "первый образец" }
     }
   ],
 
