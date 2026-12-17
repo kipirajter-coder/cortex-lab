@@ -128,6 +128,7 @@
   let currentTab = "today";
   let scienceFilter = "all";
   let pvtChartMode = "all";
+  let galleryExpanded = false;
   let activeTimers = [];
   let activeIntervals = [];
   let confettiRaf = null;
@@ -1960,9 +1961,29 @@
     const validPvt = state.pvtHistory.map((p) => Number(p && (p.medianMs ?? p.avg))).filter((n) => Number.isFinite(n) && n > 0);
     const bestPvt = validPvt.length ? `${Math.min(...validPvt)} мс` : "—";
 
+    const lockedAllCount = gallery.filter((a) => !state.unlockedArt.includes(a.id)).length;
+    let lockedRendered = 0;
+    let hiddenLockedCount = 0;
+    const visibleGallery = gallery.filter((art) => {
+      const has = state.unlockedArt.includes(art.id);
+      if (has) return true;
+      if (galleryExpanded || lockedRendered < 3) {
+        lockedRendered += 1;
+        return true;
+      }
+      hiddenLockedCount += 1;
+      return false;
+    });
+
     return `
       <section class="profile-hero-card ${bannerArt ? "has-banner" : ""}">
         ${bannerArt ? `<div class="profile-banner-bg" style="background-image:url('${bannerArt.img}');"></div>` : ""}
+        <button type="button" class="profile-gear-btn" id="btnProfileSettings" aria-label="Настройки">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
         <div class="profile-hero-overlay">
           <div class="profile-head-row">
             <div class="profile-avatar">
@@ -2011,7 +2032,8 @@
           </p>
         ` : ""}
         <div class="gallery-grid">
-          ${gallery.map((art, idx) => {
+          ${visibleGallery.map((art) => {
+            const idx = gallery.findIndex((g) => g.id === art.id);
             const has = state.unlockedArt.includes(art.id);
             const isEquipped = has && state.equippedBanner === art.id;
             if (!has) {
@@ -2034,6 +2056,11 @@
             `;
           }).join("")}
         </div>
+        ${lockedAllCount > 3 ? `
+          <button type="button" class="btn-secondary" id="btnToggleGallery" style="margin-top:10px;">
+            ${galleryExpanded ? "Свернуть закрытые" : `Показать всю коллекцию (${gallery.length})`}
+          </button>
+        ` : ""}
       </section>
     `;
   }
@@ -2072,6 +2099,7 @@
           <span class="section-meta">по уровням треков</span>
         </div>
         ${renderRadarSvg()}
+        <button class="btn-secondary" id="btnShareResult" type="button" style="margin-top:10px;">Поделиться результатом</button>
       </section>
 
       <section class="card">
@@ -2140,19 +2168,6 @@
             <span class="record-lbl">Шульте 4×4</span>
             <strong class="record-val">${state.records.schulte4Ms ? `${(state.records.schulte4Ms / 1000).toFixed(1)} с` : "—"}</strong>
           </div>
-        </div>
-      </section>
-
-      <section class="card">
-        <div class="section-head" style="margin-top:0;margin-bottom:10px;">
-          <h3 class="section-title">Настройки</h3>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:8px;">
-          <button class="btn-secondary" id="btnShareResult" type="button">Поделиться результатом</button>
-          <button class="btn-secondary" id="btnProgSound" type="button">
-            Звуковые эффекты: ${state.soundEnabled ? "Включены 🔊" : "Выключены 🔇"}
-          </button>
-          <button class="btn-secondary" id="btnAboutApp" type="button">О приложении и сброс данных</button>
         </div>
       </section>
 
@@ -2347,7 +2362,7 @@
             { kind: "chart-fix", track: "fact", label: `ИНТЕРАКТИВ 1/4 · ${cf.tag}`, item: cf },
             ...qs.map((item, i) => ({ kind: "quiz", track: "fact", label: `КЕЙС ${i + 2}/4 · ${item.tag}`, item }))
           ];
-          runMixedSession("ПОЛИГОН · ФАКТЫ", "Фильтр манипуляций", rounds, null);
+          runMixedSession("ПОЛИГОН · ФАКТЫ", "Чистый факт", rounds, null);
         } else if (t === "speech") {
           const tt = pickUnseen(DATA.trimTextTasks, 1)[0];
           const qs = pickUnseen(DATA.speechScenarios, 3);
@@ -2355,7 +2370,7 @@
             { kind: "trim-text", track: "speech", label: `ИНТЕРАКТИВ 1/4 · ${tt.tag}`, item: tt },
             ...qs.map((item, i) => ({ kind: "quiz", track: "speech", label: `КЕЙС ${i + 2}/4 · ${item.tag}`, item }))
           ];
-          runMixedSession("ПОЛИГОН · РЕЧЬ", "Ясность и смысл", rounds, null);
+          runMixedSession("ПОЛИГОН · РЕЧЬ", "Точная мысль", rounds, null);
         } else if (t === "focus-menu") openFocusMenu();
         else if (t === "pvt-track") launchPVT(5);
         else if (t === "corsi") launchCorsi();
@@ -2425,15 +2440,18 @@
       };
     }
 
-    const progSoundBtn = document.getElementById("btnProgSound");
-    if (progSoundBtn) {
-      progSoundBtn.onclick = () => {
-        state.soundEnabled = !state.soundEnabled;
-        saveState();
+    const profileSettingsBtn = document.getElementById("btnProfileSettings");
+    if (profileSettingsBtn) {
+      profileSettingsBtn.onclick = () => { sfx("tap"); haptic("light"); openSettingsModal(); };
+    }
+
+    const toggleGalleryBtn = document.getElementById("btnToggleGallery");
+    if (toggleGalleryBtn) {
+      toggleGalleryBtn.onclick = () => {
+        sfx("tap");
         haptic("light");
-        if (state.soundEnabled) sfx("ok", 1);
+        galleryExpanded = !galleryExpanded;
         render();
-        showToast(state.soundEnabled ? "Звук включён" : "Звук выключен");
       };
     }
 
@@ -2491,29 +2509,10 @@
     const body = document.getElementById("modalBody");
     if (!body) return null;
     body.scrollTop = 0;
-
-    if (!animateSlide || reducedMotion() || !body.querySelector(".scene-pane")) {
-      body.innerHTML = `<div class="scene-pane ${animateSlide && !reducedMotion() ? "enter-right" : ""}">${html}</div>`;
-      const pane = body.querySelector(".scene-pane");
-      applyStagger(pane);
-      return pane;
-    }
-
-    // Remove any already-exiting ghosts cleanly
-    body.querySelectorAll(".scene-pane.exit-left").forEach((g) => g.remove());
-    const prev = body.querySelector(".scene-pane");
-    if (prev) {
-      prev.classList.remove("enter-right");
-      prev.classList.add("exit-left");
-      regTimeout(() => { if (prev.parentNode) prev.remove(); }, 210);
-    }
-
-    const next = document.createElement("div");
-    next.className = "scene-pane enter-right";
-    next.innerHTML = html;
-    body.appendChild(next);
-    applyStagger(next);
-    return next;
+    body.innerHTML = `<div class="scene-pane ${animateSlide && !reducedMotion() ? "enter-right" : ""}">${html}</div>`;
+    const pane = body.querySelector(".scene-pane");
+    applyStagger(pane);
+    return pane;
   }
 
   function emitProgressSparks(fracPct) {
@@ -2651,13 +2650,14 @@
   }
 
   function renderFinaleAccuracy(xpNum, accPct, comboText, animate, thirdCap) {
+    const accTone = accPct < 50 ? "bad" : "";
     const html = `
       <div class="finale-grid">
         <div class="finale-card xp">
           <div class="finale-cap">ОПЫТ</div>
           <div class="finale-val" id="finXp">+${animate ? 0 : xpNum}</div>
         </div>
-        <div class="finale-card acc">
+        <div class="finale-card acc ${accTone}">
           <div class="finale-cap">ТОЧНОСТЬ</div>
           <div class="finale-val" id="finAcc">${animate ? 0 : accPct}%</div>
         </div>
@@ -3040,12 +3040,11 @@
           <div class="prompt-context">${r.label}</div>
           <div class="prompt-card"><p class="prompt-main">${pm.prompt}</p></div>
           <div class="pairs-grid">
-            <div class="pairs-col" id="pmLeftCol">
-              ${lefts.map((x) => `<button type="button" class="pair-tile" data-side="L" data-pidx="${x.idx}">${x.text}</button>`).join("")}
-            </div>
-            <div class="pairs-col" id="pmRightCol">
-              ${rights.map((x) => `<button type="button" class="pair-tile" data-side="R" data-pidx="${x.idx}">${x.text}</button>`).join("")}
-            </div>
+            ${lefts.map((lx, i) => {
+              const rx = rights[i];
+              return `<button type="button" class="pair-tile" data-side="L" data-pidx="${lx.idx}">${lx.text}</button>`
+                + `<button type="button" class="pair-tile" data-side="R" data-pidx="${rx.idx}">${rx.text}</button>`;
+            }).join("")}
           </div>
         `, slideIn);
 
@@ -3776,7 +3775,7 @@
             <div class="big-num">${hits} <span style="font-size:16px;color:var(--text-2);">попаданий</span></div>
             <p class="hero-lead">Срывов на приманку: <strong>${baitClicks}</strong> · Пропусков: <strong>${misses}</strong>${!passed ? " · Нужно ≥ 50% и хотя бы 1 попадание." : "."}</p>
           </div>
-          ${renderFinaleAccuracy(xpGain, Math.min(100, accPct), `${baitClicks} срыв.`, true)}
+          ${renderFinaleAccuracy(xpGain, Math.min(100, accPct), `${baitClicks} срыв.`, passed, "СРЫВЫ")}
           ${!passed ? `<button class="btn-primary" id="abRetry">Повторить</button><button class="btn-secondary" id="abDone">Закрыть</button>` : `<button class="btn-primary" id="abDone">Забрать опыт</button>`}
         `, true);
         pane.querySelector("#abDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
@@ -6189,20 +6188,33 @@
     draw();
   }
 
-  function openAboutModal() {
-    openModal("ИНФО", "О приложении Cortex", false);
+  function openSettingsModal() {
+    openModal("ПРОФИЛЬ", "Настройки и о приложении", false);
     const pane = setModalScene(`
+      <button class="btn-secondary" id="btnSettingsSound" type="button">
+        Звуковые эффекты: ${state.soundEnabled ? "Включены 🔊" : "Выключены 🔇"}
+      </button>
       <div class="card">
         <div class="section-title" style="margin-bottom:6px;">Честный дисклеймер</div>
         <p style="font-size:13.5px;color:var(--text-2);line-height:1.5;margin:0;">
           Cortex — образовательный тренажёр внимания, бытового расчёта и ясности речи. Приложение не является медицинским прибором или клиническим тестом IQ.
         </p>
-        <div style="margin-top:10px;font-family:var(--mono);font-size:11px;color:var(--text-3);">Версия: 7.3</div>
+        <div style="margin-top:10px;font-family:var(--mono);font-size:11px;color:var(--text-3);">Версия: 7.7</div>
       </div>
-      <button class="btn-secondary" id="btnResetAll" style="color:var(--err);border-color:rgba(229,83,83,0.4);">
+      <button class="btn-secondary" id="btnResetAll" type="button" style="color:var(--err);border-color:rgba(229,83,83,0.4);">
         Сбросить весь прогресс
       </button>
     `, false);
+    const sndBtn = pane.querySelector("#btnSettingsSound");
+    sndBtn.onclick = () => {
+      state.soundEnabled = !state.soundEnabled;
+      saveState();
+      haptic("light");
+      if (state.soundEnabled) sfx("ok", 1);
+      sndBtn.textContent = `Звуковые эффекты: ${state.soundEnabled ? "Включены 🔊" : "Выключены 🔇"}`;
+      renderTopbar();
+      showToast(state.soundEnabled ? "Звук включён" : "Звук выключен");
+    };
     const resetBtn = pane.querySelector("#btnResetAll");
     let resetArmed = false;
     resetBtn.onclick = () => {
@@ -6219,6 +6231,7 @@
       }
       state = JSON.parse(JSON.stringify(DEFAULT_STATE));
       seenIds = [];
+      galleryExpanded = false;
       try {
         localStorage.removeItem(COVERS_KEY);
       } catch (_) {}
@@ -6229,6 +6242,10 @@
       showToast("Прогресс сброшен");
       closeModal();
     };
+  }
+
+  function openAboutModal() {
+    openSettingsModal();
   }
 
   // --- Bootstrap ---

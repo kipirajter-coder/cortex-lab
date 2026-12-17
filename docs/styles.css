@@ -1060,9 +1060,9 @@ html, body {
 .truth-btn.correct { border-color: var(--ok); background: linear-gradient(180deg, #1E382D 0%, #162920 100%); box-shadow: inset 0 1px 0 rgba(54,179,126,0.3), 0 6px 0 var(--ok-shade); color: var(--ok); }
 .truth-btn.wrong { border-color: var(--err); background: linear-gradient(180deg, #3A1D21 0%, #291417 100%); box-shadow: 0 6px 0 var(--err-shade); color: var(--err); }
 
-.pairs-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
-.pairs-col { display: flex; flex-direction: column; gap: 9px; }
+.pairs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; align-items: stretch; }
 .pair-tile {
+  height: 100%;
   min-height: 60px;
   padding: 10px 9px;
   border-radius: 14px;
@@ -1098,10 +1098,12 @@ html, body {
 .finale-card.xp { border-color: var(--gold); }
 .finale-card.combo { border-color: var(--ice); }
 .finale-card.acc { border-color: var(--ok); }
+.finale-card.acc.bad { border-color: var(--err); }
 .finale-cap { font-family: var(--mono); font-size: 10px; font-weight: 800; padding: 5px 4px; color: #111214; text-transform: uppercase; letter-spacing: 0.05em; }
 .finale-card.xp .finale-cap { background: var(--gold); }
 .finale-card.combo .finale-cap { background: var(--ice); }
 .finale-card.acc .finale-cap { background: var(--ok); }
+.finale-card.acc.bad .finale-cap { background: var(--err); color: #fff; }
 .finale-val { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 21px; font-weight: 800; padding: 13px 4px; }
 
 .streak-hero-scene {
@@ -2083,6 +2085,22 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26p
   box-shadow: inset 0 1px 0 var(--bevel), 0 6px 0 #08090C;
 }
 .profile-hero-card.has-banner { border-color: rgba(235, 106, 66, 0.55); }
+.profile-gear-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(11, 13, 17, 0.68);
+  color: #E7E9EF;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.profile-gear-btn:active { transform: scale(0.95); }
 .profile-banner-bg {
   position: absolute;
   inset: 0;
