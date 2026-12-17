@@ -526,10 +526,11 @@
 
   function getTelegramUserProfile() {
     const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
-    const name = u && (u.first_name || u.username)
-      ? [u.first_name, u.last_name].filter(Boolean).join(" ").trim() || String(u.username)
-      : "Игрок Cortex";
-    const handle = u && u.username ? `@${u.username}` : "";
+    const rawFull = u ? [u.first_name, u.last_name].filter(Boolean).join(" ").trim() : "";
+    const hasReadableName = /[A-Za-zА-Яа-яЁё0-9]/.test(rawFull);
+    const cleanUsername = u && u.username ? String(u.username).replace(/^@/, "").trim() : "";
+    const handle = cleanUsername ? `@${cleanUsername}` : "";
+    const name = hasReadableName ? rawFull : (handle || "Игрок Cortex");
     const photoUrl = u && u.photo_url ? String(u.photo_url) : "";
     const initial = name.replace(/[^A-Za-zА-Яа-яЁё0-9]/g, "").slice(0, 1).toUpperCase() || "C";
     return { id: u && u.id ? u.id : null, name, handle, photoUrl, initial };
@@ -1966,7 +1967,7 @@
               <div class="profile-name">${escapeHtml(user.name)}</div>
               <div class="profile-sub-line">
                 <span class="profile-lvl-pill">УРОВЕНЬ ${ov.level}</span>
-                ${user.handle ? `<span>${escapeHtml(user.handle)}</span>` : ""}
+                ${user.handle && user.handle !== user.name ? `<span>${escapeHtml(user.handle)}</span>` : ""}
               </div>
             </div>
           </div>
@@ -3667,7 +3668,7 @@
               ${passed ? `${isPerfect ? "👑 ИДЕАЛЬНО" : "СКАН ЗАВЕРШЁН"} · +${bonusSparks} ✦` : "НУЖНО ВНИМАТЕЛЬНЕЕ"}
             </div>
             <div class="big-num">${hits} <span style="font-size:16px;color:var(--text-2);">/ ${rounds.length}</span></div>
-            <p class="hero-lead">${passed ? "Время на 5 сеток — твоя чистая скорость сканирования." : `Нужно минимум ${Math.ceil(rounds.length * 0.5)}/${rounds.length} верных сеток.`}</p>
+            <p class="hero-lead">${passed ? `Все ${rounds.length} сеток пройдены за ${sec} с — чем быстрее темп, тем выше концентрация.` : `Нужно минимум ${Math.ceil(rounds.length * 0.5)}/${rounds.length} верных сеток.`}</p>
           </div>
           ${renderFinaleSpeed(earned, `x${maxCombo}`, `${sec} с`, "КОМБО")}
           ${!passed ? `<button class="btn-primary" id="oddRetry">Повторить</button><button class="btn-secondary" id="oddDone">Закрыть</button>` : `<button class="btn-primary" id="oddDone">Забрать опыт</button>`}
@@ -4030,52 +4031,127 @@
       loadSameOriginImage(oppArt ? oppArt.img : "")
     ]);
 
-    // 1. Base background + top painting artwork fade
-    ctx.fillStyle = "#0B0D11";
+    // Helpers for luminous museum card styling
+    const hexAlpha = (hex, a) => {
+      const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex || "");
+      if (!m) return `rgba(235,106,66,${a})`;
+      return `rgba(${parseInt(m[1], 16)},${parseInt(m[2], 16)},${parseInt(m[3], 16)},${a})`;
+    };
+
+    const drawGlassCard = (x, y, w, h, r, accentHex) => {
+      const g = ctx.createLinearGradient(x, y, x, y + h);
+      g.addColorStop(0, "#1D2434");
+      g.addColorStop(1, "#121621");
+      ctx.fillStyle = g;
+      canvasRoundRectPath(ctx, x, y, w, h, r);
+      ctx.fill();
+
+      ctx.save();
+      canvasRoundRectPath(ctx, x, y, w, h, r);
+      ctx.clip();
+
+      const topGlow = ctx.createRadialGradient(x + w * 0.5, y, 8, x + w * 0.5, y, w * 0.72);
+      topGlow.addColorStop(0, hexAlpha(accentHex, 0.22));
+      topGlow.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = topGlow;
+      ctx.fillRect(x, y, w, h);
+
+      const barGrad = ctx.createLinearGradient(x, y, x + w, y);
+      barGrad.addColorStop(0, hexAlpha(accentHex, 0.15));
+      barGrad.addColorStop(0.5, hexAlpha(accentHex, 0.95));
+      barGrad.addColorStop(1, hexAlpha(accentHex, 0.15));
+      ctx.fillStyle = barGrad;
+      ctx.fillRect(x, y, w, 4);
+      ctx.restore();
+
+      ctx.strokeStyle = hexAlpha(accentHex, 0.58);
+      ctx.lineWidth = 2;
+      canvasRoundRectPath(ctx, x, y, w, h, r);
+      ctx.stroke();
+    };
+
+    // 1. Rich atmospheric canvas background + vibrant top painting banner
+    const baseGrad = ctx.createLinearGradient(0, 0, 0, H);
+    baseGrad.addColorStop(0, "#121724");
+    baseGrad.addColorStop(0.45, "#0D1018");
+    baseGrad.addColorStop(1, "#090B10");
+    ctx.fillStyle = baseGrad;
     ctx.fillRect(0, 0, W, H);
 
+    // Ambient atmospheric halos
+    const auraLeft = ctx.createRadialGradient(180, 440, 20, 180, 440, 420);
+    auraLeft.addColorStop(0, "rgba(235, 106, 66, 0.22)");
+    auraLeft.addColorStop(1, "rgba(235, 106, 66, 0)");
+    ctx.fillStyle = auraLeft;
+    ctx.fillRect(0, 100, W, 760);
+
+    const auraRight = ctx.createRadialGradient(W - 160, 950, 30, W - 160, 950, 460);
+    auraRight.addColorStop(0, "rgba(79, 168, 232, 0.16)");
+    auraRight.addColorStop(1, "rgba(79, 168, 232, 0)");
+    ctx.fillStyle = auraRight;
+    ctx.fillRect(0, 500, W, 750);
+
     if (bannerImg) {
-      drawCoverArt(ctx, bannerImg, 0, 0, W, 460);
-      const grad = ctx.createLinearGradient(0, 0, 0, 465);
-      grad.addColorStop(0, "rgba(11,13,17,0.18)");
-      grad.addColorStop(0.55, "rgba(11,13,17,0.72)");
-      grad.addColorStop(1, "rgba(11,13,17,1)");
-      ctx.fillStyle = grad;
+      drawCoverArt(ctx, bannerImg, 0, 0, W, 465);
+      const warmTint = ctx.createRadialGradient(W * 0.55, 150, 30, W * 0.55, 150, 480);
+      warmTint.addColorStop(0, "rgba(250, 208, 104, 0.14)");
+      warmTint.addColorStop(1, "rgba(12, 15, 24, 0.18)");
+      ctx.fillStyle = warmTint;
       ctx.fillRect(0, 0, W, 465);
+
+      const grad = ctx.createLinearGradient(0, 0, 0, 470);
+      grad.addColorStop(0, "rgba(11,13,17,0.06)");
+      grad.addColorStop(0.38, "rgba(12,15,24,0.22)");
+      grad.addColorStop(0.76, "rgba(12,15,24,0.82)");
+      grad.addColorStop(1, "rgba(12,15,24,1)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, 470);
     } else {
-      const bgGrad = ctx.createLinearGradient(0, 0, W, 460);
-      bgGrad.addColorStop(0, "#1D2230");
-      bgGrad.addColorStop(1, "#0B0D11");
+      const bgGrad = ctx.createLinearGradient(0, 0, W, 465);
+      bgGrad.addColorStop(0, "#242D42");
+      bgGrad.addColorStop(1, "#0E121B");
       ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, W, 460);
+      ctx.fillRect(0, 0, W, 465);
     }
 
-    // Outer subtle gold border
-    ctx.strokeStyle = "rgba(242, 184, 75, 0.35)";
-    ctx.lineWidth = 4;
+    // Outer double museum collector border
+    const frameGrad = ctx.createLinearGradient(0, 0, W, H);
+    frameGrad.addColorStop(0, "rgba(250, 208, 104, 0.82)");
+    frameGrad.addColorStop(0.5, "rgba(235, 106, 66, 0.72)");
+    frameGrad.addColorStop(1, "rgba(79, 168, 232, 0.72)");
+    ctx.strokeStyle = frameGrad;
+    ctx.lineWidth = 3.5;
     canvasRoundRectPath(ctx, 18, 18, W - 36, H - 36, 36);
     ctx.stroke();
 
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.10)";
+    ctx.lineWidth = 1.5;
+    canvasRoundRectPath(ctx, 28, 28, W - 56, H - 56, 28);
+    ctx.stroke();
+
     // Top brand stamp + right tag
-    ctx.fillStyle = "rgba(15, 17, 23, 0.72)";
-    canvasRoundRectPath(ctx, 48, 46, 250, 48, 24);
+    ctx.fillStyle = "rgba(14, 17, 26, 0.82)";
+    canvasRoundRectPath(ctx, 48, 46, 258, 48, 24);
     ctx.fill();
-    ctx.strokeStyle = "rgba(235, 106, 66, 0.65)";
+    ctx.strokeStyle = "rgba(250, 208, 104, 0.72)";
     ctx.lineWidth = 2;
     ctx.stroke();
-    ctx.fillStyle = "#EB6A42";
+    ctx.fillStyle = "#FAD068";
     ctx.font = "800 22px monospace";
     ctx.textAlign = "left";
-    ctx.fillText("CORTEX · LAB", 76, 78);
+    ctx.fillText("✦ CORTEX · LAB", 70, 77);
 
     const rightTag = opts.mode === "duel"
       ? `ДУЭЛЬ · ${String(opts.seed || "").toUpperCase()}`
       : (opts.mode === "session" ? "ТРЕНИРОВКА" : "ПРОФИЛЬ");
-    ctx.fillStyle = "rgba(15, 17, 23, 0.72)";
+    ctx.fillStyle = "rgba(14, 17, 26, 0.82)";
     canvasRoundRectPath(ctx, W - 310, 46, 262, 48, 24);
     ctx.fill();
-    ctx.fillStyle = "#E7E9EF";
-    ctx.font = "700 20px monospace";
+    ctx.strokeStyle = "rgba(235, 106, 66, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = "800 20px monospace";
     ctx.textAlign = "center";
     ctx.fillText(rightTag, W - 179, 77);
 
@@ -4083,63 +4159,82 @@
     const user = getTelegramUserProfile();
     const ov = getOverallLevelInfo();
 
-    const avGrad = ctx.createLinearGradient(54, 240, 158, 344);
-    avGrad.addColorStop(0, "#EB6A42");
-    avGrad.addColorStop(1, "#A64728");
+    ctx.save();
+    ctx.shadowColor = "rgba(235, 106, 66, 0.55)";
+    ctx.shadowBlur = 22;
+    const avGrad = ctx.createLinearGradient(54, 244, 158, 348);
+    avGrad.addColorStop(0, "#FF8A5B");
+    avGrad.addColorStop(1, "#D64928");
     ctx.fillStyle = avGrad;
-    canvasRoundRectPath(ctx, 54, 248, 104, 104, 28);
+    canvasRoundRectPath(ctx, 54, 244, 104, 104, 28);
     ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.35)";
+    ctx.restore();
+
+    ctx.strokeStyle = "#FAD068";
     ctx.lineWidth = 3;
+    canvasRoundRectPath(ctx, 54, 244, 104, 104, 28);
     ctx.stroke();
 
     ctx.fillStyle = "#FFFFFF";
     ctx.font = "800 48px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(user.initial, 106, 316);
+    ctx.fillText(user.initial, 106, 312);
 
     ctx.textAlign = "left";
     ctx.fillStyle = "#FFFFFF";
     ctx.font = "800 40px sans-serif";
-    ctx.fillText(String(user.name).slice(0, 18), 182, 294);
+    ctx.fillText(String(user.name).slice(0, 18), 182, 290);
 
     // Level & streak pills
-    ctx.fillStyle = "rgba(242, 184, 75, 0.18)";
-    canvasRoundRectPath(ctx, 182, 314, 184, 38, 19);
+    ctx.fillStyle = "rgba(250, 208, 104, 0.24)";
+    canvasRoundRectPath(ctx, 182, 310, 194, 40, 20);
     ctx.fill();
-    ctx.strokeStyle = "rgba(242, 184, 75, 0.55)";
+    ctx.strokeStyle = "rgba(250, 208, 104, 0.85)";
     ctx.lineWidth = 2;
     ctx.stroke();
-    ctx.fillStyle = "#F2B84B";
+    ctx.fillStyle = "#FAD068";
     ctx.font = "800 20px monospace";
     ctx.textAlign = "center";
-    ctx.fillText(`УРОВЕНЬ ${ov.level}`, 274, 340);
+    ctx.fillText(`★ УРОВЕНЬ ${ov.level}`, 279, 337);
 
-    ctx.fillStyle = "rgba(235, 106, 66, 0.16)";
-    canvasRoundRectPath(ctx, 382, 314, 174, 38, 19);
+    ctx.fillStyle = "rgba(235, 106, 66, 0.26)";
+    canvasRoundRectPath(ctx, 392, 310, 184, 40, 20);
     ctx.fill();
-    ctx.fillStyle = "#FF8B5E";
-    ctx.fillText(`СЕРИЯ ${state.streak} ДН.`, 469, 340);
+    ctx.strokeStyle = "rgba(255, 145, 94, 0.85)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#FF9E70";
+    ctx.fillText(`СЕРИЯ ${state.streak} ДН.`, 484, 337);
 
     if (myArt) {
+      const bannerTitle = myArt.title.slice(0, 32);
+      ctx.font = "700 18px sans-serif";
+      const lblW = ctx.measureText("Баннер:").width;
+      ctx.font = "700 19px sans-serif";
+      const titleW = ctx.measureText(bannerTitle).width;
+      const pillW = Math.min(W - 108, Math.max(260, Math.ceil(lblW + titleW + 58)));
+      ctx.fillStyle = "rgba(20, 25, 38, 0.80)";
+      canvasRoundRectPath(ctx, 54, 378, pillW, 38, 19);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(250, 208, 104, 0.38)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
       ctx.textAlign = "left";
-      ctx.fillStyle = "rgba(231, 233, 239, 0.7)";
-      ctx.font = "600 20px sans-serif";
-      ctx.fillText(`Баннер: ${myArt.title}`, 54, 408);
+      ctx.fillStyle = "#FAD068";
+      ctx.font = "700 18px sans-serif";
+      ctx.fillText("Баннер:", 72, 404);
+      ctx.fillStyle = "#F4F6FB";
+      ctx.font = "700 19px sans-serif";
+      ctx.fillText(bannerTitle, 72 + lblW + 10, 404);
     }
 
-    // Main content block (y: 448..1190)
+    // Main content block (y: 446..1180)
     if (opts.mode === "duel") {
       const hasOpp = !!opts.opp;
       const badgeColor = !hasOpp ? "#EB6A42" : (opts.won ? "#36B37E" : opts.tie ? "#F2B84B" : "#E25B5B");
       const badgeText = !hasOpp ? "ВЫЗОВ НА БАТТЛ" : (opts.won ? "ПОБЕДА В ДУЭЛИ" : opts.tie ? "РОВНАЯ НИЧЬЯ" : "СОПЕРНИК ВПЕРЕДИ");
 
-      ctx.fillStyle = "#141720";
-      canvasRoundRectPath(ctx, 48, 448, W - 96, 330, 28);
-      ctx.fill();
-      ctx.strokeStyle = badgeColor;
-      ctx.lineWidth = 3;
-      ctx.stroke();
+      drawGlassCard(48, 446, W - 96, 334, 28, badgeColor);
 
       ctx.textAlign = "center";
       ctx.fillStyle = badgeColor;
@@ -4150,80 +4245,72 @@
       ctx.font = "800 96px monospace";
       ctx.fillText(`${opts.score} / ${opts.total || 5}`, W / 2, 612);
 
-      ctx.fillStyle = "#9BA3B4";
+      ctx.fillStyle = "#C4CCDB";
       ctx.font = "700 28px monospace";
       ctx.fillText(`Время: ${opts.sec} сек`, W / 2, 662);
 
-      // Pattern squares
       const pat = Array.isArray(opts.pattern) ? opts.pattern : [];
       if (pat.length) {
         const sq = 44;
         const gap = 14;
         const startX = (W - (pat.length * sq + (pat.length - 1) * gap)) / 2;
         pat.forEach((ok, idx) => {
+          const sx = startX + idx * (sq + gap);
           ctx.fillStyle = ok ? "#36B37E" : "#E25B5B";
-          canvasRoundRectPath(ctx, startX + idx * (sq + gap), 700, sq, sq, 10);
+          canvasRoundRectPath(ctx, sx, 700, sq, sq, 10);
           ctx.fill();
+          ctx.strokeStyle = "rgba(255,255,255,0.28)";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
         });
       }
 
       if (hasOpp) {
         const drawSideCard = (x, titleLbl, artObj, imgObj, metaText, accent) => {
-          ctx.fillStyle = "#141720";
-          canvasRoundRectPath(ctx, x, 810, 386, 350, 24);
-          ctx.fill();
-          ctx.strokeStyle = accent;
-          ctx.lineWidth = 2;
-          ctx.stroke();
+          drawGlassCard(x, 808, 386, 356, 24, accent);
+          ctx.save();
+          canvasRoundRectPath(ctx, x + 16, 824, 354, 180, 14);
+          ctx.clip();
           if (imgObj) {
-            drawCoverArt(ctx, imgObj, x + 16, 826, 354, 180);
+            drawCoverArt(ctx, imgObj, x + 16, 824, 354, 180);
           } else {
-            ctx.fillStyle = "#1C202B";
-            canvasRoundRectPath(ctx, x + 16, 826, 354, 180, 14);
-            ctx.fill();
+            ctx.fillStyle = "#1E2536";
+            ctx.fillRect(x + 16, 824, 354, 180);
           }
+          ctx.restore();
           ctx.textAlign = "left";
-          ctx.fillStyle = "#9BA3B4";
+          ctx.fillStyle = "#C4CCDB";
           ctx.font = "700 20px monospace";
           ctx.fillText(titleLbl.slice(0, 24), x + 22, 1044);
           ctx.fillStyle = "#FFFFFF";
           ctx.font = "800 32px monospace";
           ctx.fillText(metaText, x + 22, 1094);
-          ctx.fillStyle = "rgba(231,233,239,0.65)";
+          ctx.fillStyle = accent;
           ctx.font = "600 18px sans-serif";
-          ctx.fillText(artObj ? artObj.title.slice(0, 26) : "Без баннера", x + 22, 1134);
+          ctx.fillText(artObj ? artObj.title.slice(0, 26) : "Без баннера", x + 22, 1136);
         };
-        drawSideCard(48, `ТЫ · УР. ${ov.level}`, myArt, bannerImg, `${opts.score}/5 · ${opts.sec} с`, "#EB6A42");
+        drawSideCard(48, `ТЫ · УР. ${ov.level}`, myArt, bannerImg, `${opts.score}/5 · ${opts.sec} с`, "#FF8B5E");
         const oppName = String(opts.opp.name || "Соперник");
         const oppLvlLbl = opts.opp.level ? `${oppName} · УР. ${opts.opp.level}` : oppName;
         drawSideCard(466, oppLvlLbl, oppArt, oppImg, `${opts.opp.score}/5 · ${opts.opp.sec} с`, "#4FA8E8");
       } else {
-        ctx.fillStyle = "#141720";
-        canvasRoundRectPath(ctx, 48, 810, W - 96, 350, 24);
-        ctx.fill();
-        ctx.strokeStyle = "#292E3A";
-        ctx.lineWidth = 2;
-        ctx.stroke();
+        drawGlassCard(48, 808, W - 96, 356, 24, "#EB6A42");
         ctx.textAlign = "center";
-        ctx.fillStyle = "#E7E9EF";
+        ctx.fillStyle = "#FFFFFF";
         ctx.font = "800 34px sans-serif";
         ctx.fillText("Попробуй побить мой результат", W / 2, 955);
-        ctx.fillStyle = "#EB6A42";
-        ctx.font = "800 38px monospace";
-        ctx.fillText(`КОД: ${opts.seed}`, W / 2, 1020);
+        ctx.fillStyle = "#FAD068";
+        ctx.font = "800 40px monospace";
+        ctx.fillText(`КОД: ${opts.seed}`, W / 2, 1022);
       }
     } else if (opts.mode === "session") {
-      ctx.fillStyle = "#141720";
-      canvasRoundRectPath(ctx, 48, 448, W - 96, 380, 28);
-      ctx.fill();
-      ctx.strokeStyle = opts.accPct === 100 ? "#F2B84B" : "#36B37E";
-      ctx.lineWidth = 3;
-      ctx.stroke();
+      const heroCol = opts.accPct === 100 ? "#F2B84B" : "#36B37E";
+      drawGlassCard(48, 446, W - 96, 384, 28, heroCol);
 
       ctx.textAlign = "center";
-      ctx.fillStyle = opts.accPct === 100 ? "#F2B84B" : "#36B37E";
+      ctx.fillStyle = heroCol;
       ctx.font = "800 24px monospace";
-      ctx.fillText(opts.accPct === 100 ? "ИДЕАЛЬНО · 100%" : "УРОК ПРОЙДЕН", W / 2, 505);
+      ctx.fillText(opts.accPct === 100 ? "★ ИДЕАЛЬНО · 100%" : "УРОК ПРОЙДЕН", W / 2, 505);
 
       ctx.fillStyle = "#FFFFFF";
       ctx.font = "800 32px sans-serif";
@@ -4245,18 +4332,13 @@
       }
 
       const cards = [
-        { k: "ОПЫТ", v: `+${opts.xp || 0}`, col: "#F2B84B" },
-        { k: "ТОЧНОСТЬ", v: `${opts.accPct || 0}%`, col: "#36B37E" },
-        { k: "КОМБО", v: `x${opts.maxCombo || 1}`, col: "#4FA8E8" }
+        { k: "ОПЫТ", v: `+${opts.xp || 0}`, col: "#FAD068" },
+        { k: "ТОЧНОСТЬ", v: `${opts.accPct || 0}%`, col: "#42D499" },
+        { k: "КОМБО", v: `x${opts.maxCombo || 1}`, col: "#64B8F5" }
       ];
       cards.forEach((c, idx) => {
         const cx = 48 + idx * 274;
-        ctx.fillStyle = "#141720";
-        canvasRoundRectPath(ctx, cx, 864, 256, 260, 24);
-        ctx.fill();
-        ctx.strokeStyle = c.col;
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
+        drawGlassCard(cx, 862, 256, 264, 24, c.col);
         ctx.textAlign = "center";
         ctx.fillStyle = c.col;
         ctx.font = "800 22px monospace";
@@ -4268,43 +4350,45 @@
     } else {
       // Progress / Radar Mode
       const kpis = [
-        { k: "ВСЕГО XP", v: String(totalXp(state)), col: "#EB6A42" },
-        { k: "ИДЕАЛЬНО", v: String(state.campaign.perfect.length), col: "#F2B84B" },
-        { k: "РЕАКЦИЯ", v: String(opts.bestPvt || "—"), col: "#4FA8E8" }
+        { k: "ВСЕГО XP", v: String(totalXp(state)), col: "#FF8B5E" },
+        { k: "ИДЕАЛЬНО", v: String(state.campaign.perfect.length), col: "#FAD068" },
+        { k: "РЕАКЦИЯ", v: String(opts.bestPvt || "—"), col: "#64B8F5" }
       ];
       kpis.forEach((c, idx) => {
         const cx = 48 + idx * 274;
-        ctx.fillStyle = "#141720";
-        canvasRoundRectPath(ctx, cx, 448, 256, 174, 22);
-        ctx.fill();
-        ctx.strokeStyle = "#2A303D";
-        ctx.lineWidth = 2;
-        ctx.stroke();
+        drawGlassCard(cx, 446, 256, 178, 22, c.col);
         ctx.textAlign = "center";
-        ctx.fillStyle = "#9BA3B4";
-        ctx.font = "700 20px monospace";
+        ctx.fillStyle = "#CBD3E3";
+        ctx.font = "800 20px monospace";
         ctx.fillText(c.k, cx + 128, 502);
         ctx.fillStyle = c.col;
         ctx.font = "800 48px monospace";
-        ctx.fillText(c.v, cx + 128, 576);
+        ctx.fillText(c.v, cx + 128, 578);
       });
 
-      // Radar block
-      ctx.fillStyle = "#141720";
-      canvasRoundRectPath(ctx, 48, 652, W - 96, 520, 26);
-      ctx.fill();
-      ctx.strokeStyle = "#2A303D";
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#E7E9EF";
-      ctx.font = "800 24px monospace";
-      ctx.fillText("ПРОФИЛЬ НАВЫКОВ", 82, 706);
+      // Radar block with multi-hue collector illumination
+      drawGlassCard(48, 650, W - 96, 524, 26, "#EB6A42");
 
       const cx = W / 2;
       const cy = 928;
       const maxR = 148;
+
+      const radGlow = ctx.createRadialGradient(cx, cy, 12, cx, cy, 240);
+      radGlow.addColorStop(0, "rgba(250, 208, 104, 0.24)");
+      radGlow.addColorStop(0.55, "rgba(235, 106, 66, 0.14)");
+      radGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = radGlow;
+      ctx.fillRect(60, 660, W - 120, 500);
+
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "800 24px monospace";
+      ctx.fillText("ПРОФИЛЬ НАВЫКОВ", 82, 706);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#FAD068";
+      ctx.font = "800 20px monospace";
+      ctx.fillText(`5 ВЕКТОРОВ`, W - 82, 706);
+
       const tracks = RADAR_AXES;
       const levels = tracks.map((t) => getLevelInfo(state.xp[t.key]).level);
       const maxLvl = Math.max(5, ...levels);
@@ -4313,7 +4397,18 @@
         return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
       };
 
-      [0.33, 0.66, 1].forEach((frac) => {
+      // Radial spoke axes
+      tracks.forEach((_, i) => {
+        const [ox, oy] = pt(i, maxR);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(ox, oy);
+        ctx.strokeStyle = "rgba(155, 168, 194, 0.22)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      });
+
+      [1, 0.66, 0.33].forEach((frac, idx) => {
         ctx.beginPath();
         tracks.forEach((_, i) => {
           const [px, py] = pt(i, maxR * frac);
@@ -4321,51 +4416,97 @@
           else ctx.lineTo(px, py);
         });
         ctx.closePath();
-        ctx.strokeStyle = "#2A303D";
+        ctx.fillStyle = idx === 0 ? "rgba(255,255,255,0.02)" : "rgba(255,255,255,0.025)";
+        ctx.fill();
+        ctx.strokeStyle = idx === 0 ? "#49546E" : "#343D52";
         ctx.lineWidth = 2;
         ctx.stroke();
       });
 
+      // Skill polygon with warm fiery gradient + luminous outline
       ctx.beginPath();
-      tracks.forEach((_, i) => {
-        const r = Math.max(24, (levels[i] / maxLvl) * maxR);
-        const [px, py] = pt(i, r);
+      const polyPts = tracks.map((_, i) => {
+        const r = Math.max(26, (levels[i] / maxLvl) * maxR);
+        return pt(i, r);
+      });
+      polyPts.forEach(([px, py], i) => {
         if (i === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       });
       ctx.closePath();
-      ctx.fillStyle = "rgba(235, 106, 66, 0.28)";
+
+      const polyFill = ctx.createLinearGradient(cx - maxR, cy - maxR, cx + maxR, cy + maxR);
+      polyFill.addColorStop(0, "rgba(250, 208, 104, 0.48)");
+      polyFill.addColorStop(0.55, "rgba(235, 106, 66, 0.42)");
+      polyFill.addColorStop(1, "rgba(100, 184, 245, 0.36)");
+      ctx.fillStyle = polyFill;
       ctx.fill();
-      ctx.strokeStyle = "#EB6A42";
-      ctx.lineWidth = 4;
+
+      const polyStroke = ctx.createLinearGradient(cx - maxR, cy - maxR, cx + maxR, cy + maxR);
+      polyStroke.addColorStop(0, "#FAD068");
+      polyStroke.addColorStop(1, "#FF7A50");
+      ctx.strokeStyle = polyStroke;
+      ctx.lineWidth = 4.5;
       ctx.stroke();
 
+      // Vertex glow nodes
+      polyPts.forEach(([px, py]) => {
+        ctx.beginPath();
+        ctx.arc(px, py, 9, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(250, 208, 104, 0.35)";
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(px, py, 5, 0, Math.PI * 2);
+        ctx.fillStyle = "#FFF7DC";
+        ctx.fill();
+        ctx.strokeStyle = "#EB6A42";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      });
+
       tracks.forEach((t, i) => {
-        const [lx, ly] = pt(i, maxR + 46);
-        ctx.textAlign = "center";
-        ctx.fillStyle = "#E7E9EF";
+        const [lx, ly] = pt(i, maxR + 48);
+        const leftTxt = `${t.label} · `;
+        const rightTxt = String(levels[i]);
+        ctx.textAlign = "left";
         ctx.font = "700 22px sans-serif";
-        ctx.fillText(`${t.label} · ${levels[i]}`, lx, ly + 6);
+        const w1 = ctx.measureText(leftTxt).width;
+        ctx.font = "800 22px monospace";
+        const w2 = ctx.measureText(rightTxt).width;
+        const startX = lx - (w1 + w2) / 2;
+        ctx.fillStyle = "#F4F6FB";
+        ctx.font = "700 22px sans-serif";
+        ctx.fillText(leftTxt, startX, ly + 6);
+        ctx.fillStyle = "#FAD068";
+        ctx.font = "800 22px monospace";
+        ctx.fillText(rightTxt, startX + w1, ly + 6);
       });
     }
 
-    // Footer bar
-    ctx.strokeStyle = "rgba(255,255,255,0.08)";
+    // Footer pill bar
+    ctx.strokeStyle = "rgba(250, 208, 104, 0.22)";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(48, 1216);
-    ctx.lineTo(W - 48, 1216);
+    ctx.moveTo(48, 1212);
+    ctx.lineTo(W - 48, 1212);
     ctx.stroke();
 
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#EB6A42";
-    ctx.font = "800 24px monospace";
-    ctx.fillText("@cortex_lab_iq_bot", 48, 1272);
+    ctx.fillStyle = "rgba(235, 106, 66, 0.16)";
+    canvasRoundRectPath(ctx, 48, 1236, 304, 48, 24);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(235, 106, 66, 0.55)";
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#FF9E70";
+    ctx.font = "800 22px monospace";
+    ctx.fillText("@cortex_lab_iq_bot", 200, 1268);
 
     ctx.textAlign = "right";
-    ctx.fillStyle = "#9BA3B4";
-    ctx.font = "600 22px sans-serif";
-    ctx.fillText("Тренажёр ясности и внимания", W - 48, 1272);
+    ctx.fillStyle = "#CBD3E3";
+    ctx.font = "700 22px sans-serif";
+    ctx.fillText("Тренажёр ясности и внимания", W - 48, 1268);
 
     const dataUrl = canvas.toDataURL("image/png");
     const blob = await new Promise((resolve) => {
@@ -5839,22 +5980,45 @@
                 ${extraText ? `<p class="hero-lead">${extraText}</p>` : ""}
               </div>
               ${unlockedNow ? `
-                <div class="card art-reveal-card" style="padding:0;overflow:hidden;">
-                  <div class="chapter-media">
+                <div class="card art-reveal-card" id="chestArtPreview" style="padding:0;overflow:hidden;cursor:pointer;">
+                  <div class="chapter-media" style="position:relative;">
                     <div class="chapter-bg" style="background-image:url('${unlockedNow.img}');"></div>
                     <img class="chapter-img" src="${unlockedNow.img}" alt="${unlockedNow.title}" />
+                    <span class="art-flip-chip">↻ 3D</span>
                   </div>
                   <div style="padding:13px 14px;">
                     <div style="font-family:var(--mono);font-size:10px;color:var(--accent);text-transform:uppercase;font-weight:800;">КАРТИНА В ГАЛЕРЕЕ (${state.unlockedArt.length} / ${gallery.length})</div>
                     <h3 style="font-size:16.5px;font-weight:800;margin:4px 0 2px;">${unlockedNow.title}</h3>
                     <div style="font-size:12px;color:var(--text-2);margin-bottom:8px;">${unlockedNow.author}</div>
-                    <p style="font-size:13px;color:var(--text);line-height:1.45;margin:0;">${unlockedNow.insight}</p>
+                    <p style="font-size:13px;color:var(--text);line-height:1.45;margin:0 0 11px;">${unlockedNow.insight}</p>
+                    <button class="btn-secondary" id="btnChestInspect3d" type="button" style="min-height:42px;font-size:13px;">Осмотреть картину в 3D</button>
                   </div>
                 </div>
               ` : ""}
               <button class="btn-primary ok-btn" id="btnChestCollect" type="button">Забрать в коллекцию</button>
             </div>
           `, true);
+          const openChestArt = () => {
+            if (!unlockedNow) return;
+            sfx("tap");
+            haptic("light");
+            shouldScrollActive = true;
+            openArtModal(unlockedNow);
+          };
+          const previewEl = rev.querySelector("#chestArtPreview");
+          const inspectBtn = rev.querySelector("#btnChestInspect3d");
+          if (previewEl) {
+            previewEl.onclick = (e) => {
+              if (e.target && e.target.closest && e.target.closest("#btnChestInspect3d")) return;
+              openChestArt();
+            };
+          }
+          if (inspectBtn) {
+            inspectBtn.onclick = (e) => {
+              e.stopPropagation();
+              openChestArt();
+            };
+          }
           rev.querySelector("#btnChestCollect").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
         }, phase3Ms);
       }, phase2Ms);
