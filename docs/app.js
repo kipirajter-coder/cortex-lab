@@ -1440,9 +1440,8 @@
     });
 
     const main = document.getElementById("mainContent");
-    if (lastRenderedTab !== currentTab) {
-      main.scrollTop = 0;
-      window.scrollTo(0, 0);
+    const switchedTab = lastRenderedTab !== currentTab;
+    if (switchedTab) {
       main.classList.remove("tab-enter");
       void main.offsetWidth;
       main.classList.add("tab-enter");
@@ -1453,6 +1452,14 @@
     else if (currentTab === "tracks") main.innerHTML = renderPolygonTab();
     else if (currentTab === "profile") main.innerHTML = renderProfileTab();
     else main.innerHTML = renderProgressTab();
+
+    if (switchedTab) {
+      main.scrollTop = 0;
+      window.scrollTo(0, 0);
+      requestAnimationFrame(() => {
+        if (!shouldScrollActive) main.scrollTop = 0;
+      });
+    }
 
     bindEvents();
 
@@ -2921,8 +2928,9 @@
 
         const grid = pattern.map((ok) => (ok ? "🟩" : "🟥")).join(" ");
         const isGolden = passed && accPct === 100 && allClean;
+        const passTagText = completeMeta && completeMeta.passTag ? completeMeta.passTag : "УРОК ПРОЙДЕН";
         const heroTag = passed
-          ? `${isGolden ? "👑 ИДЕАЛЬНО (100%)" : "УРОК ПРОЙДЕН"} · +${bonusSparks} ✦`
+          ? `${isGolden ? "👑 ИДЕАЛЬНО (100%)" : passTagText} · +${bonusSparks} ✦`
           : (completeMeta && completeMeta.failTag ? completeMeta.failTag : "НУЖНО ТОЧНЕЕ");
         const failNoteHtml = !passed
           ? `<p class="hero-lead">${(completeMeta && completeMeta.failSub) || `Набрано ${accPct}% — нужно хотя бы 50%, чтобы засчитать прохождение.`}</p>`
@@ -4597,6 +4605,7 @@
       sfx("tap");
       haptic("light");
       if (!apiBase) {
+        showToast("Автоподбор откроется после запуска сервера");
         statusBox.innerHTML = `
           <div class="card" style="border-color:rgba(242,184,75,0.45);padding:11px 13px;">
             <div style="font-size:12.5px;color:var(--text-2);line-height:1.4;">
@@ -4714,8 +4723,18 @@
         showToast(`Дуэль ${seed} (${sec}с): итог скопирован`);
         trackEvent("duel_done", { seed, score: stats.correctCount, level: myLvl });
         submitDuelToApi(seed, stats.correctCount, sec);
+        const passed = opp
+          ? (stats.correctCount > opp.score || (stats.correctCount === opp.score && sec < opp.sec) || (stats.correctCount === opp.score && sec === opp.sec && stats.accPct >= 50))
+          : stats.accPct >= 50;
+        const myWon = opp ? (stats.correctCount > opp.score || (stats.correctCount === opp.score && sec < opp.sec)) : null;
+        const isTie = opp ? (stats.correctCount === opp.score && sec === opp.sec) : null;
         return {
-          passed: true,
+          passed,
+          passTag: "ДУЭЛЬ ЗАВЕРШЕНА",
+          failTag: opp && !myWon && !isTie ? "СОПЕРНИК ВПЕРЕДИ" : "ДУЭЛЬ ЗАВЕРШЕНА",
+          failSub: opp && !myWon && !isTie && stats.accPct >= 50
+            ? `Счёт ${stats.correctCount}/5 — соперник оказался быстрее или точнее. Можно взять реванш.`
+            : `Набрано ${stats.accPct}% — для награды и серии нужно минимум 50%.`,
           extraHtml: compareHtml,
           shareLabel: opp ? "Карточка и счёт в ответ" : "Карточка дуэли",
           shareText: msg,
@@ -4728,8 +4747,8 @@
             sec,
             pattern: stats.pattern.slice(),
             opp,
-            won: opp ? (stats.correctCount > opp.score || (stats.correctCount === opp.score && sec < opp.sec)) : null,
-            tie: opp ? (stats.correctCount === opp.score && sec === opp.sec) : null
+            won: myWon,
+            tie: isTie
           },
           rematchLabel: serverOpponent ? "Следующий соперник" : "Реванш (новый код)",
           rematchFn: () => (serverOpponent ? openDuelHub() : launchDuel(null))
@@ -5313,29 +5332,36 @@
 
     function finishCorsi() {
       setModalProgress(1, bestCleared > 0);
+      const passed = bestCleared > 0;
       const recKey = reverseMode ? "corsiReverse" : "corsiDirect";
-      const isNewRec = bestCleared > (state.records[recKey] || 0);
+      const isNewRec = passed && bestCleared > (state.records[recKey] || 0);
       if (isNewRec) state.records[recKey] = bestCleared;
-      const xpGain = awardBonusXp("focus", Math.max(12, bestCleared * 7));
-      state.sparks = (state.sparks || 0) + 5;
-      const streakRes = bestCleared > 0 ? markDailyExerciseDone() : { extended: false, prevStreak: state.streak, newStreak: state.streak };
+      const xpGain = passed ? awardBonusXp("focus", Math.max(12, bestCleared * 7)) : 0;
+      if (passed) state.sparks = (state.sparks || 0) + 5;
+      const streakRes = passed ? markDailyExerciseDone() : { extended: false, prevStreak: state.streak, newStreak: state.streak };
       saveState();
-      sfx("win");
-      if (bestCleared >= 4) launchConfetti();
-      haptic("success");
+      if (passed) {
+        sfx("win");
+        if (bestCleared >= 4) launchConfetti();
+        haptic("success");
+      } else {
+        sfx("err");
+        haptic("error");
+      }
       const fin = setModalScene(`
-        ${renderStreakFlameScene(streakRes)}
-        <div class="hero-card" ${isNewRec ? 'style="border-color:var(--gold);"' : ""}>
-          <div class="hero-tag" ${isNewRec ? 'style="color:var(--gold);"' : ""}>
-            ${isNewRec ? "👑 НОВЫЙ РЕКОРД" : "СВЕТЛЯЧОК ЗАВЕРШЁН"} · +5 ✦
+        ${passed ? renderStreakFlameScene(streakRes) : ""}
+        <div class="hero-card" ${isNewRec ? 'style="border-color:var(--gold);"' : !passed ? 'style="border-color:var(--err);"' : ""}>
+          <div class="hero-tag" ${isNewRec ? 'style="color:var(--gold);"' : !passed ? 'style="color:var(--err);"' : ""}>
+            ${!passed ? "НЕ ЗАСЧИТАНО" : `${isNewRec ? "👑 НОВЫЙ РЕКОРД" : "СВЕТЛЯЧОК ЗАВЕРШЁН"} · +5 ✦`}
           </div>
           <div class="big-num">${bestCleared} <span style="font-size:16px;color:var(--text-2);">${pluralRu(bestCleared, "плитка", "плитки", "плиток")} подряд</span></div>
-          <p class="hero-lead">${reverseMode ? "Обратный режим" : "Прямой режим"} · Личный рекорд: <strong>${state.records[recKey]} пл.</strong></p>
+          <p class="hero-lead">${passed
+            ? `${reverseMode ? "Обратный режим" : "Прямой режим"} · Личный рекорд: <strong>${state.records[recKey]} пл.</strong>`
+            : "Повтори хотя бы 1 последовательность без ошибки, чтобы засчитать тренировку."}</p>
         </div>
-        ${renderFinaleAccuracy(xpGain, Math.min(100, Math.round((bestCleared / 9) * 100)), reverseMode ? "N→1" : "1→N", true)}
+        ${renderFinaleAccuracy(xpGain, passed ? Math.min(100, Math.round((bestCleared / 9) * 100)) : 0, reverseMode ? "N→1" : "1→N", passed, "РЕЖИМ")}
         <div style="display:flex;flex-direction:column;gap:8px;width:100%;">
-          <button class="btn-primary" id="corsiDone" type="button">Забрать опыт</button>
-          <button class="btn-secondary" id="corsiRetry" type="button">Сыграть ещё раз</button>
+          ${!passed ? `<button class="btn-primary" id="corsiRetry" type="button">Попробовать снова</button><button class="btn-secondary" id="corsiDone" type="button">Закрыть</button>` : `<button class="btn-primary" id="corsiDone" type="button">Забрать опыт</button><button class="btn-secondary" id="corsiRetry" type="button">Сыграть ещё раз</button>`}
         </div>
       `, true);
       fin.querySelector("#corsiDone").onclick = () => { sfx("tap"); closeModal(); };
@@ -5457,29 +5483,36 @@
       clearStepTimers();
       setModalProgress(1, hits >= 10);
       const acc = Math.round((hits / total) * 100);
-      const isNewRec = score > (state.records.stroopScore || 0);
+      const passed = acc >= 50;
+      const isNewRec = passed && score > (state.records.stroopScore || 0);
       if (isNewRec) state.records.stroopScore = score;
       const avgSwitch = switchRts.length ? Math.round(switchRts.reduce((a, b) => a + b, 0) / switchRts.length) : 0;
-      const xpGain = awardBonusXp("focus", Math.max(12, Math.round(hits * 2.2))) + awardBonusXp("speed", Math.max(8, Math.round(hits * 1.4)));
-      state.sparks = (state.sparks || 0) + 5;
-      const streakRes = markDailyExerciseDone();
+      const xpGain = passed ? (awardBonusXp("focus", Math.max(12, Math.round(hits * 2.2))) + awardBonusXp("speed", Math.max(8, Math.round(hits * 1.4)))) : 0;
+      if (passed) state.sparks = (state.sparks || 0) + 5;
+      const streakRes = passed ? markDailyExerciseDone() : { extended: false, prevStreak: state.streak, newStreak: state.streak };
       saveState();
-      sfx("win");
-      launchConfetti();
-      haptic("success");
+      if (passed) {
+        sfx("win");
+        launchConfetti();
+        haptic("success");
+      } else {
+        sfx("err");
+        haptic("error");
+      }
       const fin = setModalScene(`
-        ${renderStreakFlameScene(streakRes)}
-        <div class="hero-card" ${isNewRec ? 'style="border-color:var(--gold);"' : ""}>
-          <div class="hero-tag" ${isNewRec ? 'style="color:var(--gold);"' : ""}>
-            ${isNewRec ? "👑 НОВЫЙ РЕКОРД" : "СТРУП ЗАВЕРШЁН"} · +5 ✦
+        ${passed ? renderStreakFlameScene(streakRes) : ""}
+        <div class="hero-card" ${isNewRec ? 'style="border-color:var(--gold);"' : !passed ? 'style="border-color:var(--err);"' : ""}>
+          <div class="hero-tag" ${isNewRec ? 'style="color:var(--gold);"' : !passed ? 'style="color:var(--err);"' : ""}>
+            ${!passed ? "НУЖНО ТОЧНЕЕ" : `${isNewRec ? "👑 НОВЫЙ РЕКОРД" : "СТРУП ЗАВЕРШЁН"} · +5 ✦`}
           </div>
           <div class="big-num">${score} <span style="font-size:16px;color:var(--text-2);">очков</span></div>
-          <p class="hero-lead">Точность: ${hits}/${total} (${acc}%)${avgSwitch ? ` · Средний ответ при смене правила: ${avgSwitch} мс` : ""}.</p>
+          <p class="hero-lead">${passed
+            ? `Точность: ${hits}/${total} (${acc}%)${avgSwitch ? ` · Средний ответ при смене правила: ${avgSwitch} мс` : ""}.`
+            : `Точность: ${hits}/${total} (${acc}%) — для зачёта и награды нужно хотя бы 50%.`}</p>
         </div>
-        ${renderFinaleAccuracy(xpGain, acc, `${score} очк.`, true, "ОЧКИ")}
+        ${renderFinaleAccuracy(xpGain, acc, `${score} очк.`, passed, "ОЧКИ")}
         <div style="display:flex;flex-direction:column;gap:8px;width:100%;">
-          <button class="btn-primary" id="stDone" type="button">Забрать опыт</button>
-          <button class="btn-secondary" id="stRetry" type="button">Ещё заход</button>
+          ${!passed ? `<button class="btn-primary" id="stRetry" type="button">Пройти снова</button><button class="btn-secondary" id="stDone" type="button">Закрыть</button>` : `<button class="btn-primary" id="stDone" type="button">Забрать опыт</button><button class="btn-secondary" id="stRetry" type="button">Ещё заход</button>`}
         </div>
       `, true);
       fin.querySelector("#stDone").onclick = () => { sfx("tap"); closeModal(); };
@@ -6219,7 +6252,7 @@
         sfx("tap");
         haptic("light");
         currentTab = btn.getAttribute("data-tab");
-        if (currentTab === "today") shouldScrollActive = true;
+        shouldScrollActive = false;
         render();
       });
     });
