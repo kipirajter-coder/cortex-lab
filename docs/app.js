@@ -1377,11 +1377,11 @@
     }
     if (lessonId === "7-2") {
       return [
-        { kind: "quiz", track: "fact", label: "1/5 · ОШИБКА ВЫЖИВШЕГО", item: one(DATA.factScenarios, "fact-5", 4) },
+        { kind: "quiz", track: "fact", label: "1/5 · ЧУЖОЙ УСПЕХ", item: one(DATA.factScenarios, "fact-5", 4) },
         { kind: "quiz", track: "fact", label: "2/5 · ПРИЧИНА И СВЯЗЬ", item: one(DATA.factScenarios, "fact-6", 5) },
-        { kind: "quiz", track: "fact", label: "3/5 · ОТКАТ К НОРМЕ", item: one(DATA.factScenarios, "fact-14", 13) },
-        { kind: "quiz", track: "fact", label: "4/5 · ПАРАДОКС СИМПСОНА", item: one(DATA.factScenarios, "fact-17", 0) },
-        { kind: "quiz", track: "fact", label: "5/5 · ТИШИНА НУЛЕЙ", item: one(DATA.factScenarios, "fact-18", 1) }
+        { kind: "quiz", track: "fact", label: "3/5 · СЕРИИ И СПАДЫ", item: one(DATA.factScenarios, "fact-14", 13) },
+        { kind: "quiz", track: "fact", label: "4/5 · ИТОГИ ГРУПП", item: one(DATA.factScenarios, "fact-17", 0) },
+        { kind: "quiz", track: "fact", label: "5/5 · ТИШИНА ОТЧЁТОВ", item: one(DATA.factScenarios, "fact-18", 1) }
       ];
     }
     if (lessonId === "7-3") {
@@ -1395,7 +1395,7 @@
     if (chNum === 7) {
       return [
         { kind: "pair-match", track: "fact", label: "1/5 · ГИГИЕНА МОЗГА", item: one(DATA.pairMatchTasks, "pm-7", 6) },
-        { kind: "quiz", track: "fact", label: "2/5 · КОНТРОЛЬ ПЛАЦЕБО", item: one(DATA.factScenarios, "fact-4", 3) },
+        { kind: "quiz", track: "fact", label: "2/5 · ПРОВЕРКА ЭФФЕКТА", item: one(DATA.factScenarios, "fact-4", 3) },
         { kind: "truth-trap", track: "fact", label: "3/5 · НЕДОСЫП И РЕАКЦИЯ", item: one(DATA.truthTrapTasks, "tf-5", 4) },
         { kind: "truth-trap", track: "fact", label: "4/5 · ЭФФЕКТ ТЕСТА", item: one(DATA.truthTrapTasks, "tf-19", 18) },
         { kind: "truth-trap", track: "fact", label: "5/5 · ЛЕНТА ПЕРЕД СНОМ", item: one(DATA.truthTrapTasks, "tf-23", 22) }
@@ -1414,16 +1414,16 @@
       return [
         { kind: "chart-fix", track: "fact", label: "1/5 · ПОЧИНИ ОСИ", item: one(DATA.chartFixTasks, "cf-6", 0) },
         { kind: "slider-guess", track: "calc", label: "2/5 · РЕДКИЙ ШАНС", item: one(DATA.sliderGuessTasks, "sg-1", 0) },
-        { kind: "trim-text", track: "speech", label: "3/5 · ЧЁТКИЙ АПДЕЙТ", item: one(DATA.trimTextTasks, "tt-19", 0) },
-        { kind: "quiz", track: "fact", label: "4/5 · ЛОЖНАЯ ТОЧНОСТЬ", item: one(DATA.factScenarios, "fact-20", 0) },
-        { kind: "quiz", track: "speech", label: "5/5 · ПАРОНИМЫ", item: one(DATA.speechScenarios, "sp-18", 0) }
+        { kind: "trim-text", track: "speech", label: "3/5 · КОРОТКО О ГЛАВНОМ", item: one(DATA.trimTextTasks, "tt-19", 0) },
+        { kind: "quiz", track: "fact", label: "4/5 · ЦИФРЫ В ПРОГНОЗЕ", item: one(DATA.factScenarios, "fact-20", 0) },
+        { kind: "quiz", track: "speech", label: "5/5 · СЛОВА В КОНТЕКСТЕ", item: one(DATA.speechScenarios, "sp-18", 0) }
       ];
     }
     if (chNum === 8) {
       return [
         { kind: "quiz", track: "calc", label: "1/5 · ПРОФИ-РАСЧЁТ", item: GEN.generateCalcScenario("c84-c-" + lessonId, 4) },
-        { kind: "quiz", track: "fact", label: "2/5 · СКРЫТАЯ ГРУППА", item: one(DATA.factScenarios, "fact-17", 0) },
-        { kind: "quiz", track: "speech", label: "3/5 · ПОДМЕНА В СПОРЕ", item: one(DATA.speechScenarios, "sp-19", 0) },
+        { kind: "quiz", track: "fact", label: "2/5 · ПОДБОР ФАКТОВ", item: one(DATA.factScenarios, "fact-27", 0) },
+        { kind: "quiz", track: "speech", label: "3/5 · РАБОЧИЙ ОТВЕТ", item: one(DATA.speechScenarios, "sp-25", 0) },
         { kind: "matrix", track: "focus", label: "4/5 · МАТРИЦА ПРОФИ", item: GEN.generateMatrixSet(1, "c84-m-" + lessonId, 4)[0] },
         { kind: "truth-trap", track: "calc", label: "5/5 · ФИНАЛЬНЫЙ ТЕЗИС", item: one(DATA.truthTrapTasks, "tf-24", 0) }
       ];

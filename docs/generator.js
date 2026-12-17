@@ -373,7 +373,7 @@
       return {
         id: "gcalc-disc-" + Math.floor(rng() * 1e6),
         tag: "СКИДКИ",
-        prompt: `${item} стоит ${formatRub(price)}. Магазин даёт скидку ${d1}%, а на кассе добавляет ещё −${d2}% от новой цены. Сколько вы заплатите?`,
+        prompt: `${item} стоит ${formatRub(price)}. Магазин даёт скидку ${d1}%, а на кассе добавляет ещё −${d2}% от новой цены. Сколько ты заплатишь?`,
         options,
         correct,
         passLine: "Со скидками не запутался.",
@@ -397,7 +397,7 @@
       return {
         id: "gcalc-drop-" + Math.floor(rng() * 1e6),
         tag: "ДЕНЬГИ",
-        prompt: `Цена актива сначала упала на ${drop}%, а потом выросла на ${drop}%. Где сейчас ваша сумма относительно старта?`,
+        prompt: `Цена актива сначала упала на ${drop}%, а потом выросла на ${drop}%. Где сейчас твоя сумма относительно старта?`,
         options,
         correct,
         passLine: "Посчитал падение и отскок точно.",
@@ -419,12 +419,12 @@
       return {
         id: "gcalc-sub-" + Math.floor(rng() * 1e6),
         tag: "ПОДПИСКА",
-        prompt: `Подписка стоит ${formatRub(monthly)} в месяц, а годовой тариф — ${formatRub(yearly)}. Сколько бесплатных месяцев вы получаете при оплате за год?`,
+        prompt: `Подписка стоит ${formatRub(monthly)} в месяц, а годовой тариф — ${formatRub(yearly)}. Сколько бесплатных месяцев ты получаешь при оплате за год?`,
         options,
         correct,
         passLine: "Экономию на тарифе оценил без ошибки.",
         explain: `По месяцам за год вышло бы ${formatRub(fullYear)}. Годовая цена ${formatRub(yearly)} экономит ${formatRub(fullYear - yearly)} — это ровно ${freeMonths} месяца.`,
-        visual: { type: "scale", left: `12 × ${formatRub(monthly)}`, leftSub: "По месяцам", mid: "vs", right: `${formatRub(yearly)} / год`, rightSub: "Годовой тариф" }
+        visual: { type: "scale", left: `12 × ${formatRub(monthly)}`, leftSub: "По месяцам", mid: "против", right: `${formatRub(yearly)} / год`, rightSub: "Годовой тариф" }
       };
     }
 
@@ -461,22 +461,23 @@
       const months = 10;
       const totalOverpay = fee + servicePerMonth * months;
       const realPct = Math.round((totalOverpay / price) * 100);
+      const decoyPlus = Math.round(((totalOverpay + 2000) / price) * 100);
       const ans = `${formatRub(totalOverpay)} (${realPct}%)`;
       const { options, correct } = buildUniqueOptions(rng, ans, [
         `${formatRub(fee)} (${feePct}%)`,
         `${formatRub(servicePerMonth * months)} (${Math.round((servicePerMonth * months / price) * 100)}%)`,
-        `${formatRub(totalOverpay + 2000)} (${realPct + 4}%)`,
+        `${formatRub(totalOverpay + 2000)} (${decoyPlus}%)`,
         "0 ₽ (рассрочка честная)"
       ]);
       return {
         id: "gcalc-inst-" + Math.floor(rng() * 1e6),
         tag: "СКРЫТАЯ ПЕРЕПЛАТА",
-        prompt: `Ноутбук за ${formatRub(price)} предлагают в «рассрочку 0%» на ${months} мес., но добавляют страховку ${formatRub(fee)} и СМС-сервис по ${formatRub(servicePerMonth)}/мес. Сколько вы переплатите сверх цены?`,
+        prompt: `Ноутбук за ${formatRub(price)} предлагают в «рассрочку 0%» на ${months} мес., но добавляют страховку ${formatRub(fee)} и СМС-сервис по ${formatRub(servicePerMonth)}/мес. Сколько ты переплатишь сверх цены?`,
         options,
         correct,
         passLine: "Реальную цену «бесплатной» рассрочки вскрыл.",
-        explain: `Страховка ${formatRub(fee)} плюс ${months} × ${formatRub(servicePerMonth)} дают ровно ${formatRub(totalOverpay)} переплаты — это ${realPct}% от цены товара.`,
-        visual: { type: "flow", steps: [{ val: formatRub(price), sub: "Ценник" }, { val: `+${formatRub(fee)}`, sub: "Страховка", err: true }, { val: `+${formatRub(servicePerMonth * months)}`, sub: "Сервис 10 мес.", accent: true }] }
+        explain: `Страховка ${formatRub(fee)} и ${months} мес. по ${formatRub(servicePerMonth)} дают ровно ${formatRub(totalOverpay)} переплаты, или ${realPct}% от цены товара.`,
+        visual: { type: "flow", steps: [{ val: formatRub(price), sub: "Ценник" }, { val: `+${formatRub(fee)}`, sub: "Страховка", err: true }, { val: `+${formatRub(servicePerMonth)}/мес`, sub: `${months} мес. СМС`, accent: true }] }
       };
     }
 
@@ -485,19 +486,22 @@
       const dep = pick(rng, [18, 22, 26]);
       const inf = pick(rng, [8, 10, 12]);
       const ratio = ((1 + dep / 100) / (1 + inf / 100) - 1) * 100;
-      const realPct = ratio.toFixed(1).replace(".0", "");
+      const realNum = Number(ratio.toFixed(1));
+      const realPct = ratio.toFixed(1).replace(".", ",").replace(",0", "");
       const naivePct = dep - inf;
+      const altA = (realNum + 1.4).toFixed(1).replace(".", ",").replace(",0", "");
+      const altB = Math.max(0.5, realNum - 1.6).toFixed(1).replace(".", ",").replace(",0", "");
       const ans = `+${realPct}%`;
       const { options, correct } = buildUniqueOptions(rng, ans, [
         `+${naivePct}%`,
-        `+${(naivePct + 2)}%`,
-        `+${Math.max(1, naivePct - 3)}%`,
+        `+${altA}%`,
+        `+${altB}%`,
         "0% (полностью съедено)"
       ]);
       return {
         id: "gcalc-inf-" + Math.floor(rng() * 1e6),
         tag: "ИНФЛЯЦИЯ",
-        prompt: `Вклад принёс +${dep}% за год, а цены за это время выросли на +${inf}%. На сколько % реально выросла ваша покупательная способность?`,
+        prompt: `Вклад принёс +${dep}% за год, а цены за это время выросли на +${inf}%. На сколько % реально выросла твоя покупательная способность?`,
         options,
         correct,
         passLine: "Посчитал реальный рост сверх инфляции.",
@@ -524,7 +528,7 @@
       return {
         id: "gcalc-fx-" + Math.floor(rng() * 1e6),
         tag: "КОМИССИЯ",
-        prompt: `Вы обменяли ${formatRub(sum)} с комиссией ${fee}% туда и тут же обратно с потерей ещё ${fee}% от остатка. Сколько рублей останется на руках?`,
+        prompt: `Ты обменял ${formatRub(sum)} с комиссией ${fee}% туда и тут же обратно с потерей ещё ${fee}% от остатка. Сколько рублей останется на руках?`,
         options,
         correct,
         passLine: "Двойную комиссию посчитал точно.",
@@ -901,8 +905,8 @@
         messages: [
           { sender: "Продавец", side: "in", time: "12:01", text: `Сейчас на товар за ${price.toLocaleString("ru-RU")} ₽ действует базовая скидка −${d1}% и купон −${d2}%.` },
           { sender: "Продавец", side: "in", time: "12:02", text: `Скидки сработают подряд: в итоге к оплате выйдет ровно ${wrongFinal.toLocaleString("ru-RU")} ₽.` },
-          { sender: "Вы", side: "out", time: "12:03", text: `Подождите, вторую скидку ведь берут уже от остатка, а не от ${price.toLocaleString("ru-RU")} ₽.` },
-          { sender: "Вы", side: "out", time: "12:04", text: "Проверю сумму в корзине сам, чтобы не переплатить на этапе подтверждения." }
+          { sender: "Ты", side: "out", time: "12:03", text: `Погоди, вторую скидку ведь берут уже от остатка, а не от ${price.toLocaleString("ru-RU")} ₽.` },
+          { sender: "Ты", side: "out", time: "12:04", text: "Проверю сумму в корзине сам, чтобы не переплатить на этапе подтверждения." }
         ],
         trapIdx: 1,
         explain: `После −${d1}% остаётся ${Math.round(price * (1 - d1 / 100)).toLocaleString("ru-RU")} ₽, а ещё −${d2}% дадут ${rightFinal.toLocaleString("ru-RU")} ₽ (${wrongFinal.toLocaleString("ru-RU")} ₽ вышло бы при сложении процентов).`
@@ -939,10 +943,10 @@
       tag: "СРОКИ И УСЛОВИЯ",
       prompt: "Тапни по реплике, которая обрезает обещанный бесплатный срок:",
       messages: [
-        { sender: "Сервис", side: "in", time: "09:20", text: `Даём ${baseLabel}: успеете всё спокойно протестировать без оплаты.` },
-        { sender: "Вы", side: "out", time: "09:21", text: "Если не подойдёт до конца срока, деньги точно не спишутся заранее?" },
-        { sender: "Сервис", side: "in", time: "09:22", text: "Конечно, списание идёт только после завершения вашего пробного доступа." },
-        { sender: "Сервис", side: "in", time: "09:23", text: `Правило: отмена за ${penaltyHours} часа до конца, иначе сумма спишется без возврата.` }
+        { sender: "Сервис", side: "in", time: "09:20", text: `Даём ${baseLabel}: всё спокойно протестируешь без оплаты.` },
+        { sender: "Ты", side: "out", time: "09:21", text: "Если не подойдёт до конца срока, деньги точно не спишутся заранее?" },
+        { sender: "Сервис", side: "in", time: "09:22", text: "Конечно, списание идёт только после завершения пробного доступа." },
+        { sender: "Сервис", side: "in", time: "09:23", text: `Правило: отмена за ${penaltyHours} часов до конца, иначе сумма спишется без возврата.` }
       ],
       trapIdx: 3,
       explain: `Предупреждение за ${penaltyHours} ч до конца сокращает честный тест с ${baseDays} дней до ${realFree}.`
