@@ -2214,6 +2214,38 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26p
 }
 .schulte-hint-row input { width: 18px; height: 18px; accent-color: var(--accent); }
 
+.share-card-wrap {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+.share-card-img {
+  width: 100%;
+  max-width: 310px;
+  aspect-ratio: 2 / 3;
+  object-fit: contain;
+  border-radius: 18px;
+  border: 2px solid rgba(242, 184, 75, 0.4);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+  background: #0B0D11;
+  user-select: auto;
+  -webkit-user-select: auto;
+  -webkit-touch-callout: default;
+}
+.share-card-skeleton {
+  width: 100%;
+  max-width: 310px;
+  aspect-ratio: 2 / 3;
+  border-radius: 18px;
+  border: 1.5px solid var(--border);
+  background: linear-gradient(155deg, #171B24 0%, #0E1016 100%);
+  display: grid;
+  place-items: center;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-3);
+}
+
 .profile-stats-4 {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

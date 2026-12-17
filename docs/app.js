@@ -1804,14 +1804,16 @@
     `;
   }
 
+  const RADAR_AXES = [
+    { key: "calc", label: "Расчёт" },
+    { key: "fact", label: "Факты" },
+    { key: "speech", label: "Речь" },
+    { key: "focus", label: "Выдержка" },
+    { key: "speed", label: "Скорость" }
+  ];
+
   function renderRadarSvg() {
-    const axes = [
-      { key: "calc", label: "Расчёт" },
-      { key: "fact", label: "Факты" },
-      { key: "speech", label: "Речь" },
-      { key: "focus", label: "Выдержка" },
-      { key: "speed", label: "Скорость" }
-    ];
+    const axes = RADAR_AXES;
     const cx = 130, cy = 115, rMax = 74;
     const angleAt = (i) => -Math.PI / 2 + (i * 2 * Math.PI) / axes.length;
 
@@ -2436,12 +2438,15 @@
       shareBtn.onclick = () => {
         sfx("tap");
         haptic("light");
-        const validPvt = state.pvtHistory.map((p) => Number(p && (p.medianMs ?? p.avg))).filter((n) => Number.isFinite(n) && n > 0);
-        const bestPvt = validPvt.length
-          ? `${Math.min(...validPvt)} мс`
-          : "—";
+        const validPvt = state.pvtHistory.map((p) => Number(p && (p.medianMs ?? p.avg))).filter((n) => Number.isFinite(n) && n > 0 && n <= 1500);
+        const bestPvt = validPvt.length ? `${Math.min(...validPvt)} мс` : "—";
         const msg = `Cortex · Серия: ${state.streak} дн. · Опыт: ${totalXp(state)} XP · Идеально: ${state.campaign.perfect.length} · Лучшая реакция: ${bestPvt}`;
-        shareTextOrUrl(msg, getShareUrl(null));
+        openShareCardModal({
+          modalTitle: "Карточка профиля",
+          cardOpts: { mode: "progress", bestPvt },
+          shareText: msg,
+          shareUrl: getShareUrl(null)
+        });
       };
     }
 
@@ -2926,8 +2931,8 @@
           : (!passed ? () => runMixedSession(kicker, title, rounds, onComplete) : null);
         const extraHtml = completeMeta && completeMeta.extraHtml ? completeMeta.extraHtml : "";
         const shareBtnHtml = completeMeta && completeMeta.shareText
-          ? `<button class="btn-secondary" id="sessShare" type="button" style="margin-top:8px;">${completeMeta.shareLabel || "Поделиться"}</button>`
-          : "";
+          ? `<button class="btn-secondary" id="sessShare" type="button" style="margin-top:8px;">🖼 ${completeMeta.shareLabel || "Карточка результата"}</button>`
+          : (passed ? `<button class="btn-secondary" id="sessShare" type="button" style="margin-top:8px;">🖼 Карточка результата</button>` : "");
         const rematchBtnHtml = completeMeta && completeMeta.rematchFn
           ? `<button class="btn-secondary" id="sessRematch" type="button" style="margin-top:8px;">${completeMeta.rematchLabel || "Реванш"}</button>`
           : "";
@@ -2953,11 +2958,20 @@
           sessRetryBtn.onclick = () => { sfx("tap"); haptic("medium"); retryFn(); };
         }
         const sessShareBtn = pane.querySelector("#sessShare");
-        if (sessShareBtn && completeMeta) {
+        if (sessShareBtn) {
           sessShareBtn.onclick = () => {
             sfx("tap");
             haptic("light");
-            shareTextOrUrl(completeMeta.shareText, completeMeta.shareUrl);
+            const fallbackMsg = `Cortex · ${title}: ${perfectSteps}/${totalSteps} (${accPct}% · +${sessionXp} XP)`;
+            const cardOpts = (completeMeta && completeMeta.cardMeta)
+              ? completeMeta.cardMeta
+              : { mode: "session", title, score: perfectSteps, total: totalSteps, accPct, xp: sessionXp, maxCombo, pattern: pattern.slice() };
+            openShareCardModal({
+              modalTitle: cardOpts.mode === "duel" ? "Карточка дуэли" : "Карточка результата",
+              cardOpts,
+              shareText: (completeMeta && completeMeta.shareText) ? completeMeta.shareText : fallbackMsg,
+              shareUrl: (completeMeta && completeMeta.shareUrl) ? completeMeta.shareUrl : getShareUrl(null)
+            });
           };
         }
         const sessRematchBtn = pane.querySelector("#sessRematch");
@@ -3954,6 +3968,499 @@
     showToast("Результат и ссылка скопированы");
   }
 
+  function loadSameOriginImage(src) {
+    return new Promise((resolve) => {
+      if (!src) { resolve(null); return; }
+      const img = new Image();
+      const done = (ok) => resolve(ok && img.naturalWidth > 0 ? img : null);
+      img.onload = () => done(true);
+      img.onerror = () => done(false);
+      img.src = src;
+    });
+  }
+
+  function canvasRoundRectPath(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
+    ctx.closePath();
+  }
+
+  function drawCoverArt(ctx, img, x, y, w, h) {
+    if (!img || !img.naturalWidth || !img.naturalHeight) return;
+    const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+    const dw = img.naturalWidth * scale;
+    const dh = img.naturalHeight * scale;
+    const dx = x + (w - dw) / 2;
+    const dy = y + (h - dh) * 0.35;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    ctx.drawImage(img, dx, dy, dw, dh);
+    ctx.restore();
+  }
+
+  async function buildShareCardPng(opts) {
+    const W = 900;
+    const H = 1350;
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d");
+
+    const gallery = DATA.artGallery || [];
+    const myArt = (state.equippedBanner && gallery.find((a) => a.id === state.equippedBanner))
+      || gallery.find((a) => a.id === "art-1")
+      || gallery[0];
+    const oppArt = opts && opts.opp && opts.opp.bannerId
+      ? gallery.find((a) => a.id === opts.opp.bannerId)
+      : null;
+
+    const [bannerImg, oppImg] = await Promise.all([
+      loadSameOriginImage(myArt ? myArt.img : ""),
+      loadSameOriginImage(oppArt ? oppArt.img : "")
+    ]);
+
+    // 1. Base background + top painting artwork fade
+    ctx.fillStyle = "#0B0D11";
+    ctx.fillRect(0, 0, W, H);
+
+    if (bannerImg) {
+      drawCoverArt(ctx, bannerImg, 0, 0, W, 460);
+      const grad = ctx.createLinearGradient(0, 0, 0, 465);
+      grad.addColorStop(0, "rgba(11,13,17,0.18)");
+      grad.addColorStop(0.55, "rgba(11,13,17,0.72)");
+      grad.addColorStop(1, "rgba(11,13,17,1)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, 465);
+    } else {
+      const bgGrad = ctx.createLinearGradient(0, 0, W, 460);
+      bgGrad.addColorStop(0, "#1D2230");
+      bgGrad.addColorStop(1, "#0B0D11");
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, W, 460);
+    }
+
+    // Outer subtle gold border
+    ctx.strokeStyle = "rgba(242, 184, 75, 0.35)";
+    ctx.lineWidth = 4;
+    canvasRoundRectPath(ctx, 18, 18, W - 36, H - 36, 36);
+    ctx.stroke();
+
+    // Top brand stamp + right tag
+    ctx.fillStyle = "rgba(15, 17, 23, 0.72)";
+    canvasRoundRectPath(ctx, 48, 46, 250, 48, 24);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(235, 106, 66, 0.65)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#EB6A42";
+    ctx.font = "800 22px monospace";
+    ctx.textAlign = "left";
+    ctx.fillText("CORTEX · LAB", 76, 78);
+
+    const rightTag = opts.mode === "duel"
+      ? `ДУЭЛЬ · ${String(opts.seed || "").toUpperCase()}`
+      : (opts.mode === "session" ? "ТРЕНИРОВКА" : "ПРОФИЛЬ");
+    ctx.fillStyle = "rgba(15, 17, 23, 0.72)";
+    canvasRoundRectPath(ctx, W - 310, 46, 262, 48, 24);
+    ctx.fill();
+    ctx.fillStyle = "#E7E9EF";
+    ctx.font = "700 20px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(rightTag, W - 179, 77);
+
+    // Player identity row
+    const user = getTelegramUserProfile();
+    const ov = getOverallLevelInfo();
+
+    const avGrad = ctx.createLinearGradient(54, 240, 158, 344);
+    avGrad.addColorStop(0, "#EB6A42");
+    avGrad.addColorStop(1, "#A64728");
+    ctx.fillStyle = avGrad;
+    canvasRoundRectPath(ctx, 54, 248, 104, 104, 28);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.35)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = "800 48px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(user.initial, 106, 316);
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = "800 40px sans-serif";
+    ctx.fillText(String(user.name).slice(0, 18), 182, 294);
+
+    // Level & streak pills
+    ctx.fillStyle = "rgba(242, 184, 75, 0.18)";
+    canvasRoundRectPath(ctx, 182, 314, 184, 38, 19);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(242, 184, 75, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#F2B84B";
+    ctx.font = "800 20px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(`УРОВЕНЬ ${ov.level}`, 274, 340);
+
+    ctx.fillStyle = "rgba(235, 106, 66, 0.16)";
+    canvasRoundRectPath(ctx, 382, 314, 174, 38, 19);
+    ctx.fill();
+    ctx.fillStyle = "#FF8B5E";
+    ctx.fillText(`СЕРИЯ ${state.streak} ДН.`, 469, 340);
+
+    if (myArt) {
+      ctx.textAlign = "left";
+      ctx.fillStyle = "rgba(231, 233, 239, 0.7)";
+      ctx.font = "600 20px sans-serif";
+      ctx.fillText(`Баннер: ${myArt.title}`, 54, 408);
+    }
+
+    // Main content block (y: 448..1190)
+    if (opts.mode === "duel") {
+      const hasOpp = !!opts.opp;
+      const badgeColor = !hasOpp ? "#EB6A42" : (opts.won ? "#36B37E" : opts.tie ? "#F2B84B" : "#E25B5B");
+      const badgeText = !hasOpp ? "ВЫЗОВ НА БАТТЛ" : (opts.won ? "ПОБЕДА В ДУЭЛИ" : opts.tie ? "РОВНАЯ НИЧЬЯ" : "СОПЕРНИК ВПЕРЕДИ");
+
+      ctx.fillStyle = "#141720";
+      canvasRoundRectPath(ctx, 48, 448, W - 96, 330, 28);
+      ctx.fill();
+      ctx.strokeStyle = badgeColor;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = badgeColor;
+      ctx.font = "800 24px monospace";
+      ctx.fillText(badgeText, W / 2, 502);
+
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "800 96px monospace";
+      ctx.fillText(`${opts.score} / ${opts.total || 5}`, W / 2, 612);
+
+      ctx.fillStyle = "#9BA3B4";
+      ctx.font = "700 28px monospace";
+      ctx.fillText(`Время: ${opts.sec} сек`, W / 2, 662);
+
+      // Pattern squares
+      const pat = Array.isArray(opts.pattern) ? opts.pattern : [];
+      if (pat.length) {
+        const sq = 44;
+        const gap = 14;
+        const startX = (W - (pat.length * sq + (pat.length - 1) * gap)) / 2;
+        pat.forEach((ok, idx) => {
+          ctx.fillStyle = ok ? "#36B37E" : "#E25B5B";
+          canvasRoundRectPath(ctx, startX + idx * (sq + gap), 700, sq, sq, 10);
+          ctx.fill();
+        });
+      }
+
+      if (hasOpp) {
+        const drawSideCard = (x, titleLbl, artObj, imgObj, metaText, accent) => {
+          ctx.fillStyle = "#141720";
+          canvasRoundRectPath(ctx, x, 810, 386, 350, 24);
+          ctx.fill();
+          ctx.strokeStyle = accent;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          if (imgObj) {
+            drawCoverArt(ctx, imgObj, x + 16, 826, 354, 180);
+          } else {
+            ctx.fillStyle = "#1C202B";
+            canvasRoundRectPath(ctx, x + 16, 826, 354, 180, 14);
+            ctx.fill();
+          }
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#9BA3B4";
+          ctx.font = "700 20px monospace";
+          ctx.fillText(titleLbl.slice(0, 24), x + 22, 1044);
+          ctx.fillStyle = "#FFFFFF";
+          ctx.font = "800 32px monospace";
+          ctx.fillText(metaText, x + 22, 1094);
+          ctx.fillStyle = "rgba(231,233,239,0.65)";
+          ctx.font = "600 18px sans-serif";
+          ctx.fillText(artObj ? artObj.title.slice(0, 26) : "Без баннера", x + 22, 1134);
+        };
+        drawSideCard(48, `ТЫ · УР. ${ov.level}`, myArt, bannerImg, `${opts.score}/5 · ${opts.sec} с`, "#EB6A42");
+        const oppName = String(opts.opp.name || "Соперник");
+        const oppLvlLbl = opts.opp.level ? `${oppName} · УР. ${opts.opp.level}` : oppName;
+        drawSideCard(466, oppLvlLbl, oppArt, oppImg, `${opts.opp.score}/5 · ${opts.opp.sec} с`, "#4FA8E8");
+      } else {
+        ctx.fillStyle = "#141720";
+        canvasRoundRectPath(ctx, 48, 810, W - 96, 350, 24);
+        ctx.fill();
+        ctx.strokeStyle = "#292E3A";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#E7E9EF";
+        ctx.font = "800 34px sans-serif";
+        ctx.fillText("Попробуй побить мой результат", W / 2, 955);
+        ctx.fillStyle = "#EB6A42";
+        ctx.font = "800 38px monospace";
+        ctx.fillText(`КОД: ${opts.seed}`, W / 2, 1020);
+      }
+    } else if (opts.mode === "session") {
+      ctx.fillStyle = "#141720";
+      canvasRoundRectPath(ctx, 48, 448, W - 96, 380, 28);
+      ctx.fill();
+      ctx.strokeStyle = opts.accPct === 100 ? "#F2B84B" : "#36B37E";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = opts.accPct === 100 ? "#F2B84B" : "#36B37E";
+      ctx.font = "800 24px monospace";
+      ctx.fillText(opts.accPct === 100 ? "ИДЕАЛЬНО · 100%" : "УРОК ПРОЙДЕН", W / 2, 505);
+
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "800 32px sans-serif";
+      ctx.fillText(String(opts.title || "Тренировка").slice(0, 32), W / 2, 560);
+
+      ctx.font = "800 96px monospace";
+      ctx.fillText(`${opts.score} / ${opts.total}`, W / 2, 675);
+
+      const pat = Array.isArray(opts.pattern) ? opts.pattern : [];
+      if (pat.length) {
+        const sq = 44;
+        const gap = 14;
+        const startX = (W - (pat.length * sq + (pat.length - 1) * gap)) / 2;
+        pat.forEach((ok, idx) => {
+          ctx.fillStyle = ok ? "#36B37E" : "#E25B5B";
+          canvasRoundRectPath(ctx, startX + idx * (sq + gap), 720, sq, sq, 10);
+          ctx.fill();
+        });
+      }
+
+      const cards = [
+        { k: "ОПЫТ", v: `+${opts.xp || 0}`, col: "#F2B84B" },
+        { k: "ТОЧНОСТЬ", v: `${opts.accPct || 0}%`, col: "#36B37E" },
+        { k: "КОМБО", v: `x${opts.maxCombo || 1}`, col: "#4FA8E8" }
+      ];
+      cards.forEach((c, idx) => {
+        const cx = 48 + idx * 274;
+        ctx.fillStyle = "#141720";
+        canvasRoundRectPath(ctx, cx, 864, 256, 260, 24);
+        ctx.fill();
+        ctx.strokeStyle = c.col;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.textAlign = "center";
+        ctx.fillStyle = c.col;
+        ctx.font = "800 22px monospace";
+        ctx.fillText(c.k, cx + 128, 938);
+        ctx.fillStyle = "#FFFFFF";
+        ctx.font = "800 62px monospace";
+        ctx.fillText(c.v, cx + 128, 1040);
+      });
+    } else {
+      // Progress / Radar Mode
+      const kpis = [
+        { k: "ВСЕГО XP", v: String(totalXp(state)), col: "#EB6A42" },
+        { k: "ИДЕАЛЬНО", v: String(state.campaign.perfect.length), col: "#F2B84B" },
+        { k: "РЕАКЦИЯ", v: String(opts.bestPvt || "—"), col: "#4FA8E8" }
+      ];
+      kpis.forEach((c, idx) => {
+        const cx = 48 + idx * 274;
+        ctx.fillStyle = "#141720";
+        canvasRoundRectPath(ctx, cx, 448, 256, 174, 22);
+        ctx.fill();
+        ctx.strokeStyle = "#2A303D";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#9BA3B4";
+        ctx.font = "700 20px monospace";
+        ctx.fillText(c.k, cx + 128, 502);
+        ctx.fillStyle = c.col;
+        ctx.font = "800 48px monospace";
+        ctx.fillText(c.v, cx + 128, 576);
+      });
+
+      // Radar block
+      ctx.fillStyle = "#141720";
+      canvasRoundRectPath(ctx, 48, 652, W - 96, 520, 26);
+      ctx.fill();
+      ctx.strokeStyle = "#2A303D";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#E7E9EF";
+      ctx.font = "800 24px monospace";
+      ctx.fillText("ПРОФИЛЬ НАВЫКОВ", 82, 706);
+
+      const cx = W / 2;
+      const cy = 928;
+      const maxR = 148;
+      const tracks = RADAR_AXES;
+      const levels = tracks.map((t) => getLevelInfo(state.xp[t.key]).level);
+      const maxLvl = Math.max(5, ...levels);
+      const pt = (i, r) => {
+        const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+        return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+      };
+
+      [0.33, 0.66, 1].forEach((frac) => {
+        ctx.beginPath();
+        tracks.forEach((_, i) => {
+          const [px, py] = pt(i, maxR * frac);
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.closePath();
+        ctx.strokeStyle = "#2A303D";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      });
+
+      ctx.beginPath();
+      tracks.forEach((_, i) => {
+        const r = Math.max(24, (levels[i] / maxLvl) * maxR);
+        const [px, py] = pt(i, r);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.closePath();
+      ctx.fillStyle = "rgba(235, 106, 66, 0.28)";
+      ctx.fill();
+      ctx.strokeStyle = "#EB6A42";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      tracks.forEach((t, i) => {
+        const [lx, ly] = pt(i, maxR + 46);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#E7E9EF";
+        ctx.font = "700 22px sans-serif";
+        ctx.fillText(`${t.label} · ${levels[i]}`, lx, ly + 6);
+      });
+    }
+
+    // Footer bar
+    ctx.strokeStyle = "rgba(255,255,255,0.08)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(48, 1216);
+    ctx.lineTo(W - 48, 1216);
+    ctx.stroke();
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#EB6A42";
+    ctx.font = "800 24px monospace";
+    ctx.fillText("@cortex_lab_iq_bot", 48, 1272);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#9BA3B4";
+    ctx.font = "600 22px sans-serif";
+    ctx.fillText("Тренажёр ясности и внимания", W - 48, 1272);
+
+    const dataUrl = canvas.toDataURL("image/png");
+    const blob = await new Promise((resolve) => {
+      if (canvas.toBlob) canvas.toBlob((b) => resolve(b), "image/png");
+      else resolve(null);
+    });
+    return { dataUrl, blob };
+  }
+
+  function openShareCardModal({ modalTitle, cardOpts, shareText, shareUrl }) {
+    openModal("ШЕРИНГ · PNG", modalTitle || "Карточка результата", false);
+    const pane = setModalScene(`
+      <div class="share-card-wrap">
+        <div class="share-card-skeleton" id="shareCardSkeleton">Собираем PNG-карточку…</div>
+        <img class="share-card-img hidden" id="shareCardPreview" alt="Карточка Cortex" />
+      </div>
+      <button class="btn-primary" id="btnShareCardNative" type="button" disabled>Отправить картинку (Stories / чат)</button>
+      <button class="btn-secondary" id="btnShareCardSave" type="button" disabled>Сохранить PNG</button>
+      <button class="btn-secondary" id="btnShareCardLink" type="button">Отправить текстом и ссылкой</button>
+    `, false);
+
+    let generated = null;
+    const imgEl = pane.querySelector("#shareCardPreview");
+    const skelEl = pane.querySelector("#shareCardSkeleton");
+    const btnNative = pane.querySelector("#btnShareCardNative");
+    const btnSave = pane.querySelector("#btnShareCardSave");
+    const btnLink = pane.querySelector("#btnShareCardLink");
+
+    const triggerDownload = () => {
+      if (!generated || !generated.dataUrl) return;
+      const a = document.createElement("a");
+      a.href = generated.dataUrl;
+      a.download = `cortex-${cardOpts.mode || "card"}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    };
+
+    buildShareCardPng(cardOpts).then((res) => {
+      generated = res;
+      if (!pane.isConnected) return;
+      if (imgEl && skelEl) {
+        imgEl.src = res.dataUrl;
+        skelEl.classList.add("hidden");
+        imgEl.classList.remove("hidden");
+      }
+      if (btnNative) btnNative.disabled = false;
+      if (btnSave) btnSave.disabled = false;
+    }).catch(() => {
+      if (skelEl) skelEl.textContent = "Не удалось собрать PNG — отправь текстом ниже";
+    });
+
+    if (btnNative) {
+      btnNative.onclick = async () => {
+        sfx("tap");
+        haptic("medium");
+        if (!generated) return;
+        const fullText = shareUrl ? `${shareText}\n${shareUrl}` : shareText;
+        if (generated.blob && navigator.share) {
+          try {
+            const file = new File([generated.blob], "cortex-card.png", { type: "image/png" });
+            if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+              await navigator.share({ files: [file], title: "Cortex", text: fullText });
+              return;
+            }
+          } catch (err) {
+            if (err && err.name === "AbortError") return;
+          }
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(fullText).catch(() => {});
+        }
+        triggerDownload();
+        showToast("PNG сохранён и текст скопирован — прикрепи в Stories или чат!");
+      };
+    }
+
+    if (btnSave) {
+      btnSave.onclick = () => {
+        sfx("tap");
+        haptic("light");
+        triggerDownload();
+        showToast("PNG сохранён (или зажми картинку для сохранения)");
+      };
+    }
+
+    if (btnLink) {
+      btnLink.onclick = () => {
+        sfx("tap");
+        haptic("light");
+        shareTextOrUrl(shareText, shareUrl);
+      };
+    }
+  }
+
   // --- 6. Seeded & Level-Matched Banner Duel ---
   function duelBannerNum(artId) {
     const n = parseInt(String(artId || "").replace("art-", ""), 10);
@@ -4173,10 +4680,22 @@
         trackEvent("duel_done", { seed, score: stats.correctCount, level: myLvl });
         submitDuelToApi(seed, stats.correctCount, sec);
         return {
+          passed: true,
           extraHtml: compareHtml,
-          shareLabel: opp ? "Отправить свой счёт в ответ" : "Отправить дуэль другу",
+          shareLabel: opp ? "Карточка и счёт в ответ" : "Карточка дуэли",
           shareText: msg,
           shareUrl,
+          cardMeta: {
+            mode: "duel",
+            seed,
+            score: stats.correctCount,
+            total: 5,
+            sec,
+            pattern: stats.pattern.slice(),
+            opp,
+            won: opp ? (stats.correctCount > opp.score || (stats.correctCount === opp.score && sec < opp.sec)) : null,
+            tie: opp ? (stats.correctCount === opp.score && sec === opp.sec) : null
+          },
           rematchLabel: serverOpponent ? "Следующий соперник" : "Реванш (новый код)",
           rematchFn: () => (serverOpponent ? openDuelHub() : launchDuel(null))
         };
