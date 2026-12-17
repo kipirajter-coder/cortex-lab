@@ -128,7 +128,15 @@
   -webkit-tap-highlight-color: transparent;
   user-select: none;
   -webkit-user-select: none;
+  scrollbar-width: thin;
+  scrollbar-color: #2b3242 transparent;
 }
+*::-webkit-scrollbar { width: 5px; height: 5px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: rgba(145, 155, 178, 0.28); border-radius: 999px; }
+*::-webkit-scrollbar-thumb:hover { background: rgba(145, 155, 178, 0.45); }
+button:focus:not(:focus-visible), a:focus:not(:focus-visible), input:focus:not(:focus-visible) { outline: none; }
+:focus-visible { outline: 2px solid rgba(235, 106, 66, 0.65); outline-offset: 2px; }
 
 html, body {
   margin: 0;
@@ -395,7 +403,7 @@ html, body {
   z-index: 1;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
   display: block;
 }
 
@@ -588,6 +596,9 @@ html, body {
   font-size: 10px;
   color: var(--text-2);
   margin-top: -3px;
+  background: rgba(14, 16, 19, 0.9);
+  padding: 1px 8px;
+  border-radius: 6px;
 }
 
 @keyframes nodePulse {
@@ -989,13 +1000,13 @@ html, body {
   flex-direction: column;
   gap: 10px;
   box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.55);
-  animation: slideUpSpring 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: slideUpSpring 0.16s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .feedback-sheet.ok { background: linear-gradient(180deg, #162820 0%, #111E18 100%); border-top-color: var(--ok); }
 .feedback-sheet.err { background: linear-gradient(180deg, #2A1619 0%, #201114 100%); border-top-color: var(--err); }
 
 @keyframes slideUpSpring {
-  from { transform: translateY(34px); opacity: 0.3; }
+  from { transform: translateY(14px); opacity: 0.5; }
   to { transform: translateY(0); opacity: 1; }
 }
 
@@ -1394,8 +1405,8 @@ html, body {
 .nback-cell { aspect-ratio: 1; background: var(--surface); border: 2px solid var(--border); border-radius: 12px; display: grid; place-items: center; font-family: var(--mono); font-size: 22px; font-weight: 800; color: transparent; }
 .nback-cell.lit { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
 
-.stroop-btns { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-.stroop-btn { padding: 14px; border-radius: 14px; border: 2px solid var(--border); background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface) 100%); color: var(--text); font-family: var(--sans); font-weight: 800; font-size: 14px; cursor: pointer; box-shadow: 0 4px 0 #090A0D; }
+.stroop-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; }
+.stroop-btn { width: 100%; min-width: 0; padding: 14px 10px; border-radius: 14px; border: 2px solid var(--border); background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface) 100%); color: var(--text); font-family: var(--sans); font-weight: 800; font-size: 14px; cursor: pointer; box-shadow: 0 4px 0 #090A0D; }
 .stroop-btn:active { transform: translateY(2px); box-shadow: 0 2px 0 #090A0D; }
 .stroop-btn.flash-ok { border-color: var(--ok); background: var(--ok-dim); }
 .stroop-btn.flash-err { border-color: var(--err); background: var(--err-dim); }
@@ -1789,12 +1800,34 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26p
   color: var(--text-2);
   cursor: pointer;
 }
-.nback-toggle-row input {
-  width: 17px;
-  height: 17px;
-  accent-color: var(--accent);
+.nback-toggle-row input,
+.schulte-hint-row input {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 19px;
+  height: 19px;
+  border-radius: 6px;
+  border: 2px solid var(--border-hi);
+  background: #0D0F14;
   cursor: pointer;
   flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.nback-toggle-row input:checked,
+.schulte-hint-row input:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.nback-toggle-row input:checked::after,
+.schulte-hint-row input:checked::after {
+  content: "";
+  width: 5px;
+  height: 9px;
+  border: solid #111214;
+  border-width: 0 2.2px 2.2px 0;
+  transform: rotate(45deg) translate(-0.5px, -0.5px);
 }
 
 .blitz-review-card {

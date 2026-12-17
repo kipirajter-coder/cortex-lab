@@ -30,7 +30,7 @@
     {
       key: "speech",
       title: "Чётко говорить и спорить",
-      sub: "Сжатие воды, паронимы и деловые переговоры",
+      sub: "Чёткая речь без воды, паронимы и переговоры",
       starterTitle: "Ясная речь",
       starterBlocks: ["trim", "speech", "pairs"],
       starterColor: "#EB6A42"
@@ -717,7 +717,15 @@
   function pickRandomGalleryArt() {
     const gallery = DATA.artGallery || [];
     if (!gallery.length) return { id: "art-1", img: "" };
-    return gallery[Math.floor(Math.random() * gallery.length)];
+    const unlocked = gallery.filter((a) => (state.unlockedArt || []).includes(a.id));
+    const pool = unlocked.length ? unlocked : [gallery[0]];
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  function medianOfSorted(vals) {
+    if (!vals.length) return 0;
+    const mid = Math.floor(vals.length / 2);
+    return vals.length % 2 === 1 ? vals[mid] : Math.round((vals[mid - 1] + vals[mid]) / 2);
   }
 
   function getProgramCoverSrc(prog, draftCustomImg) {
@@ -1436,6 +1444,8 @@
   function render() {
     ensureDailyQuest();
     renderTopbar();
+    const navEl = document.getElementById("bottomNav");
+    if (navEl) navEl.classList.toggle("hidden", !state.onboarded);
     document.querySelectorAll(".nav-btn").forEach((b) => {
       b.classList.toggle("active", b.getAttribute("data-tab") === currentTab);
     });
@@ -1471,7 +1481,11 @@
           shouldScrollActive = false;
           const activeBtn = document.querySelector(".route-node-btn.active, .route-node-btn.chest-ready");
           if (activeBtn) {
-            try { activeBtn.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "center" }); } catch (_) {}
+            const viewRect = main.getBoundingClientRect();
+            const btnRect = activeBtn.getBoundingClientRect();
+            if (btnRect.bottom > viewRect.bottom - 20 || btnRect.top < viewRect.top + 12) {
+              try { activeBtn.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "nearest" }); } catch (_) {}
+            }
           }
         }
       });
@@ -1789,7 +1803,7 @@
         <button class="mini-tile duel-tile" data-action="duel" type="button">
           <span class="mini-tile-kicker" style="color:var(--ice);">Соревнование</span>
           <span class="mini-tile-title">⚔️ Дуэль по сиду</span>
-          <span class="mini-tile-sub">${lastPvt ? `PVT: ${lastPvt.medianMs} мс` : "Общий код раунда"}</span>
+          <span class="mini-tile-sub">${state.duelStats && state.duelStats.played ? `Сыграно: ${state.duelStats.played}` : "Баттл 1 на 1 по коду"}</span>
         </button>
       </div>
 
@@ -1899,12 +1913,12 @@
 
     return `
       <div class="pvt-summary-row">
-        <span>Старт: <strong>${firstVal}</strong></span>
-        <span>Лучший: <strong class="best">${bestVal}</strong></span>
+        <span>Старт: <strong>${firstVal} мс</strong></span>
+        <span>Лучший: <strong class="best">${bestVal} мс</strong></span>
         <span>Сейчас: <strong>${lastVal} мс</strong></span>
       </div>
       <div class="${isScroll ? "pvt-scroll-wrap" : ""}" id="pvtScrollWrap">
-        <svg viewBox="0 0 ${w} ${h}" width="${isScroll ? w : "100%"}" height="86" style="display:block;">
+        <svg viewBox="0 0 ${w} ${h}" width="${isScroll ? w : "100%"}" height="88" style="display:block;">
           <line x1="16" y1="${pts[0].y}" x2="${w - 16}" y2="${pts[0].y}" stroke="#2B2E36" stroke-dasharray="3 3" stroke-width="1"/>
           <path d="${areaD}" fill="rgba(235, 106, 66, 0.12)"/>
           <path class="pvt-line-anim" d="${d}" fill="none" stroke="#EB6A42" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
@@ -1915,7 +1929,7 @@
             return `
               ${isBest ? `<circle class="best-beacon" cx="${p.x}" cy="${p.y}" r="4.5" fill="none" stroke="#36B37E" stroke-width="1.6"/>` : ""}
               <circle cx="${p.x}" cy="${p.y}" r="${r}" fill="${color}"/>
-              ${showLabel(p.i) ? `<text x="${p.x}" y="${p.y - 7}" text-anchor="middle" fill="${isBest ? "#36B37E" : "#F4F2ED"}" font-size="9" font-weight="${isBest ? "800" : "600"}" font-family="monospace">${p.v}</text>` : ""}
+              ${showLabel(p.i) ? `<text x="${p.x}" y="${Math.max(11, p.y - 9)}" text-anchor="middle" fill="${isBest ? "#36B37E" : "#F4F2ED"}" font-size="9" font-weight="${isBest ? "800" : "600"}" font-family="monospace">${p.v}</text>` : ""}
             `;
           }).join("")}
         </svg>
@@ -1933,14 +1947,14 @@
     const clean = raw.filter((x) => x.medianMs > 0 && x.medianMs <= 1500);
     const pool = clean.length >= 2 ? clean : raw;
     const vals = pool.map((x) => x.medianMs).sort((a, b) => a - b);
-    const med = vals[Math.floor(vals.length / 2)];
+    const med = medianOfSorted(vals);
     const low = pool.filter((x) => x.sleepBucket === "<6" || x.sleepBucket === "6-7");
     const good = pool.filter((x) => x.sleepBucket === "7-8" || x.sleepBucket === "8+");
     if (low.length > 0 && good.length > 0) {
-      const mLow = low.map((x) => x.medianMs).sort((a, b) => a - b)[Math.floor(low.length / 2)];
-      const mGood = good.map((x) => x.medianMs).sort((a, b) => a - b)[Math.floor(good.length / 2)];
+      const mLow = medianOfSorted(low.map((x) => x.medianMs).sort((a, b) => a - b));
+      const mGood = medianOfSorted(good.map((x) => x.medianMs).sort((a, b) => a - b));
       if (mLow > mGood + 5) {
-        return `По твоим замерам: при сне ≤7 ч медиана реакции медленнее на +${mLow - mGood} мс (${mLow} vs ${mGood} мс).`;
+        return `По твоим замерам: при сне ≤7 ч медиана реакции медленнее на +${mLow - mGood} мс (${mLow} против ${mGood} мс).`;
       }
     }
     return `Медиана скорости по ${pool.length} замерам: ${med} мс. Сделай замеры при разном сне (<7 ч и 7–8+ ч), чтобы увидеть разницу.`;
@@ -2810,7 +2824,7 @@
     function finishFTUE(q, trackKey) {
       setModalProgress(1, true);
       const sorted = pvtTimes.slice().sort((a, b) => a - b);
-      const median = sorted[1] || sorted[0] || 280;
+      const median = medianOfSorted(sorted) || 280;
       state.pvtHistory.push({
         ts: Date.now(),
         medianMs: median,
@@ -2919,7 +2933,6 @@
 
         if (passed) {
           sfx("win");
-          launchConfetti();
           haptic("success");
         } else {
           sfx("err");
@@ -2939,9 +2952,10 @@
           ? completeMeta.retryFn
           : (!passed ? () => runMixedSession(kicker, title, rounds, onComplete) : null);
         const extraHtml = completeMeta && completeMeta.extraHtml ? completeMeta.extraHtml : "";
+      const shareIconSvg = `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:5px;" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><circle cx="7.2" cy="8.2" r="1.4" fill="currentColor" stroke="none"/><path d="M4.5 14l3.5-3.4 2.7 2.4 2.3-2 2.5 3"/></svg>`;
         const shareBtnHtml = completeMeta && completeMeta.shareText
-          ? `<button class="btn-secondary" id="sessShare" type="button" style="margin-top:8px;">🖼 ${completeMeta.shareLabel || "Карточка результата"}</button>`
-          : (passed ? `<button class="btn-secondary" id="sessShare" type="button" style="margin-top:8px;">🖼 Карточка результата</button>` : "");
+          ? `<button class="btn-secondary" id="sessShare" type="button" style="margin-top:8px;">${shareIconSvg}${completeMeta.shareLabel || "Карточка результата"}</button>`
+          : (passed ? `<button class="btn-secondary" id="sessShare" type="button" style="margin-top:8px;">${shareIconSvg}Карточка результата</button>` : "");
         const rematchBtnHtml = completeMeta && completeMeta.rematchFn
           ? `<button class="btn-secondary" id="sessRematch" type="button" style="margin-top:8px;">${completeMeta.rematchLabel || "Реванш"}</button>`
           : "";
@@ -2961,6 +2975,7 @@
           ${shareBtnHtml}
           ${rematchBtnHtml}
         `, true);
+        if (passed) launchConfetti();
         pane.querySelector("#sessDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
         const sessRetryBtn = pane.querySelector("#sessRetry");
         if (sessRetryBtn && retryFn) {
@@ -3266,11 +3281,12 @@
         const p = r.item;
         const pane = setModalScene(`
           <div class="prompt-context">${r.label}</div>
+          <div style="font-size:12.5px;color:var(--text-2);text-align:center;line-height:1.35;">Найди правило в рядах и столбцах и выбери недостающую фигуру:</div>
           <div class="matrix-grid">
             ${p.cells.map((c) => `<div class="matrix-cell ${c === null ? "missing" : ""}">${GEN.renderCellSvg(c)}</div>`).join("")}
           </div>
           <div class="options-grid-4">
-            ${p.options.map((opt, oi) => `<button class="option-svg-btn" data-opt="${oi}" aria-label="Вариант ${String.fromCharCode(65 + oi)}">${GEN.renderCellSvg(opt)}</button>`).join("")}
+            ${p.options.map((opt, oi) => `<button class="option-svg-btn" data-opt="${oi}" aria-label="Вариант ${oi + 1}">${GEN.renderCellSvg(opt)}</button>`).join("")}
           </div>
         `, slideIn);
         let locked = false;
@@ -3494,7 +3510,6 @@
       saveState();
       if (passed) {
         sfx("win");
-        launchConfetti();
         haptic("success");
       } else {
         sfx("err");
@@ -3528,6 +3543,7 @@
         ${reviewHtml}
         ${!passed ? `<button class="btn-primary" id="blitzRetry" type="button">Повторить блиц</button><button class="btn-secondary" id="blitzDone" type="button">Закрыть</button>` : `<button class="btn-primary" id="blitzDone" type="button">Забрать опыт</button>`}
       `, true);
+      if (passed) launchConfetti();
       pane.querySelector("#blitzDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
       const br = pane.querySelector("#blitzRetry");
       if (br) br.onclick = () => { sfx("tap"); launchBlitz(completeLessonId); };
@@ -3662,7 +3678,6 @@
         saveState();
         if (passed) {
           sfx("win");
-          launchConfetti();
           haptic("success");
         } else {
           sfx("err");
@@ -3680,6 +3695,7 @@
           ${renderFinaleSpeed(earned, `x${maxCombo}`, `${sec} с`, "КОМБО")}
           ${!passed ? `<button class="btn-primary" id="oddRetry">Повторить</button><button class="btn-secondary" id="oddDone">Закрыть</button>` : `<button class="btn-primary" id="oddDone">Забрать опыт</button>`}
         `, true);
+        if (passed) launchConfetti();
         pane.querySelector("#oddDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
         const oddRetryBtn = pane.querySelector("#oddRetry");
         if (oddRetryBtn) oddRetryBtn.onclick = () => { sfx("tap"); launchOddOneOut(completeLessonId); };
@@ -3760,7 +3776,6 @@
         saveState();
         if (passed) {
           sfx("win");
-          launchConfetti();
           haptic("success");
         } else {
           sfx("err");
@@ -3778,6 +3793,7 @@
           ${renderFinaleAccuracy(xpGain, Math.min(100, accPct), `${baitClicks} срыв.`, passed, "СРЫВЫ")}
           ${!passed ? `<button class="btn-primary" id="abRetry">Повторить</button><button class="btn-secondary" id="abDone">Закрыть</button>` : `<button class="btn-primary" id="abDone">Забрать опыт</button>`}
         `, true);
+        if (passed) launchConfetti();
         pane.querySelector("#abDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
         const abRetryBtn = pane.querySelector("#abRetry");
         if (abRetryBtn) abRetryBtn.onclick = () => { sfx("tap"); launchAntiBait(completeLessonId); };
@@ -4120,24 +4136,24 @@
     ctx.fillText(String(user.name).slice(0, 18), 182, 288);
 
     // Level & streak pills
-    ctx.fillStyle = "rgba(242, 184, 75, 0.20)";
+    ctx.fillStyle = "rgba(11, 13, 19, 0.78)";
     canvasRoundRectPath(ctx, 182, 308, 206, 42, 21);
     ctx.fill();
-    ctx.strokeStyle = "rgba(242, 184, 75, 0.72)";
+    ctx.strokeStyle = "rgba(242, 184, 75, 0.85)";
     ctx.lineWidth = 2;
     ctx.stroke();
-    ctx.fillStyle = "#F2B84B";
+    ctx.fillStyle = "#FAD068";
     ctx.font = "800 22px monospace";
     ctx.textAlign = "center";
     ctx.fillText(`УРОВЕНЬ ${ov.level}`, 285, 337);
 
-    ctx.fillStyle = "rgba(235, 106, 66, 0.20)";
+    ctx.fillStyle = "rgba(11, 13, 19, 0.78)";
     canvasRoundRectPath(ctx, 404, 308, 198, 42, 21);
     ctx.fill();
-    ctx.strokeStyle = "rgba(235, 106, 66, 0.72)";
+    ctx.strokeStyle = "rgba(235, 106, 66, 0.85)";
     ctx.lineWidth = 2;
     ctx.stroke();
-    ctx.fillStyle = "#FF9870";
+    ctx.fillStyle = "#FF9E70";
     ctx.fillText(`СЕРИЯ ${state.streak} ДН.`, 503, 337);
 
     if (myArt) {
@@ -4178,7 +4194,7 @@
 
       ctx.fillStyle = "#CBD3E3";
       ctx.font = "700 32px monospace";
-      ctx.fillText(`Время: ${opts.sec} сек`, W / 2, 668);
+      ctx.fillText(`Время: ${opts.sec} с`, W / 2, 668);
 
       const pat = Array.isArray(opts.pattern) ? opts.pattern : [];
       if (pat.length) {
@@ -4229,7 +4245,7 @@
         ctx.fillText("Попробуй побить мой результат", W / 2, 954);
         ctx.fillStyle = "#F2B84B";
         ctx.font = "800 44px monospace";
-        ctx.fillText(`КОД: ${opts.seed}`, W / 2, 1024);
+        ctx.fillText(`КОД: ${String(opts.seed || "").toUpperCase()}`, W / 2, 1024);
       }
     } else if (opts.mode === "session") {
       const heroCol = opts.accPct === 100 ? "#F2B84B" : "#36B37E";
@@ -4566,24 +4582,28 @@
         const qMatch = /[?&]duel=([^&\s]+)/i.exec(val);
         if (qMatch) val = decodeURIComponent(qMatch[1]);
       }
-      if (/^[a-z0-9]{4,12}(?:-[0-5]-[0-9]{1,4}(?:-[0-9]{1,3}-[0-9]{1,2})?)?$/i.test(val)) {
+      if (/^[a-z0-9]{4,12}(?:-[0-5]-[0-9]{1,4}(?:-[0-9]{1,3}-[0-9]{1,2})?)?$/i.test(val) && !/^([a-z0-9])\1+$/i.test(val)) {
         return val;
       }
       return "";
     }
 
     const submitManualCode = () => {
-      const token = extractDuelToken(codeInput.value);
+      const rawVal = (codeInput.value || "").trim();
+      const token = extractDuelToken(rawVal);
       if (!token) {
         sfx("err");
         haptic("error");
         statusBox.innerHTML = `
           <div class="card" style="border-color:var(--err);padding:10px 12px;">
             <div style="font-size:12.5px;color:var(--err);line-height:1.4;">
-              Неверный формат. Вставь код (например, <code>5ur3r9b</code>) или полную ссылку на дуэль от друга.
+              ${!rawVal
+                ? "Вставь код или ссылку на дуэль от друга."
+                : "Неверный формат. Нужен код от друга (например, <code>5ur3r9b</code>) или полная ссылка."}
             </div>
           </div>
         `;
+        showToast(!rawVal ? "Вставь код дуэли" : "Проверь формат кода");
         return;
       }
       sfx("tap");
@@ -4888,6 +4908,11 @@
 
     openModal("КОНСТРУКТОР", existing ? "Настроить программу" : "Новая программа", false);
     const gallery = DATA.artGallery || [];
+    const unlockedCovers = gallery.filter((a) => (state.unlockedArt || []).includes(a.id));
+    const availableCovers = unlockedCovers.length ? unlockedCovers : gallery.slice(0, 1);
+    if (!availableCovers.some((a) => a.id === draft.artId)) {
+      draft.artId = availableCovers[0].id;
+    }
 
     function renderBuilder() {
       const modalBody = document.getElementById("modalBody");
@@ -4899,7 +4924,7 @@
           <div class="prog-cover" style="${coverSrc ? `background-image:url('${coverSrc}')` : "background:#1B1D24"};height:88px;">
             <span class="prog-cover-accent" style="background:${draft.color};"></span>
             <span class="prog-cover-title" id="pbPreviewTitle">${escapeHtml(draft.title || "Без названия")}</span>
-            <span class="prog-cover-meta">${roundsCount} раунд.</span>
+            <span class="prog-cover-meta">${roundsCount} ${pluralRu(roundsCount, "раунд", "раунда", "раундов")}</span>
           </div>
         </div>
 
@@ -4919,7 +4944,7 @@
           </div>
           <input type="file" id="pbFileInput" accept="image/*" class="hidden" />
           <div class="cover-picker-row">
-            ${gallery.map((a) => `
+            ${availableCovers.map((a) => `
               <button type="button" class="cover-thumb-btn ${!draft.customImg && draft.artId === a.id ? "active" : ""}" data-art-pick="${a.id}" title="${escapeHtml(a.title)}">
                 <img src="${a.img}" alt="${escapeHtml(a.title)}" />
               </button>
@@ -4936,7 +4961,7 @@
           <div class="prompt-context" style="margin-bottom:6px;">ТЕМП СЕССИИ</div>
           <div class="chip-row" style="margin-top:0;">
             <button type="button" class="chip-opt ${draft.tempo === "light" ? "active" : ""}" data-tempo="light">Лёгкий (по 1 раунду)</button>
-            <button type="button" class="chip-opt ${draft.tempo === "dense" ? "active" : ""}" data-tempo="dense">Плотный (×2 раундов)</button>
+            <button type="button" class="chip-opt ${draft.tempo === "dense" ? "active" : ""}" data-tempo="dense">Плотный (×2 раунда)</button>
           </div>
         </div>
 
@@ -5047,8 +5072,15 @@
       });
 
       pane.querySelector("#pbSave").onclick = () => {
-        const cleanTitle = (draft.title || "").trim() || "Моя программа";
+        const baseTitle = (draft.title || "").trim() || "Моя программа";
         if (!state.programs) state.programs = [];
+        let cleanTitle = baseTitle;
+        const usedLower = new Set(state.programs.filter((p) => p.id !== draft.id).map((p) => String(p.title || "").trim().toLowerCase()));
+        if (usedLower.has(cleanTitle.toLowerCase())) {
+          let num = 2;
+          while (usedLower.has(`${baseTitle} ${num}`.toLowerCase())) num++;
+          cleanTitle = `${baseTitle} ${num}`.slice(0, 32);
+        }
         if (draft.customImg) {
           saveCustomCover(draft.id, draft.customImg);
         } else {
@@ -5220,7 +5252,7 @@
           if (acc >= 80 && N < 4) { state.nbackLevel = N + 1; msg = `Точность ${acc}% — следующий запуск будет ${N + 1}-Back.`; }
           else if (acc < 45 && N > 1) { state.nbackLevel = N - 1; msg = `Точность ${acc}% — снизили до ${N - 1}-Back.`; }
 
-          const xpGain = awardBonusXp("focus", Math.max(5, hits * 6));
+          const xpGain = passed ? awardBonusXp("focus", Math.max(5, hits * 6)) : 0;
           let bonusSparks = passed ? 5 : 0;
           const isPerfect = passed && acc === 100;
           if (passed && completeLessonId) {
@@ -5230,6 +5262,19 @@
           if (passed) state.sparks = (state.sparks || 0) + 5;
           const streakRes = passed ? markDailyExerciseDone() : { extended: false, prevStreak: state.streak, newStreak: state.streak };
           saveState();
+
+          const fin = setModalScene(`
+            ${passed ? renderStreakFlameScene(streakRes) : ""}
+            <div class="hero-card" ${!passed ? 'style="border-color:var(--err);"' : ""}>
+              <div class="hero-tag" ${!passed ? 'style="color:var(--err);"' : ""}>
+                ${passed ? `DUAL ${N}-BACK ЗАВЕРШЁН · +${bonusSparks} ✦` : `НУЖНО ХОТЯ БЫ 50%`}
+              </div>
+              <div class="big-num">${hits} <span style="font-size:16px;color:var(--text-2);">${pluralRu(hits, "попадание", "попадания", "попаданий")}</span></div>
+              <p class="hero-lead">Ошибок: ${errs}. ${msg}</p>
+            </div>
+            ${renderFinaleAccuracy(xpGain, Math.min(100, acc), `Ур. ${N}`, passed, "УРОВЕНЬ")}
+            ${!passed ? `<button class="btn-primary" id="nbRetry">Повторить</button><button class="btn-secondary" id="nbDone">Закрыть</button>` : `<button class="btn-primary" id="nbDone">Забрать опыт</button>`}
+          `, true);
           if (passed) {
             sfx("win");
             launchConfetti();
@@ -5238,19 +5283,6 @@
             sfx("err");
             haptic("error");
           }
-
-          const fin = setModalScene(`
-            ${passed ? renderStreakFlameScene(streakRes) : ""}
-            <div class="hero-card" ${!passed ? 'style="border-color:var(--err);"' : ""}>
-              <div class="hero-tag" ${!passed ? 'style="color:var(--err);"' : ""}>
-                ${passed ? `DUAL ${N}-BACK ЗАВЕРШЁН · +${bonusSparks} ✦` : `НУЖНО ХОТЯ БЫ 50%`}
-              </div>
-              <div class="big-num">${hits} <span style="font-size:16px;color:var(--text-2);">попаданий</span></div>
-              <p class="hero-lead">Ошибок: ${errs}. ${msg}</p>
-            </div>
-            ${renderFinaleAccuracy(xpGain, Math.min(100, acc), `Lvl ${N}`, true)}
-            ${!passed ? `<button class="btn-primary" id="nbRetry">Повторить</button><button class="btn-secondary" id="nbDone">Закрыть</button>` : `<button class="btn-primary" id="nbDone">Забрать опыт</button>`}
-          `, true);
           fin.querySelector("#nbDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
           const nbRetryBtn = fin.querySelector("#nbRetry");
           if (nbRetryBtn) nbRetryBtn.onclick = () => { sfx("tap"); launchNBack(completeLessonId); };
@@ -5492,7 +5524,6 @@
       saveState();
       if (passed) {
         sfx("win");
-        launchConfetti();
         haptic("success");
       } else {
         sfx("err");
@@ -5514,6 +5545,7 @@
           ${!passed ? `<button class="btn-primary" id="stRetry" type="button">Пройти снова</button><button class="btn-secondary" id="stDone" type="button">Закрыть</button>` : `<button class="btn-primary" id="stDone" type="button">Забрать опыт</button><button class="btn-secondary" id="stRetry" type="button">Ещё заход</button>`}
         </div>
       `, true);
+      if (passed) launchConfetti();
       fin.querySelector("#stDone").onclick = () => { sfx("tap"); closeModal(); };
       fin.querySelector("#stRetry").onclick = () => { sfx("tap"); launchStroopSwitch(); };
     }
@@ -5611,6 +5643,8 @@
     function fmtRec(ms) { return ms ? `${(ms / 1000).toFixed(1)} с` : "пока нет"; }
 
     function renderIntro() {
+      const mTitle = document.getElementById("modalTitle");
+      if (mTitle) mTitle.textContent = mode === "gorbov" ? "Таблица Горбова (Ч↔К)" : "Таблица Шульте";
       const rec = mode === "4" ? state.records.schulte4Ms : mode === "5" ? state.records.schulte5Ms : state.records.gorbovMs;
       if (mode !== "gorbov") dimDone = true;
       const pane = setModalScene(`
@@ -6232,6 +6266,8 @@
       state = JSON.parse(JSON.stringify(DEFAULT_STATE));
       seenIds = [];
       galleryExpanded = false;
+      currentTab = "today";
+      shouldScrollActive = false;
       try {
         localStorage.removeItem(COVERS_KEY);
       } catch (_) {}
