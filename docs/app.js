@@ -84,6 +84,7 @@
     lastDailyDate: "",
     sparks: 10,
     freezes: 0,
+    extraProgSlots: 0,
     unlockedArt: [],
     equippedBanner: "",
     dailyQuest: {
@@ -340,6 +341,7 @@
       lastDailyDate: String(p.lastDailyDate || ""),
       sparks: p.sparks !== undefined ? Math.max(0, Number(p.sparks) || 0) : DEFAULT_STATE.sparks,
       freezes: Math.max(0, Math.min(2, Number(p.freezes) || 0)),
+      extraProgSlots: Math.max(0, Math.min(3, Number(p.extraProgSlots) || 0)),
       unlockedArt: (() => {
         const list = Array.isArray(p.unlockedArt) ? Array.from(new Set(p.unlockedArt)).slice(0, 30) : [];
         return list;
@@ -635,6 +637,14 @@
   }
 
   // --- Analytics, Custom Covers & Playlist Helpers ---
+  function getMaxPrograms() {
+    return 5 + (state.extraProgSlots || 0);
+  }
+
+  function getArtUnlockCost(idx) {
+    return idx < 8 ? 45 : 65;
+  }
+
   function escapeHtml(str) {
     return String(str || "")
       .replace(/&/g, "&amp;")
@@ -1708,11 +1718,12 @@
 
     const lastPvt = state.pvtHistory[state.pvtHistory.length - 1];
     const progs = state.programs || [];
+    const maxProgs = getMaxPrograms();
 
     return `
       <div class="prog-header-bar">
-        <h2 class="section-title" style="margin:0;">Мои программы (${progs.length}/5)</h2>
-        <button class="prog-add-btn" id="btnAddProgram" type="button" ${progs.length >= 5 ? "disabled" : ""}>
+        <h2 class="section-title" style="margin:0;">Мои программы (${progs.length}/${maxProgs})</h2>
+        <button class="prog-add-btn" id="btnAddProgram" type="button" ${progs.length >= maxProgs ? "disabled" : ""}>
           + Собрать
         </button>
       </div>
@@ -1980,16 +1991,29 @@
       </div>
 
       <section class="card">
-        <div class="section-head" style="margin-top:0;margin-bottom:10px;">
+        <div class="section-head" style="margin-top:0;margin-bottom:${unlockedCount < gallery.length ? "6px" : "10px"};">
           <h3 class="section-title">Галерея коллекции</h3>
           <span class="section-meta">${unlockedCount} / ${gallery.length}</span>
         </div>
+        ${unlockedCount < gallery.length ? `
+          <p style="font-size:12px;color:var(--text-2);margin:0 0 10px;line-height:1.4;">
+            Картины 1–8 открываются в главах «Трассы», 9–30 — в «Арене» после 8-й главы. Любую можно открыть досрочно за Искры ✦.
+          </p>
+        ` : ""}
         <div class="gallery-grid">
           ${gallery.map((art, idx) => {
             const has = state.unlockedArt.includes(art.id);
             const isEquipped = has && state.equippedBanner === art.id;
             if (!has) {
-              return `<div class="art-tile locked">${nodeIconSvg("lock")}<span>Глава ${idx + 1} · Сундук</span></div>`;
+              const label = idx < 8 ? `Глава ${idx + 1} · Сундук` : `Арена #${idx - 7}`;
+              const cost = getArtUnlockCost(idx);
+              return `
+                <button type="button" class="art-tile locked" data-locked-art="${art.id}">
+                  ${nodeIconSvg("lock")}
+                  <span>${label}</span>
+                  <span class="art-unlock-cost">✦ ${cost}</span>
+                </button>
+              `;
             }
             return `
               <button type="button" class="art-tile ${isEquipped ? "equipped" : ""}" data-art="${art.id}">
@@ -2009,7 +2033,10 @@
     const gallery = DATA.artGallery || [];
     const unlockedCount = state.unlockedArt.length;
     const freezeCost = 30;
+    const slotCost = 50;
+    const maxProgs = getMaxPrograms();
     const canBuyFreeze = state.sparks >= freezeCost && state.freezes < 2;
+    const canBuySlot = state.sparks >= slotCost && (state.extraProgSlots || 0) < 3;
 
     return `
       <section class="card">
@@ -2057,15 +2084,20 @@
 
       <section class="card">
         <div class="section-head" style="margin-top:0;margin-bottom:10px;">
-          <h3 class="section-title">Защита серии и Искры</h3>
+          <h3 class="section-title">Магазин и защита серии</h3>
           <span class="section-meta">✦ ${state.sparks} · ❄ ${state.freezes}/2</span>
         </div>
         <p style="font-size:12.5px;color:var(--text-2);margin:0 0 10px;line-height:1.42;">
-          Заморозка автоматически сохранит твой стрик, если ты пропустишь один день.
+          Заморозка спасает серию при пропуске дня. А ещё за Искры можно расширить слоты программ или досрочно открыть любую картину в «Профиле».
         </p>
-        <button class="btn-secondary" id="btnBuyFreeze" type="button" ${canBuyFreeze ? "" : "disabled"}>
-          ${state.freezes >= 2 ? "Запасено максимум (2 / 2 ❄)" : `Купить заморозку · ${freezeCost} ✦`}
-        </button>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button class="btn-secondary" id="btnBuyFreeze" type="button" ${canBuyFreeze ? "" : "disabled"}>
+            ${state.freezes >= 2 ? "Заморозка: максимум (2 / 2 ❄)" : `Купить заморозку · ${freezeCost} ✦`}
+          </button>
+          <button class="btn-secondary" id="btnBuyExtraSlot" type="button" ${canBuySlot ? "" : "disabled"}>
+            ${maxProgs >= 8 ? "Слоты программ: максимум (8 / 8)" : `+1 слот «Моих программ» (${maxProgs}/8) · ${slotCost} ✦`}
+          </button>
+        </div>
       </section>
 
       <section class="card">
@@ -2204,8 +2236,9 @@
     const addProgHandler = () => {
       sfx("tap");
       haptic("light");
-      if ((state.programs || []).length >= 5) {
-        showToast("Максимум 5 программ. Отредактируй или удали лишнюю.");
+      const limit = getMaxPrograms();
+      if ((state.programs || []).length >= limit) {
+        showToast(limit < 8 ? `Лимит ${limit} программ — расширь слоты за ✦ в «Прогрессе».` : "Максимум 8 программ.");
         return;
       }
       openProgramBuilder(null);
@@ -2338,11 +2371,38 @@
       };
     }
 
+    const buySlotBtn = document.getElementById("btnBuyExtraSlot");
+    if (buySlotBtn) {
+      buySlotBtn.onclick = () => {
+        if (state.sparks < 50 || (state.extraProgSlots || 0) >= 3) return;
+        state.sparks -= 50;
+        state.extraProgSlots = (state.extraProgSlots || 0) + 1;
+        saveState();
+        sfx("win");
+        haptic("success");
+        showToast(`Открыт слот программ (${getMaxPrograms()}/8)!`);
+        render();
+      };
+    }
+
     document.querySelectorAll("[data-art]").forEach((tile) => {
       tile.onclick = () => {
         const id = tile.getAttribute("data-art");
         const art = (DATA.artGallery || []).find((a) => a.id === id);
         if (art) { sfx("tap"); haptic("light"); openArtModal(art); }
+      };
+    });
+
+    document.querySelectorAll("[data-locked-art]").forEach((tile) => {
+      tile.onclick = () => {
+        const id = tile.getAttribute("data-locked-art");
+        const gallery = DATA.artGallery || [];
+        const idx = gallery.findIndex((a) => a.id === id);
+        if (idx >= 0) {
+          sfx("tap");
+          haptic("light");
+          openLockedArtUnlockModal(gallery[idx], idx);
+        }
       };
     });
 
@@ -3938,8 +3998,10 @@
         </div>
       </div>
       <div id="duelHubStatus"></div>
-      <button class="btn-primary" id="btnDuelFindMatch" type="button">⚔️ Найти соперника (Ур. ${myLvl} ± 2)</button>
-      <button class="btn-secondary" id="btnDuelNewFriend" type="button">🔗 Бросить вызов другу (новый код)</button>
+      <button class="${apiBase ? "btn-primary" : "btn-secondary"}" id="btnDuelFindMatch" type="button">
+        ${apiBase ? `⚔️ Найти соперника (Ур. ${myLvl} ± 2)` : `⏳ Скоро: автоподбор соперника (Ур. ${myLvl} ± 2)`}
+      </button>
+      <button class="${apiBase ? "btn-secondary" : "btn-primary"}" id="btnDuelNewFriend" type="button">🔗 Бросить вызов другу (новый код)</button>
     `, false);
 
     const statusBox = pane.querySelector("#duelHubStatus");
@@ -3996,7 +4058,7 @@
         statusBox.innerHTML = `
           <div class="card" style="border-color:rgba(242,184,75,0.45);padding:11px 13px;">
             <div style="font-size:12.5px;color:var(--text-2);line-height:1.4;">
-              Онлайн-подбор по уровню заработает, как только бот будет запущен на сервере (<code>?api=...</code>). Сейчас можно сразу сыграть раунд и отправить вызов другу — в нём уже видны твой <strong>Уровень ${myLvl}</strong> и баннер.
+              Автоматический подбор соперника по уровню появится после запуска онлайн-арены. Сейчас уже работает вызов друга и вход по коду выше — твой <strong>Уровень ${myLvl}</strong> и баннер видны сопернику!
             </div>
           </div>
         `;
@@ -4626,7 +4688,12 @@
         pickedPos = false; pickedAud = false;
         bPos.classList.remove("flash-ok", "flash-err");
         bAud.classList.remove("flash-ok", "flash-err");
-        boardPane.querySelector("#nbProg").textContent = step < N
+        const isWarmup = step < N;
+        bPos.disabled = isWarmup;
+        bAud.disabled = isWarmup;
+        bPos.textContent = isWarmup ? `Запоминай (${step + 1}/${N})` : `Позиция (${N})`;
+        bAud.textContent = isWarmup ? "Слушай…" : `Звук (${N})`;
+        boardPane.querySelector("#nbProg").textContent = isWarmup
           ? `Шаг ${step + 1}/${totalSteps} · запоминай (сравнение с шага ${N + 1})`
           : `Шаг ${step + 1}/${totalSteps} · сравни на ${N} ${pluralRu(N, "шаг", "шага", "шагов")} назад`;
 
@@ -5332,6 +5399,46 @@
     }
   }
 
+  function openLockedArtUnlockModal(art, idx) {
+    const cost = getArtUnlockCost(idx);
+    const sourceText = idx < 8
+      ? `Открывается бесплатно в сундуке Главы ${idx + 1} на «Трассе».`
+      : `Открывается бесплатно в Арене #${idx - 7} (после 8-й главы).`;
+    const canBuy = state.sparks >= cost;
+    openModal("ЗАКРЫТАЯ КАРТИНА", art.title, false);
+    const pane = setModalScene(`
+      <div class="card" style="text-align:center;">
+        <div style="width:52px;height:52px;margin:4px auto 10px;border-radius:14px;border:1.5px solid var(--border);display:grid;place-items:center;color:var(--gold);">
+          ${nodeIconSvg("lock")}
+        </div>
+        <h3 style="margin:0 0 6px;font-size:17px;">${art.title}</h3>
+        <div style="font-family:var(--mono);font-size:11.5px;color:var(--text-2);margin-bottom:10px;">${art.author}</div>
+        <p style="font-size:13px;color:var(--text-2);line-height:1.45;margin:0;">
+          ${sourceText} Либо разблокируй прямо сейчас для коллекции и баннера профиля.
+        </p>
+      </div>
+      <button class="btn-primary ${canBuy ? "" : "muted-btn"}" id="btnBuyArt" type="button" ${canBuy ? "" : "disabled"}>
+        ${canBuy ? `Открыть за ${cost} ✦ (у тебя ${state.sparks} ✦)` : `Нужно ${cost} ✦ (не хватает ${cost - state.sparks} ✦)`}
+      </button>
+      <button class="btn-secondary" id="btnCancelBuyArt" type="button">Закрыть</button>
+    `, false);
+    pane.querySelector("#btnCancelBuyArt").onclick = () => { sfx("tap"); closeModal(); };
+    const buyBtn = pane.querySelector("#btnBuyArt");
+    if (buyBtn && canBuy) {
+      buyBtn.onclick = () => {
+        if (state.sparks < cost || state.unlockedArt.includes(art.id)) return;
+        state.sparks -= cost;
+        state.unlockedArt.push(art.id);
+        saveState();
+        sfx("win");
+        launchConfetti();
+        haptic("success");
+        showToast("Картина открыта!");
+        openArtModal(art);
+      };
+    }
+  }
+
   function openArtModal(art) {
     openModal("КАРТИНА", art.title, false);
     const pane = setModalScene(`
@@ -5480,6 +5587,7 @@
         <p style="font-size:13.5px;color:var(--text-2);line-height:1.5;margin:0;">
           Cortex — образовательный тренажёр внимания, бытового расчёта и ясности речи. Приложение не является медицинским прибором или клиническим тестом IQ.
         </p>
+        <div style="margin-top:10px;font-family:var(--mono);font-size:11px;color:var(--text-3);">Версия: 7.3</div>
       </div>
       <button class="btn-secondary" id="btnResetAll" style="color:var(--err);border-color:rgba(229,83,83,0.4);">
         Сбросить весь прогресс

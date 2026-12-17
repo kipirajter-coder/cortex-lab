@@ -2224,6 +2224,13 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26p
 .profile-stats-4 .kpi-lbl { font-size: 10px; }
 
 .art-tile.equipped { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(235,106,66,0.35); }
+.art-tile.locked { cursor: pointer; }
+.art-unlock-cost {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--gold);
+}
 .art-equipped-badge {
   position: absolute;
   top: 6px;
