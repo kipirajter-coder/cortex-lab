@@ -2287,6 +2287,13 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26p
   -webkit-user-select: auto;
   -webkit-touch-callout: default;
 }
+img:not(.share-card-img) {
+  pointer-events: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
 .share-card-skeleton {
   width: 100%;
   max-width: 310px;
@@ -2336,12 +2343,17 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26p
   perspective: 1100px;
   width: 100%;
   padding: 8px 4px 4px;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .art-3d-tilt {
   transform-style: preserve-3d;
   will-change: transform;
   touch-action: none;
   cursor: pointer;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 .art-3d-flipper {

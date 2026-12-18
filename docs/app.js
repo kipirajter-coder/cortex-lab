@@ -1976,12 +1976,13 @@
     const bestPvt = validPvt.length ? `${Math.min(...validPvt)} мс` : "—";
 
     const lockedAllCount = gallery.filter((a) => !state.unlockedArt.includes(a.id)).length;
+    const targetLocked = unlockedCount % 2 === 0 ? 4 : 3;
     let lockedRendered = 0;
     let hiddenLockedCount = 0;
     const visibleGallery = gallery.filter((art) => {
       const has = state.unlockedArt.includes(art.id);
       if (has) return true;
-      if (galleryExpanded || lockedRendered < 3) {
+      if (galleryExpanded || lockedRendered < targetLocked) {
         lockedRendered += 1;
         return true;
       }
@@ -2070,9 +2071,9 @@
             `;
           }).join("")}
         </div>
-        ${lockedAllCount > 3 ? `
+        ${lockedAllCount > targetLocked ? `
           <button type="button" class="btn-secondary" id="btnToggleGallery" style="margin-top:10px;">
-            ${galleryExpanded ? "Свернуть закрытые" : `Показать всю коллекцию (${gallery.length})`}
+            ${galleryExpanded ? "Свернуть" : `Показать всю коллекцию (${gallery.length})`}
           </button>
         ` : ""}
       </section>
@@ -6109,6 +6110,8 @@
     const tiltWrap = pane.querySelector("#artTiltWrap");
     const flipCard = pane.querySelector("#artFlipCard");
     if (!stage || !tiltWrap || !flipCard) return;
+
+    stage.addEventListener("contextmenu", (e) => e.preventDefault());
 
     let targetRx = 0;
     let targetRy = 0;
