@@ -344,11 +344,17 @@
       freezes: Math.max(0, Math.min(2, Number(p.freezes) || 0)),
       extraProgSlots: Math.max(0, Math.min(3, Number(p.extraProgSlots) || 0)),
       unlockedArt: (() => {
-        const list = Array.isArray(p.unlockedArt) ? Array.from(new Set(p.unlockedArt)).slice(0, 30) : [];
+        const validIds = new Set(((DATA && DATA.artGallery) || []).map((a) => a.id));
+        const list = Array.isArray(p.unlockedArt)
+          ? Array.from(new Set(p.unlockedArt)).filter((id) => !validIds.size || validIds.has(id))
+          : [];
         return list;
       })(),
       equippedBanner: (() => {
-        const list = Array.isArray(p.unlockedArt) ? Array.from(new Set(p.unlockedArt)).slice(0, 30) : [];
+        const validIds = new Set(((DATA && DATA.artGallery) || []).map((a) => a.id));
+        const list = Array.isArray(p.unlockedArt)
+          ? Array.from(new Set(p.unlockedArt)).filter((id) => !validIds.size || validIds.has(id))
+          : [];
         return typeof p.equippedBanner === "string" && list.includes(p.equippedBanner)
           ? p.equippedBanner
           : (list[0] || "");
@@ -384,7 +390,16 @@
   function loadLocalState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) return mergeState(JSON.parse(raw));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const merged = mergeState(parsed);
+        const rawArtLen = Array.isArray(parsed && parsed.unlockedArt) ? parsed.unlockedArt.length : 0;
+        const rawBanner = typeof (parsed && parsed.equippedBanner) === "string" ? parsed.equippedBanner : "";
+        if (merged.unlockedArt.length !== rawArtLen || merged.equippedBanner !== rawBanner) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+        }
+        return merged;
+      }
     } catch (_) {}
     return JSON.parse(JSON.stringify(DEFAULT_STATE));
   }
@@ -1579,9 +1594,9 @@
     let chaptersToShow = CHAPTER_META.filter((c) => modMeta.chapters.includes(c.num));
     const claimed = state.campaign.claimedChests;
     if (viewMod === 4 && !isModLocked) {
+      const gallery = DATA.artGallery || [];
       let extraArenaNum = 9;
       while (claimed.includes(`ch${extraArenaNum - 1}`)) {
-        const gallery = DATA.artGallery || [];
         const art = gallery[extraArenaNum - 1] || gallery[(extraArenaNum - 1) % gallery.length];
         chaptersToShow.push({
           num: extraArenaNum,
@@ -1591,7 +1606,7 @@
           color: CHAPTER_META[(extraArenaNum - 1) % CHAPTER_META.length].color
         });
         extraArenaNum++;
-        if (extraArenaNum > 30) break;
+        if (extraArenaNum > gallery.length) break;
       }
     }
 
@@ -2043,7 +2058,7 @@
         </div>
         ${unlockedCount < gallery.length ? `
           <p style="font-size:12px;color:var(--text-2);margin:0 0 10px;line-height:1.4;">
-            Картины 1–8 открываются в главах «Трассы», 9–30 — в «Арене» после 8-й главы. Любую можно открыть досрочно за Искры ✦.
+            Картины 1–8 открываются в главах «Трассы», 9–${gallery.length} — в «Арене» после 8-й главы. Любую можно открыть досрочно за Искры ✦.
           </p>
         ` : ""}
         <div class="gallery-grid">
@@ -4523,7 +4538,8 @@
   // --- 6. Seeded & Level-Matched Banner Duel ---
   function duelBannerNum(artId) {
     const n = parseInt(String(artId || "").replace("art-", ""), 10);
-    return Number.isFinite(n) && n >= 1 && n <= 30 ? n : 0;
+    const exists = (DATA.artGallery || []).some((a) => a.id === `art-${n}`);
+    return Number.isFinite(n) && n >= 1 && exists ? n : 0;
   }
 
   function submitDuelToApi(seed, score, sec) {
@@ -4683,7 +4699,7 @@
       opp = {
         name: "Соперник",
         level: match[4] ? Number(match[4]) : null,
-        bannerId: bn >= 1 && bn <= 30 ? `art-${bn}` : "",
+        bannerId: bn >= 1 && (DATA.artGallery || []).some((a) => a.id === `art-${bn}`) ? `art-${bn}` : "",
         score: Number(match[2]),
         sec: Number(match[3])
       };
@@ -5862,7 +5878,7 @@
         </div>
         <p style="font-size:15.5px;font-weight:800;color:var(--text);margin:0;">Нажми на сундук, чтобы открыть</p>
         <p style="font-size:12.5px;color:var(--text-2);margin:0;">
-          ${isDaily ? "Внутри: Искры ✦ и картина в коллекцию" : chNum <= 30 ? "Внутри: 25–35 ✦ и гарантированная картина главы" : "Внутри: 25–35 ✦ и бонусы Арены"}
+          ${isDaily ? "Внутри: Искры ✦ и картина в коллекцию" : chNum <= (DATA.artGallery || []).length ? "Внутри: 25–35 ✦ и гарантированная картина главы" : "Внутри: 25–35 ✦ и бонусы Арены"}
         </p>
       </div>
     `, false);
@@ -5896,7 +5912,7 @@
           let unlockedNow = null;
           let extraText = "";
 
-          if (!isDaily && chNum <= 30) {
+          if (!isDaily && chNum <= gallery.length) {
             const targetArt = gallery[chNum - 1];
             if (targetArt && !state.unlockedArt.includes(targetArt.id)) {
               state.unlockedArt.push(targetArt.id);
