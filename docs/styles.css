@@ -1361,8 +1361,8 @@ html, body {
 
 /* === Chart & Radar Rigging Animations === */
 .pvt-line-anim {
-  stroke-dasharray: 800;
-  stroke-dashoffset: 800;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
   animation: drawStroke 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 @keyframes drawStroke { to { stroke-dashoffset: 0; } }

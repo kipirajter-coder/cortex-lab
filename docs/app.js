@@ -2494,18 +2494,20 @@
     vals.forEach((v, i) => { if (v < vals[bestIdx]) bestIdx = i; });
     const bestVal = vals[bestIdx];
 
-    const min = Math.min(...vals) - 22;
-    const max = Math.max(...vals) + 22;
+    const min = Math.min(...vals) - 18;
+    const max = Math.max(...vals) + 18;
     const isScroll = pvtChartMode === "scroll" && hist.length > 8;
     const w = isScroll ? Math.max(280, hist.length * 40) : 280;
-    const h = 84;
+    const h = 104;
+    const plotTop = 20;
+    const plotBot = h - 14;
     const pts = vals.map((v, i) => {
       const x = (i / (vals.length - 1)) * (w - 32) + 16;
-      const y = h - 16 - ((v - min) / Math.max(1, max - min)) * (h - 34);
+      const y = plotBot - ((v - min) / Math.max(1, max - min)) * (plotBot - plotTop);
       return { x: +x.toFixed(1), y: +y.toFixed(1), v, i };
     });
     const d = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x},${p.y}`).join(" ");
-    const areaD = `${d} L${pts[pts.length - 1].x},${h - 14} L${pts[0].x},${h - 14} Z`;
+    const areaD = `${d} L${pts[pts.length - 1].x},${plotBot + 2} L${pts[0].x},${plotBot + 2} Z`;
 
     const showLabel = (i) => {
       if (isScroll || hist.length <= 9) return true;
@@ -2519,18 +2521,18 @@
         <span>Сейчас: <strong>${lastVal} мс</strong></span>
       </div>
       <div class="${isScroll ? "pvt-scroll-wrap" : ""}" id="pvtScrollWrap">
-        <svg viewBox="0 0 ${w} ${h}" width="${isScroll ? w : "100%"}" height="88" style="display:block;">
+        <svg viewBox="0 0 ${w} ${h}" width="${isScroll ? w : "100%"}" height="108" style="display:block;">
           <line x1="16" y1="${pts[0].y}" x2="${w - 16}" y2="${pts[0].y}" stroke="#2B2E36" stroke-dasharray="3 3" stroke-width="1"/>
-          <path d="${areaD}" fill="rgba(235, 106, 66, 0.12)"/>
-          <path class="pvt-line-anim" d="${d}" fill="none" stroke="#EB6A42" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="${areaD}" fill="rgba(235, 106, 66, 0.14)"/>
+          <path class="pvt-line-anim" pathLength="1" d="${d}" fill="none" stroke="#EB6A42" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
           ${pts.map((p) => {
             const isBest = p.i === bestIdx;
             const color = isBest ? "#36B37E" : "#EB6A42";
-            const r = isBest || p.i === 0 || p.i === pts.length - 1 ? 3.8 : 2.3;
+            const r = isBest || p.i === 0 || p.i === pts.length - 1 ? 3.8 : 2.5;
             return `
               ${isBest ? `<circle class="best-beacon" cx="${p.x}" cy="${p.y}" r="4.5" fill="none" stroke="#36B37E" stroke-width="1.6"/>` : ""}
               <circle cx="${p.x}" cy="${p.y}" r="${r}" fill="${color}"/>
-              ${showLabel(p.i) ? `<text x="${p.x}" y="${Math.max(11, p.y - 9)}" text-anchor="middle" fill="${isBest ? "#36B37E" : "#F4F2ED"}" font-size="9" font-weight="${isBest ? "800" : "600"}" font-family="monospace">${p.v}</text>` : ""}
+              ${showLabel(p.i) ? `<text x="${p.x}" y="${Math.max(11, p.y - 8)}" text-anchor="middle" fill="${isBest ? "#36B37E" : "#F4F2ED"}" font-size="9.5" font-weight="${isBest ? "800" : "600"}" font-family="monospace">${p.v}</text>` : ""}
             `;
           }).join("")}
         </svg>
