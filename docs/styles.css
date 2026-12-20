@@ -2880,3 +2880,39 @@ img:not(.share-card-img) {
 .co-stake { font-family: var(--mono); font-size: 10.5px; color: var(--text-2); }
 .co-stake strong { color: var(--gold); }
 .co-lack { font-family: var(--mono); font-size: 10px; color: var(--err); margin-top: 1px; }
+
+/* === Cortex 8.0 Stage 2: Mistake Bank & Weakest Axis Buttons === */
+.radar-svg {
+  overflow: visible;
+}
+.radar-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+}
+.radar-act-btn {
+  min-height: 44px;
+  padding: 9px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.radar-act-btn.has-mistakes {
+  border-color: rgba(229, 83, 83, 0.55);
+  color: #FF9C9C;
+  background: rgba(229, 83, 83, 0.08);
+}
+.radar-act-btn.weak-btn {
+  border-color: rgba(235, 106, 66, 0.5);
+  color: #FFB08E;
+  background: rgba(235, 106, 66, 0.09);
+}
+.radar-act-btn:disabled {
+  opacity: 0.65;
+  cursor: default;
+}

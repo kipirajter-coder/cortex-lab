@@ -2189,7 +2189,7 @@
         chaptersToShow.push({
           num: extraArenaNum,
           title: `Арена #${extraArenaNum - 8}`,
-          sub: "Бесконечная трасса · процедурные сеты",
+          sub: "Арена · процедурные сеты",
           artId: art.id,
           color: CHAPTER_META[(extraArenaNum - 1) % CHAPTER_META.length].color
         });
@@ -2327,14 +2327,14 @@
     const recGorbov = state.records.gorbovMs ? `${(state.records.gorbovMs / 1000).toFixed(1)} с` : "—";
 
     const tracks = [
-      { key: "speed", attr: "pvt-track", name: "Скорость реакции (PVT)", payoff: "Чистый тест внимания в миллисекундах — проверяй, как сон меняет твой темп.", foot: `ЗАМЕРОВ: ${state.pvtHistory.length}`, cta: "ЗАМЕРИТЬ →" },
-      { key: "calc", attr: "calc", name: "Холодный расчёт", payoff: "Скидки, проценты, переплаты по рассрочке и ползунок оценки.", foot: "СВОБОДНЫЙ СЕТ · 4 РАУНДА", cta: "НАЧАТЬ →" },
-      { key: "fact", attr: "fact", name: "Чистый факт", payoff: "Починка обрезанных графиков, проверка заголовков и статистики.", foot: "ШКАЛА ГРАФИКА + 3 КЕЙСА", cta: "НАЧАТЬ →" },
-      { key: "speech", attr: "speech", name: "Точная мысль", payoff: "Вычёркивание воды и канцелярита + смысл сложных слов.", foot: "СЖАТИЕ ТЕКСТА + 3 КЕЙСА", cta: "НАЧАТЬ →" },
-      { key: "focus", attr: "focus-menu", name: "Выдержка и память", payoff: "Поиск сбоя 4×4, Анти-приманка, Матрицы 3×3 и Dual N-Back со звуком.", foot: "4 РЕЖИМА НА ВЫБОР", cta: "ОТКРЫТЬ →" },
-      { key: "focus", attr: "corsi", name: "Светлячок (Corsi)", payoff: "Пространственная память: повторяй вспышки плиток по порядку или задом наперёд.", foot: `РЕКОРД: ${recCorsiD} / ${recCorsiR}`, cta: "ЗАПУСТИТЬ →" },
-      { key: "focus", attr: "stroop", name: "Струп-переключатель", payoff: "Торможение импульса: правило резко переключается между цветом букв и словом.", foot: `РЕКОРД: ${state.records.stroopScore ? `${state.records.stroopScore} ОЧК.` : "ПОКА НЕТ"} · 20 ШАГОВ`, cta: "СТАРТ →" },
-      { key: "speed", attr: "schulte", name: "Таблица Шульте / Горбова", payoff: "Скорость поиска чисел периферийным зрением (качает навык «Скорость» + внимание).", foot: `5×5: ${recSchulte5} · ГОРБОВ: ${recGorbov}`, cta: "НА РЕКОРД →" }
+      { key: "speed", axisLabel: "Скорость", attr: "pvt-track", name: "Скорость реакции (PVT)", payoff: "Чистый тест внимания в миллисекундах — проверяй, как сон меняет твой темп.", foot: `ЗАМЕРОВ: ${state.pvtHistory.length}`, cta: "ЗАМЕРИТЬ →" },
+      { key: "calc", axisLabel: "Расчёт", attr: "calc", name: "Холодный расчёт", payoff: "Скидки, проценты, переплаты по рассрочке и ползунок оценки.", foot: "СВОБОДНЫЙ СЕТ · 4 РАУНДА", cta: "НАЧАТЬ →" },
+      { key: "fact", axisLabel: "Факты", attr: "fact", name: "Чистый факт", payoff: "Починка обрезанных графиков, проверка заголовков и статистики.", foot: "ШКАЛА ГРАФИКА + 3 КЕЙСА", cta: "НАЧАТЬ →" },
+      { key: "speech", axisLabel: "Речь", attr: "speech", name: "Точная мысль", payoff: "Вычёркивание воды и канцелярита + смысл сложных слов.", foot: "СЖАТИЕ ТЕКСТА + 3 КЕЙСА", cta: "НАЧАТЬ →" },
+      { key: "focus", axisLabel: "Выдержка", attr: "focus-menu", name: "Выдержка и память", payoff: "Поиск сбоя 4×4, Анти-приманка, Матрицы 3×3 и Dual N-Back со звуком.", foot: "4 РЕЖИМА НА ВЫБОР", cta: "ОТКРЫТЬ →" },
+      { key: "focus", axisLabel: "Выдержка", attr: "corsi", name: "Светлячок (Corsi)", payoff: "Пространственная память: повторяй вспышки плиток по порядку или задом наперёд.", foot: `РЕКОРД: ${recCorsiD} / ${recCorsiR}`, cta: "ЗАПУСТИТЬ →" },
+      { key: "focus", axisLabel: "Выдержка", attr: "stroop", name: "Струп-переключатель", payoff: "Торможение импульса: правило резко переключается между цветом букв и словом.", foot: `РЕКОРД: ${state.records.stroopScore ? `${state.records.stroopScore} ОЧК.` : "ПОКА НЕТ"} · 20 ШАГОВ`, cta: "СТАРТ →" },
+      { key: "speed", axisLabel: "Скорость", attr: "schulte", name: "Таблица Шульте / Горбова", payoff: "Скорость поиска чисел периферийным зрением (качает навык «Скорость» + внимание).", foot: `5×5: ${recSchulte5} · ГОРБОВ: ${recGorbov}`, cta: "НА РЕКОРД →" }
     ];
 
     const lastPvt = state.pvtHistory[state.pvtHistory.length - 1];
@@ -2363,7 +2363,7 @@
                 <div class="prog-cover" style="${coverSrc ? `background-image:url('${coverSrc}')` : "background:#1B1D24"};">
                   <span class="prog-cover-accent" style="background:${p.color};"></span>
                   <span class="prog-cover-title">${escapeHtml(p.title)}</span>
-                  <span class="prog-cover-meta">${roundsTotal} раунд. · ${p.tempo === "dense" ? "Плотный" : "Лёгкий"}${p.runs ? ` · ${p.runs} прох.${p.lastAcc !== null && p.lastAcc !== undefined ? ` (${p.lastAcc}%)` : ""}` : ""}</span>
+                  <span class="prog-cover-meta">${roundsTotal} ${pluralRu(roundsTotal, "раунд", "раунда", "раундов")} · ${p.tempo === "dense" ? "Плотный" : "Лёгкий"}${p.runs ? ` · ${p.runs} прох.${p.lastAcc !== null && p.lastAcc !== undefined ? ` (${p.lastAcc}%)` : ""}` : ""}</span>
                 </div>
                 <div class="prog-body">
                   <div class="prog-tags">
@@ -2411,7 +2411,7 @@
           <article class="track-card" data-track="${tr.attr}">
             <div class="track-top">
               <h3 class="track-name">${tr.name}</h3>
-              <span class="lvl-badge">Ур. ${lvl.level}</span>
+              <span class="lvl-badge">${tr.axisLabel} · Ур. ${lvl.level}</span>
             </div>
             <p class="track-payoff">${tr.payoff}</p>
             <div class="xp-bar-row">
@@ -2435,7 +2435,7 @@
 
   function renderRadarSvg() {
     const axes = RADAR_AXES;
-    const cx = 130, cy = 115, rMax = 74;
+    const cx = 160, cy = 122, rMax = 72;
     const angleAt = (i) => -Math.PI / 2 + (i * 2 * Math.PI) / axes.length;
 
     const rings = [0.33, 0.66, 1].map((scale) => {
@@ -2460,14 +2460,17 @@
 
     const labels = axes.map((ax, i) => {
       const a = angleAt(i);
-      const lx = cx + (rMax + 20) * Math.cos(a);
-      const ly = cy + (rMax + 16) * Math.sin(a) + 3;
+      const cos = Math.cos(a);
+      const sin = Math.sin(a);
+      const lx = cx + (rMax + (Math.abs(cos) > 0.5 ? 16 : 0)) * cos;
+      const ly = cy + (rMax + 20) * sin + (i === 0 ? -2 : sin > 0.5 ? 4 : 3);
+      const anchor = Math.abs(cos) < 0.25 ? "middle" : (cos > 0 ? "start" : "end");
       const lvl = getLevelInfo(state.xp[ax.key] || 0).level;
-      return `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" fill="#A0A3AD" font-size="10" font-weight="700">${ax.label} ·${lvl}</text>`;
+      return `<text class="radar-axis-label" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" fill="#A0A3AD" font-size="11" font-weight="700">${ax.label} · ${lvl}</text>`;
     }).join("");
 
     return `
-      <svg viewBox="0 0 260 228" width="100%" height="214" style="display:block;margin:0 auto;">
+      <svg class="radar-svg" viewBox="0 0 320 244" width="100%" height="230" style="display:block;margin:0 auto;">
         ${rings}
         ${spokes}
         <polygon class="radar-poly-anim" points="${dataPts}" fill="rgba(235, 106, 66, 0.24)" stroke="#EB6A42" stroke-width="2.4"/>
@@ -2573,20 +2576,13 @@
     const validPvt = state.pvtHistory.map((p) => Number(p && (p.medianMs ?? p.avg))).filter((n) => Number.isFinite(n) && n > 0);
     const bestPvt = validPvt.length ? `${Math.min(...validPvt)} мс` : "—";
 
-    const lockedAllCount = gallery.filter((a) => !state.unlockedArt.includes(a.id)).length;
+    const unlockedList = gallery.filter((art) => state.unlockedArt.includes(art.id));
+    const lockedList = gallery.filter((art) => !state.unlockedArt.includes(art.id));
+    const lockedAllCount = lockedList.length;
     const targetLocked = unlockedCount % 2 === 0 ? 4 : 3;
-    let lockedRendered = 0;
-    let hiddenLockedCount = 0;
-    const visibleGallery = gallery.filter((art) => {
-      const has = state.unlockedArt.includes(art.id);
-      if (has) return true;
-      if (galleryExpanded || lockedRendered < targetLocked) {
-        lockedRendered += 1;
-        return true;
-      }
-      hiddenLockedCount += 1;
-      return false;
-    });
+    const visibleGallery = galleryExpanded
+      ? unlockedList.concat(lockedList)
+      : unlockedList.concat(lockedList.slice(0, targetLocked));
 
     return `
       <section class="profile-hero-card ${bannerArt ? "has-banner" : ""}">
@@ -2712,7 +2708,21 @@
           <span class="section-meta">по уровням треков</span>
         </div>
         ${renderRadarSvg()}
-        <button class="btn-secondary" id="btnShareResult" type="button" style="margin-top:10px;">Поделиться результатом</button>
+        ${(() => {
+          const mCount = Array.isArray(state.mistakeBank) ? state.mistakeBank.length : 0;
+          const weak = getWeakestAxis();
+          return `
+            <div class="radar-actions-grid">
+              <button class="btn-secondary radar-act-btn ${mCount ? "has-mistakes" : ""}" id="btnMistakeReview" type="button" ${mCount ? "" : "disabled"}>
+                ${mCount ? `Разобрать ошибки (${mCount})` : "Ошибок нет · всё чисто ✓"}
+              </button>
+              <button class="btn-secondary radar-act-btn weak-btn" id="btnWeakAxisDrill" type="button" data-weak-axis="${weak.key}">
+                Подтянуть: ${weak.label} →
+              </button>
+            </div>
+          `;
+        })()}
+        <button class="btn-secondary" id="btnShareResult" type="button" style="margin-top:8px;">Поделиться результатом</button>
       </section>
 
       <section class="card">
@@ -3205,6 +3215,25 @@
       p.onclick = () => { sfx("tap"); haptic("light"); scienceFilter = p.getAttribute("data-filter"); render(); };
     });
 
+    const mistakeBtn = document.getElementById("btnMistakeReview");
+    if (mistakeBtn) {
+      mistakeBtn.onclick = () => {
+        if (!state.mistakeBank || !state.mistakeBank.length) return;
+        sfx("tap");
+        haptic("medium");
+        launchMistakeReview();
+      };
+    }
+
+    const weakBtn = document.getElementById("btnWeakAxisDrill");
+    if (weakBtn) {
+      weakBtn.onclick = () => {
+        sfx("tap");
+        haptic("medium");
+        launchWeakestAxisDrill(weakBtn.getAttribute("data-weak-axis"));
+      };
+    }
+
     const shareBtn = document.getElementById("btnShareResult");
     if (shareBtn) {
       shareBtn.onclick = () => {
@@ -3353,6 +3382,8 @@
     const pBar = document.getElementById("modalProgressBar");
     pWrap.classList.toggle("hidden", !showProgress);
     pBar.style.width = "0%";
+    const modalSndBtn = document.getElementById("btnModalSound");
+    if (modalSndBtn) modalSndBtn.classList.remove("hidden");
     document.getElementById("modalBody").innerHTML = "";
     document.getElementById("modalOverlay").classList.remove("hidden");
     if (tg) {
@@ -3595,8 +3626,153 @@
     runTapStep();
   }
 
+  // --- Mistake Bank & Weakest Axis Helpers ---
+  const STATIC_TASK_POOLS = [
+    { arr: () => DATA.calcScenarios || [], kind: "quiz", track: "calc" },
+    { arr: () => DATA.factScenarios || [], kind: "quiz", track: "fact" },
+    { arr: () => DATA.speechScenarios || [], kind: "quiz", track: "speech" },
+    { arr: () => DATA.truthTrapTasks || [], kind: "truth-trap", track: "fact" },
+    { arr: () => DATA.trimTextTasks || [], kind: "trim-text", track: "speech" },
+    { arr: () => DATA.chatTrapTasks || [], kind: "chat-trap", track: "fact" },
+    { arr: () => DATA.orderChainTasks || [], kind: "order-chain", track: "speech" }
+  ];
+
+  function findStaticTaskById(taskId) {
+    if (!taskId) return null;
+    const id = String(taskId);
+    for (let i = 0; i < STATIC_TASK_POOLS.length; i++) {
+      const pool = STATIC_TASK_POOLS[i];
+      const found = pool.arr().find((x) => x && String(x.id) === id);
+      if (found) return { item: found, kind: pool.kind, track: pool.track };
+    }
+    return null;
+  }
+
+  function addMistakeToBank(taskId) {
+    if (!taskId || !findStaticTaskById(taskId)) return;
+    if (!Array.isArray(state.mistakeBank)) state.mistakeBank = [];
+    const id = String(taskId);
+    if (state.mistakeBank.includes(id)) return;
+    state.mistakeBank.push(id);
+    if (state.mistakeBank.length > 15) {
+      state.mistakeBank = state.mistakeBank.slice(-15);
+    }
+    saveState();
+  }
+
+  function removeMistakeFromBank(taskId) {
+    if (!taskId || !Array.isArray(state.mistakeBank)) return false;
+    const id = String(taskId);
+    const before = state.mistakeBank.length;
+    state.mistakeBank = state.mistakeBank.filter((x) => x !== id);
+    if (state.mistakeBank.length !== before) {
+      saveState();
+      return true;
+    }
+    return false;
+  }
+
+  function getWeakestAxis() {
+    let best = null;
+    RADAR_AXES.forEach((ax) => {
+      const xpVal = Number(state.xp && state.xp[ax.key]) || 0;
+      const lvl = getLevelInfo(xpVal).level;
+      if (!best || lvl < best.level || (lvl === best.level && xpVal < best.xpVal)) {
+        best = { key: ax.key, label: ax.label, level: lvl, xpVal };
+      }
+    });
+    return best || { key: "calc", label: "Расчёт", level: 1, xpVal: 0 };
+  }
+
+  function launchMistakeReview() {
+    if (!Array.isArray(state.mistakeBank) || !state.mistakeBank.length) {
+      showToast("Ошибок нет — всё чисто!");
+      return;
+    }
+    const validIds = state.mistakeBank.filter((id) => !!findStaticTaskById(id));
+    if (validIds.length !== state.mistakeBank.length) {
+      state.mistakeBank = validIds;
+      saveState();
+    }
+    if (!validIds.length) {
+      showToast("Ошибок нет — всё чисто!");
+      render();
+      return;
+    }
+    const pickedIds = validIds.slice(0, 5);
+    const rounds = pickedIds.map((id, i) => {
+      const entry = findStaticTaskById(id);
+      return {
+        kind: entry.kind,
+        track: entry.track,
+        label: `ОШИБКА ${i + 1}/${pickedIds.length}${entry.item.tag ? ` · ${entry.item.tag}` : ""}`,
+        item: entry.item,
+        _isMistakeReview: true
+      };
+    });
+    let fixedCount = 0;
+    runMixedSession("БАНК ОШИБОК", "Разбор ошибок", rounds, (stats) => {
+      return {
+        passed: fixedCount > 0,
+        overrideSparks: fixedCount * 2,
+        passTag: `ИСПРАВЛЕНО: ${fixedCount} ИЗ ${rounds.length}`,
+        failTag: "ОШИБКИ ОСТАЛИСЬ",
+        failSub: "Верно решённые кейсы сразу списываются из банка (+2 ✦ за каждый). Попробуй ещё раз!"
+      };
+    }, {
+      onMistakeFixed: () => {
+        fixedCount += 1;
+        state.sparks = (state.sparks || 0) + 2;
+        saveState();
+      }
+    });
+  }
+
+  function launchWeakestAxisDrill(axisKey) {
+    const key = axisKey || getWeakestAxis().key;
+    if (key === "calc") {
+      const sg = Math.random() < 0.65
+        ? GEN.generateSliderGuess("wsg-" + Date.now(), false)
+        : pickUnseen(DATA.sliderGuessTasks.filter((x) => x.id !== "sg-1"), 1)[0];
+      const genCalc = GEN.generateCalcScenario("wgc-" + Date.now());
+      const qs = pickUnseen(DATA.calcScenarios, 2);
+      const rounds = [
+        { kind: "slider-guess", track: "calc", label: `ИНТЕРАКТИВ 1/4 · ${sg.tag}`, item: sg },
+        { kind: "quiz", track: "calc", label: `КЕЙС 2/4 · ${genCalc.tag}`, item: genCalc },
+        ...qs.map((item, i) => ({ kind: "quiz", track: "calc", label: `КЕЙС ${i + 3}/4 · ${item.tag}`, item }))
+      ];
+      runMixedSession("СЛАБОЕ ЗВЕНО · РАСЧЁТ", "Холодный расчёт", rounds, null);
+    } else if (key === "fact") {
+      const cf = Math.random() < 0.7
+        ? GEN.generateChartFix("wcf-" + Date.now())
+        : pickUnseen(DATA.chartFixTasks, 1)[0];
+      const qs = pickUnseen(DATA.factScenarios, 3);
+      const rounds = [
+        { kind: "chart-fix", track: "fact", label: `ИНТЕРАКТИВ 1/4 · ${cf.tag}`, item: cf },
+        ...qs.map((item, i) => ({ kind: "quiz", track: "fact", label: `КЕЙС ${i + 2}/4 · ${item.tag}`, item }))
+      ];
+      runMixedSession("СЛАБОЕ ЗВЕНО · ФАКТЫ", "Чистый факт", rounds, null);
+    } else if (key === "speech") {
+      const tt = pickUnseen(DATA.trimTextTasks, 1)[0];
+      const qs = pickUnseen(DATA.speechScenarios, 3);
+      const rounds = [
+        { kind: "trim-text", track: "speech", label: `ИНТЕРАКТИВ 1/4 · ${tt.tag}`, item: tt },
+        ...qs.map((item, i) => ({ kind: "quiz", track: "speech", label: `КЕЙС ${i + 2}/4 · ${item.tag}`, item }))
+      ];
+      runMixedSession("СЛАБОЕ ЗВЕНО · РЕЧЬ", "Точная мысль", rounds, null);
+    } else if (key === "focus") {
+      const mats = GEN.generateMatrixSet(4, "wmat-" + Date.now());
+      const rounds = mats.map((item, i) => ({
+        kind: "matrix", track: "focus", label: `МАТРИЦА ${i + 1}/4`, item
+      }));
+      runMixedSession("СЛАБОЕ ЗВЕНО · ВЫДЕРЖКА", "Логика и внимание", rounds, null);
+    } else {
+      launchSchulte();
+    }
+  }
+
   // --- 2. Mixed Session Runner (Two-Buffer Slides + Shimmer Bar + Streak Drum) ---
-  function runMixedSession(kicker, title, rounds, onComplete) {
+  function runMixedSession(kicker, title, rounds, onComplete, sessionOpts) {
     let idx = 0;
     let combo = 0;
     let maxCombo = 0;
@@ -3607,6 +3783,15 @@
     openModal(kicker, title, true);
 
     function finishRound(ok, isClean, track, lead, explain, visual) {
+      const curRound = rounds[idx];
+      const curItemId = curRound && curRound.item ? curRound.item.id : "";
+      if (!ok && curItemId) {
+        addMistakeToBank(curItemId);
+      } else if (ok && curRound && curRound._isMistakeReview && curItemId) {
+        if (removeMistakeFromBank(curItemId) && sessionOpts && typeof sessionOpts.onMistakeFixed === "function") {
+          sessionOpts.onMistakeFixed(curItemId);
+        }
+      }
       pattern.push(ok);
       if (ok) perfectSteps += 1;
       if (!isClean) allClean = false;
@@ -3651,14 +3836,18 @@
         let extraPolygonPerfect = 0;
         let streakRes = { extended: false, prevStreak: state.streak, newStreak: state.streak, newlyDoneQuests: [], contractCompleted: null };
         if (passed) {
-          bonusSparks = 5;
-          if (completeMeta && completeMeta.perfectBonus) {
-            bonusSparks += completeMeta.perfectBonus;
-          } else if (accPct === 100 && allClean && (!completeMeta || completeMeta.isFirstComplete === undefined)) {
-            extraPolygonPerfect = 3;
-            bonusSparks += 3;
+          if (completeMeta && typeof completeMeta.overrideSparks === "number") {
+            bonusSparks = completeMeta.overrideSparks;
+          } else {
+            bonusSparks = 5;
+            if (completeMeta && completeMeta.perfectBonus) {
+              bonusSparks += completeMeta.perfectBonus;
+            } else if (accPct === 100 && allClean && (!completeMeta || completeMeta.isFirstComplete === undefined)) {
+              extraPolygonPerfect = 3;
+              bonusSparks += 3;
+            }
+            state.sparks = (state.sparks || 0) + 5 + extraPolygonPerfect;
           }
-          state.sparks = (state.sparks || 0) + 5 + extraPolygonPerfect;
           streakRes = markDailyExerciseDone({
             xp: sessionXp,
             correct: perfectSteps,
@@ -4220,9 +4409,11 @@
     let idx = 0, hits = 0, combo = 0, maxCombo = 0, earned = 0, secLeft = 60;
     const blitzMistakes = [];
     const startedAt = Date.now();
-    openModal("БЛИЦ · 60 СЕКУНД", "Темп и интуиция", true);
+    openModal("БЛИЦ · 60 СЕКУНД", "Темп и интуиция", false);
 
     function startClock() {
+      const pWrap = document.getElementById("modalProgressWrap");
+      if (pWrap) pWrap.classList.remove("hidden");
       setBlitzTimer(`${secLeft}с`);
       regInterval(() => {
         secLeft -= 1;
@@ -4320,6 +4511,7 @@
             triggerPop(btn);
           } else {
             combo = 0;
+            if (tf && tf.id) addMistakeToBank(tf.id);
             blitzMistakes.push({ statement: tf.statement, isTruth: tf.isTruth, explain: tf.explain });
             btn.classList.add("wrong");
             triggerShake(btn);
@@ -6995,6 +7187,8 @@
 
   function openSettingsModal() {
     openModal("ПРОФИЛЬ", "Настройки и о приложении", false);
+    const modalSndBtn = document.getElementById("btnModalSound");
+    if (modalSndBtn) modalSndBtn.classList.add("hidden");
     const pane = setModalScene(`
       <button class="btn-secondary" id="btnSettingsSound" type="button">
         Звуковые эффекты: ${state.soundEnabled ? "Включены 🔊" : "Выключены 🔇"}
@@ -7004,7 +7198,7 @@
         <p style="font-size:13.5px;color:var(--text-2);line-height:1.5;margin:0;">
           Cortex — образовательный тренажёр внимания, бытового расчёта и ясности речи. Приложение не является медицинским прибором или клиническим тестом IQ.
         </p>
-        <div style="margin-top:10px;font-family:var(--mono);font-size:11px;color:var(--text-3);">Версия: 7.7</div>
+        <div style="margin-top:10px;font-family:var(--mono);font-size:11px;color:var(--text-3);">Версия: 8.0</div>
       </div>
       <button class="btn-secondary" id="btnResetAll" type="button" style="color:var(--err);border-color:rgba(229,83,83,0.4);">
         Сбросить весь прогресс
