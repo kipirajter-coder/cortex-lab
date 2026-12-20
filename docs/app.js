@@ -5,9 +5,14 @@
   const GEN = window.CORTEX_GEN;
   const STORAGE_KEY = "cortex_v3_state";
   const CAMP_KEY = "cortex_v3_camp";
+  const LAB_KEY = "cortex_v3_lab";
   const SEEN_KEY = "cortex_v3_seen";
   const COVERS_KEY = "cortex_v3_prog_covers";
   const DAILY_LESSON_GOAL = 1;
+  const SLEEP_BUCKETS = ["<6", "6-7", "7-8", "8+"];
+  const SCREEN_BUCKETS = ["<1", "1-2", "2-4", "4+"];
+  const CONTRACT_STATUS_CODES = { active: "a", completed: "c", failed: "f" };
+  const CONTRACT_CODE_TO_STATUS = { a: "active", c: "completed", f: "failed" };
   const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
 
   const GOAL_OPTIONS = [
@@ -92,6 +97,22 @@
       lessonsToday: 0,
       chestClaimed: false
     },
+    dailyQuests: {
+      date: "",
+      sessionsToday: 0,
+      chestClaimed: false,
+      xpToday: 0,
+      correctToday: 0,
+      perfectToday: 0,
+      polygonToday: 0,
+      metricTrainerToday: 0,
+      q2Claimed: false,
+      q3Claimed: false
+    },
+    mistakeBank: [],
+    streakContract: null,
+    weekActivity: [],
+    frozenDates: [],
     campaign: {
       completed: [],
       perfect: [],
@@ -135,6 +156,7 @@
   let shouldScrollActive = true;
   let lastRenderedTab = "";
   let audioCtx = null;
+  let questCountdownInterval = null;
 
   const MODULE_META = [
     { num: 1, title: "Старт", sub: "Базовые числа, первые графики и короткие фразы", chapters: [1, 2], color: "#E8A838" },
@@ -198,11 +220,86 @@
     return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86400000);
   }
 
+  function dateKeyOffset(offsetDays) {
+    const d = new Date();
+    d.setDate(d.getDate() + offsetDays);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  function formatMidnightCountdown() {
+    const now = new Date();
+    const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
+    const diffMs = Math.max(0, nextMidnight - now);
+    const totalMin = Math.floor(diffMs / 60000);
+    const hh = String(Math.floor(totalMin / 60)).padStart(2, "0");
+    const mm = String(totalMin % 60).padStart(2, "0");
+    return `${hh} ч ${mm} м`;
+  }
+
+  const QUEST2_POOL = [
+    { id: "xp100", title: "Набери 100 XP за день", metric: "xpToday", target: 100, reward: 10 },
+    { id: "perf1", title: "Пройди урок или сет на 100%", metric: "perfectToday", target: 1, reward: 10 },
+    { id: "corr8", title: "Реши 8 задач без пропуска", metric: "correctToday", target: 8, reward: 10 }
+  ];
+
+  const QUEST3_POOL = [
+    { id: "poly1", title: "Сыграй 1 режим в Полигоне", metric: "polygonToday", target: 1, reward: 15 },
+    { id: "mt1", title: "PVT, Шульте, Струп или Светлячок", metric: "metricTrainerToday", target: 1, reward: 15 },
+    { id: "ses2", title: "Закрой 2 зачётных сета за день", metric: "sessionsToday", target: 2, reward: 15 }
+  ];
+
+  function hashDateSeed(dateStr) {
+    let h = 0;
+    const s = String(dateStr || todayKey());
+    for (let i = 0; i < s.length; i++) {
+      h = ((h * 31) + s.charCodeAt(i)) >>> 0;
+    }
+    return h;
+  }
+
+  function getDailyQuestDefs(dateStr) {
+    const h = hashDateSeed(dateStr);
+    const q2 = QUEST2_POOL[h % QUEST2_POOL.length];
+    const q3 = QUEST3_POOL[((h >>> 3) + (h % 3)) % QUEST3_POOL.length];
+    return { q2, q3 };
+  }
+
+  function makeFreshDailyQuests(today) {
+    return {
+      date: today,
+      sessionsToday: 0,
+      chestClaimed: false,
+      xpToday: 0,
+      correctToday: 0,
+      perfectToday: 0,
+      polygonToday: 0,
+      metricTrainerToday: 0,
+      q2Claimed: false,
+      q3Claimed: false
+    };
+  }
+
+  function syncLegacyDailyQuestAlias() {
+    const q = state.dailyQuests || makeFreshDailyQuests(todayKey());
+    state.dailyQuest = {
+      date: q.date,
+      lessonsToday: q.sessionsToday,
+      chestClaimed: !!q.chestClaimed
+    };
+  }
+
   function ensureDailyQuest() {
     const today = todayKey();
-    if (!state.dailyQuest || state.dailyQuest.date !== today) {
-      state.dailyQuest = { date: today, lessonsToday: 0, chestClaimed: false };
+    if (!state.dailyQuests || state.dailyQuests.date !== today) {
+      const legacy = state.dailyQuest && state.dailyQuest.date === today ? state.dailyQuest : null;
+      const fresh = makeFreshDailyQuests(today);
+      if (legacy) {
+        fresh.sessionsToday = Math.max(0, Number(legacy.lessonsToday) || 0);
+        fresh.chestClaimed = !!legacy.chestClaimed;
+      }
+      state.dailyQuests = fresh;
     }
+    syncLegacyDailyQuestAlias();
   }
 
   function pluralSparks(n) {
@@ -306,14 +403,206 @@
     return out;
   }
 
+  function utf8ByteLen(str) {
+    try {
+      return new TextEncoder().encode(String(str)).length;
+    } catch (_) {
+      return unescape(encodeURIComponent(String(str))).length;
+    }
+  }
+
+  function normalizeContract(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const status = ["active", "completed", "failed"].includes(raw.status) ? raw.status : "";
+    const targetDays = Number(raw.targetDays) || 0;
+    const stake = Math.max(0, Number(raw.stake) || 0);
+    const reward = Math.max(0, Number(raw.reward) || 0);
+    if (!status || !targetDays) return null;
+    return {
+      targetDays,
+      stake,
+      reward,
+      startedDate: String(raw.startedDate || ""),
+      progressDays: Math.max(0, Math.min(targetDays, Number(raw.progressDays) || 0)),
+      lastCountedDate: String(raw.lastCountedDate || ""),
+      status
+    };
+  }
+
+  function normalizeDailyQuests(raw, legacyDq) {
+    const today = todayKey();
+    const dq = raw && typeof raw === "object" ? raw : null;
+    const leg = legacyDq && typeof legacyDq === "object" ? legacyDq : null;
+    if (dq && dq.date) {
+      return {
+        date: String(dq.date),
+        sessionsToday: Math.max(0, Number(dq.sessionsToday) || 0),
+        chestClaimed: !!dq.chestClaimed,
+        xpToday: Math.max(0, Number(dq.xpToday) || 0),
+        correctToday: Math.max(0, Number(dq.correctToday) || 0),
+        perfectToday: Math.max(0, Number(dq.perfectToday) || 0),
+        polygonToday: Math.max(0, Number(dq.polygonToday) || 0),
+        metricTrainerToday: Math.max(0, Number(dq.metricTrainerToday) || 0),
+        q2Claimed: !!dq.q2Claimed,
+        q3Claimed: !!dq.q3Claimed
+      };
+    }
+    const fresh = makeFreshDailyQuests(leg && leg.date ? String(leg.date) : today);
+    if (leg) {
+      fresh.sessionsToday = leg.lessonsToday !== undefined
+        ? Math.max(0, Number(leg.lessonsToday) || 0)
+        : ((Number(leg.xpToday) || 0) >= 40 ? 1 : 0);
+      fresh.chestClaimed = !!leg.chestClaimed;
+    }
+    return fresh;
+  }
+
+  function normalizeDateArray(arr, maxLen) {
+    if (!Array.isArray(arr)) return [];
+    const cleaned = Array.from(new Set(
+      arr.map((d) => String(d || "")).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+    )).sort();
+    return cleaned.slice(-maxLen);
+  }
+
+  function packLabPayload(st, maxPvtOverride) {
+    const progs = (Array.isArray(st.programs) ? st.programs : []).slice(0, 8).map((pr) => {
+      const cIdx = Math.max(0, PROGRAM_COLORS.indexOf(pr.color));
+      const blockIds = (Array.isArray(pr.blocks) ? pr.blocks : [])
+        .map((bid) => PROGRAM_BLOCKS.findIndex((b) => b.id === bid))
+        .filter((idx) => idx >= 0)
+        .slice(0, 5);
+      return [
+        String(pr.id || "").replace(/^prog-/, ""),
+        String(pr.title || "").slice(0, 32),
+        Number(String(pr.artId || "art-1").replace(/^art-/, "")) || 1,
+        pr.hasCustomCover ? 1 : 0,
+        cIdx,
+        pr.tempo === "dense" ? 1 : 0,
+        Math.max(0, Number(pr.runs) || 0),
+        pr.lastAcc !== null && pr.lastAcc !== undefined ? Math.round(Number(pr.lastAcc)) : -1,
+        blockIds
+      ];
+    });
+    const fullPvt = Array.isArray(st.pvtHistory) ? st.pvtHistory : [];
+    const pvtSlice = typeof maxPvtOverride === "number" ? fullPvt.slice(-maxPvtOverride) : fullPvt;
+    const packedPvt = pvtSlice.map((e) => [
+      Math.floor((Number(e && e.ts) || Date.now()) / 1000),
+      Math.round(Number(e && (e.medianMs ?? e.avg)) || 0),
+      Math.max(0, Math.round(Number(e && e.lapses) || 0)),
+      Math.max(0, SLEEP_BUCKETS.indexOf(e && e.sleepBucket)),
+      Math.max(0, SCREEN_BUCKETS.indexOf(e && e.screenBucket))
+    ]);
+    const q = normalizeDailyQuests(st.dailyQuests, st.dailyQuest);
+    const c = normalizeContract(st.streakContract);
+    const obj = {
+      v: 1,
+      p: progs,
+      t: packedPvt,
+      m: (Array.isArray(st.mistakeBank) ? st.mistakeBank : []).slice(-15),
+      q: [
+        q.date, q.sessionsToday, q.chestClaimed ? 1 : 0,
+        q.xpToday, q.correctToday, q.perfectToday,
+        q.polygonToday, q.metricTrainerToday,
+        q.q2Claimed ? 1 : 0, q.q3Claimed ? 1 : 0
+      ],
+      k: c ? [
+        c.targetDays, c.stake, c.reward, c.startedDate,
+        c.progressDays, c.lastCountedDate,
+        CONTRACT_STATUS_CODES[c.status] || "a"
+      ] : null,
+      w: normalizeDateArray(st.weekActivity, 14),
+      f: normalizeDateArray(st.frozenDates, 7)
+    };
+    return JSON.stringify(obj);
+  }
+
+  function buildFittedLabPayload(st) {
+    let payload = packLabPayload(st);
+    const pvtLen = Array.isArray(st.pvtHistory) ? st.pvtHistory.length : 0;
+    let cap = Math.min(pvtLen, 60);
+    while (utf8ByteLen(payload) >= 3100 && cap > 5) {
+      cap = Math.max(5, cap - 5);
+      payload = packLabPayload(st, cap);
+    }
+    return payload;
+  }
+
+  function unpackLabPayload(rawLab) {
+    if (!rawLab || typeof rawLab !== "object") return null;
+    if (rawLab.v === 1 && (Array.isArray(rawLab.p) || Array.isArray(rawLab.t) || Array.isArray(rawLab.q))) {
+      const programs = Array.isArray(rawLab.p) ? rawLab.p.map((arr, idx) => ({
+        id: arr[0] ? (String(arr[0]).startsWith("prog-") ? String(arr[0]) : `prog-${arr[0]}`) : `prog-${idx}`,
+        title: String(arr[1] || "Моя программа").slice(0, 32),
+        artId: `art-${Number(arr[2]) || 1}`,
+        hasCustomCover: !!arr[3],
+        color: PROGRAM_COLORS[Number(arr[4])] || PROGRAM_COLORS[0],
+        tempo: arr[5] ? "dense" : "light",
+        runs: Math.max(0, Number(arr[6]) || 0),
+        lastAcc: arr[7] >= 0 ? Math.max(0, Math.min(100, Number(arr[7]))) : null,
+        blocks: Array.isArray(arr[8])
+          ? arr[8].map((bi) => PROGRAM_BLOCKS[bi] && PROGRAM_BLOCKS[bi].id).filter(Boolean).slice(0, 5)
+          : ["calc", "matrix"]
+      })) : [];
+      const pvtHistory = Array.isArray(rawLab.t) ? rawLab.t.map((arr) => ({
+        ts: (Number(arr[0]) || 0) * 1000,
+        medianMs: Number(arr[1]) || 0,
+        lapses: Math.max(0, Number(arr[2]) || 0),
+        sleepBucket: SLEEP_BUCKETS[Number(arr[3])] || "6-7",
+        screenBucket: SCREEN_BUCKETS[Number(arr[4])] || "1-2"
+      })) : [];
+      const qa = Array.isArray(rawLab.q) ? rawLab.q : [];
+      const dailyQuests = qa.length >= 10 ? {
+        date: String(qa[0] || todayKey()),
+        sessionsToday: Math.max(0, Number(qa[1]) || 0),
+        chestClaimed: !!qa[2],
+        xpToday: Math.max(0, Number(qa[3]) || 0),
+        correctToday: Math.max(0, Number(qa[4]) || 0),
+        perfectToday: Math.max(0, Number(qa[5]) || 0),
+        polygonToday: Math.max(0, Number(qa[6]) || 0),
+        metricTrainerToday: Math.max(0, Number(qa[7]) || 0),
+        q2Claimed: !!qa[8],
+        q3Claimed: !!qa[9]
+      } : null;
+      const ka = Array.isArray(rawLab.k) ? rawLab.k : null;
+      const streakContract = ka && ka.length >= 7 ? normalizeContract({
+        targetDays: ka[0],
+        stake: ka[1],
+        reward: ka[2],
+        startedDate: ka[3],
+        progressDays: ka[4],
+        lastCountedDate: ka[5],
+        status: CONTRACT_CODE_TO_STATUS[ka[6]] || "active"
+      }) : null;
+      return {
+        programs,
+        pvtHistory,
+        mistakeBank: Array.isArray(rawLab.m) ? Array.from(new Set(rawLab.m.map(String))).slice(-15) : [],
+        dailyQuests,
+        streakContract,
+        weekActivity: normalizeDateArray(rawLab.w, 14),
+        frozenDates: normalizeDateArray(rawLab.f, 7)
+      };
+    }
+    return {
+      programs: Array.isArray(rawLab.programs) ? rawLab.programs : undefined,
+      pvtHistory: Array.isArray(rawLab.pvtHistory) ? rawLab.pvtHistory : undefined,
+      mistakeBank: Array.isArray(rawLab.mistakeBank) ? rawLab.mistakeBank : undefined,
+      dailyQuests: rawLab.dailyQuests || undefined,
+      streakContract: normalizeContract(rawLab.streakContract),
+      weekActivity: normalizeDateArray(rawLab.weekActivity, 14),
+      frozenDates: normalizeDateArray(rawLab.frozenDates, 7)
+    };
+  }
+
   function mergeState(parsed) {
     const p = parsed || {};
     const xp = p.xp ? Object.assign({}, DEFAULT_STATE.xp, p.xp) : migrateOldSkillsToXp(p.skills);
     const camp = p.campaign && typeof p.campaign === "object" ? p.campaign : {};
-    const dq = p.dailyQuest && typeof p.dailyQuest === "object" ? p.dailyQuest : {};
+    const dqNorm = normalizeDailyQuests(p.dailyQuests, p.dailyQuest);
     const validBlockIds = new Set(PROGRAM_BLOCKS.map((b) => b.id));
     const progs = Array.isArray(p.programs)
-      ? p.programs.slice(0, 5).map((pr, idx) => ({
+      ? p.programs.slice(0, 8).map((pr, idx) => ({
           id: String((pr && pr.id) || `prog-${idx}`),
           title: String((pr && pr.title) || "Моя программа").slice(0, 32),
           artId: String((pr && pr.artId) || "art-1"),
@@ -360,12 +649,15 @@
           : (list[0] || "");
       })(),
       dailyQuest: {
-        date: String(dq.date || ""),
-        lessonsToday: dq.lessonsToday !== undefined
-          ? Math.max(0, Number(dq.lessonsToday) || 0)
-          : ((Number(dq.xpToday) || 0) >= 40 ? 1 : 0),
-        chestClaimed: !!dq.chestClaimed
+        date: dqNorm.date,
+        lessonsToday: dqNorm.sessionsToday,
+        chestClaimed: !!dqNorm.chestClaimed
       },
+      dailyQuests: dqNorm,
+      mistakeBank: Array.isArray(p.mistakeBank) ? Array.from(new Set(p.mistakeBank.map(String))).slice(-15) : [],
+      streakContract: normalizeContract(p.streakContract),
+      weekActivity: normalizeDateArray(p.weekActivity, 14),
+      frozenDates: normalizeDateArray(p.frozenDates, 7),
       campaign: {
         completed: Array.isArray(camp.completed) ? Array.from(new Set(camp.completed)) : [],
         perfect: Array.isArray(camp.perfect) ? Array.from(new Set(camp.perfect)) : [],
@@ -387,16 +679,84 @@
     };
   }
 
+  function stripForMainStorage(st) {
+    const mainCopy = JSON.parse(JSON.stringify(st));
+    delete mainCopy.unlockedArt;
+    delete mainCopy.campaign;
+    delete mainCopy.programs;
+    delete mainCopy.pvtHistory;
+    delete mainCopy.mistakeBank;
+    delete mainCopy.dailyQuests;
+    delete mainCopy.dailyQuest;
+    delete mainCopy.streakContract;
+    delete mainCopy.weekActivity;
+    delete mainCopy.frozenDates;
+    return mainCopy;
+  }
+
   function loadLocalState() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
+      const rawMainStr = localStorage.getItem(STORAGE_KEY);
+      if (rawMainStr) {
+        const parsed = JSON.parse(rawMainStr);
+        let needMigrate = false;
+
+        // Read split CAMP_KEY if present
+        const rawCampStr = localStorage.getItem(CAMP_KEY);
+        if (rawCampStr) {
+          try {
+            const rawCamp = JSON.parse(rawCampStr);
+            if (rawCamp && typeof rawCamp === "object") {
+              if (Array.isArray(rawCamp.unlockedArt)) parsed.unlockedArt = rawCamp.unlockedArt;
+              if (rawCamp.campaign) parsed.campaign = rawCamp.campaign;
+            }
+          } catch (_) {}
+        } else if (Array.isArray(parsed.unlockedArt) || parsed.campaign) {
+          needMigrate = true;
+        }
+
+        // Read split LAB_KEY if present; otherwise migrate from legacy STORAGE_KEY
+        const rawLabStr = localStorage.getItem(LAB_KEY);
+        if (rawLabStr) {
+          try {
+            const labData = unpackLabPayload(JSON.parse(rawLabStr));
+            if (labData) {
+              if (labData.programs !== undefined) parsed.programs = labData.programs;
+              if (labData.pvtHistory !== undefined) parsed.pvtHistory = labData.pvtHistory;
+              if (labData.mistakeBank !== undefined) parsed.mistakeBank = labData.mistakeBank;
+              if (labData.dailyQuests) parsed.dailyQuests = labData.dailyQuests;
+              if (labData.streakContract !== undefined) parsed.streakContract = labData.streakContract;
+              if (labData.weekActivity !== undefined) parsed.weekActivity = labData.weekActivity;
+              if (labData.frozenDates !== undefined) parsed.frozenDates = labData.frozenDates;
+            }
+          } catch (_) {}
+        } else if (
+          Array.isArray(parsed.programs) ||
+          Array.isArray(parsed.pvtHistory) ||
+          Array.isArray(parsed.mistakeBank) ||
+          parsed.dailyQuest ||
+          parsed.dailyQuests ||
+          parsed.streakContract
+        ) {
+          needMigrate = true;
+        }
+
+        if (Array.isArray(parsed.programs) || Array.isArray(parsed.pvtHistory) || parsed.dailyQuest || parsed.dailyQuests) {
+          needMigrate = true;
+        }
+
         const merged = mergeState(parsed);
         const rawArtLen = Array.isArray(parsed && parsed.unlockedArt) ? parsed.unlockedArt.length : 0;
         const rawBanner = typeof (parsed && parsed.equippedBanner) === "string" ? parsed.equippedBanner : "";
-        if (merged.unlockedArt.length !== rawArtLen || merged.equippedBanner !== rawBanner) {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+        if (needMigrate || merged.unlockedArt.length !== rawArtLen || merged.equippedBanner !== rawBanner) {
+          const mainCopy = stripForMainStorage(merged);
+          const campCopy = {
+            unlockedArt: Array.isArray(merged.unlockedArt) ? merged.unlockedArt : [],
+            campaign: merged.campaign || { completed: [], perfect: [], claimedChests: [] }
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(mainCopy));
+          localStorage.setItem(CAMP_KEY, JSON.stringify(campCopy));
+          localStorage.setItem(LAB_KEY, buildFittedLabPayload(merged));
         }
         return merged;
       }
@@ -432,33 +792,42 @@
     }
   }
 
-  function saveState() {
+  function saveState(skipCloud) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      if (hasCloudStorage()) {
-        const mainCopy = JSON.parse(JSON.stringify(state));
-        const campCopy = {
-          unlockedArt: Array.isArray(mainCopy.unlockedArt) ? mainCopy.unlockedArt : [],
-          campaign: mainCopy.campaign || { completed: [], perfect: [], claimedChests: [] }
-        };
-        delete mainCopy.unlockedArt;
-        delete mainCopy.campaign;
+      syncLegacyDailyQuestAlias();
+      const mainCopy = stripForMainStorage(state);
+      const campCopy = {
+        unlockedArt: Array.isArray(state.unlockedArt) ? state.unlockedArt : [],
+        campaign: state.campaign || { completed: [], perfect: [], claimedChests: [] }
+      };
+      const mainStr = JSON.stringify(mainCopy);
+      const campStr = JSON.stringify(campCopy);
+      const labStr = buildFittedLabPayload(state);
 
-        let payload = JSON.stringify(mainCopy);
-        if (payload.length >= 3800 && mainCopy.pvtHistory.length > 45) {
-          mainCopy.pvtHistory = mainCopy.pvtHistory.slice(-45);
-          payload = JSON.stringify(mainCopy);
-        }
-        while (payload.length >= 3800 && mainCopy.pvtHistory.length > 12) {
-          mainCopy.pvtHistory = mainCopy.pvtHistory.slice(8);
-          payload = JSON.stringify(mainCopy);
-        }
-        tg.CloudStorage.setItem(STORAGE_KEY, payload);
+      localStorage.setItem(STORAGE_KEY, mainStr);
+      localStorage.setItem(CAMP_KEY, campStr);
+      localStorage.setItem(LAB_KEY, labStr);
+
+      if (!skipCloud && hasCloudStorage()) {
+        tg.CloudStorage.setItem(STORAGE_KEY, mainStr);
         const hasCampData = campCopy.unlockedArt.length || campCopy.campaign.completed.length || campCopy.campaign.perfect.length || campCopy.campaign.claimedChests.length;
         if (hasCampData) {
-          tg.CloudStorage.setItem(CAMP_KEY, JSON.stringify(campCopy));
+          tg.CloudStorage.setItem(CAMP_KEY, campStr);
         } else if (tg.CloudStorage.removeItem) {
           tg.CloudStorage.removeItem(CAMP_KEY);
+        }
+        const hasLabData =
+          (state.programs && state.programs.length) ||
+          (state.pvtHistory && state.pvtHistory.length) ||
+          (state.mistakeBank && state.mistakeBank.length) ||
+          (state.weekActivity && state.weekActivity.length) ||
+          (state.frozenDates && state.frozenDates.length) ||
+          !!state.streakContract ||
+          (state.dailyQuests && (state.dailyQuests.sessionsToday > 0 || state.dailyQuests.xpToday > 0 || state.dailyQuests.chestClaimed || state.dailyQuests.q2Claimed || state.dailyQuests.q3Claimed));
+        if (hasLabData) {
+          tg.CloudStorage.setItem(LAB_KEY, labStr);
+        } else if (tg.CloudStorage.removeItem) {
+          tg.CloudStorage.removeItem(LAB_KEY);
         }
       }
     } catch (_) {}
@@ -470,30 +839,45 @@
       tg.CloudStorage.getItem(STORAGE_KEY, (err, val) => {
         if (err || !val) return;
         tg.CloudStorage.getItem(CAMP_KEY, (campErr, campVal) => {
-          try {
-            const rawMain = JSON.parse(val);
-            if (!campErr && campVal) {
-              const rawCamp = JSON.parse(campVal);
-              if (rawCamp && typeof rawCamp === "object") {
-                if (Array.isArray(rawCamp.unlockedArt)) rawMain.unlockedArt = rawCamp.unlockedArt;
-                if (rawCamp.campaign) rawMain.campaign = rawCamp.campaign;
+          tg.CloudStorage.getItem(LAB_KEY, (labErr, labVal) => {
+            try {
+              const rawMain = JSON.parse(val);
+              if (!campErr && campVal) {
+                const rawCamp = JSON.parse(campVal);
+                if (rawCamp && typeof rawCamp === "object") {
+                  if (Array.isArray(rawCamp.unlockedArt)) rawMain.unlockedArt = rawCamp.unlockedArt;
+                  if (rawCamp.campaign) rawMain.campaign = rawCamp.campaign;
+                }
               }
-            }
-            const cloud = mergeState(rawMain);
-            const cloudBetter =
-              cloud.pvtHistory.length > state.pvtHistory.length ||
-              totalXp(cloud) > totalXp(state) ||
-              cloud.campaign.completed.length > state.campaign.completed.length ||
-              cloud.streak > state.streak ||
-              cloud.unlockedArt.length > state.unlockedArt.length ||
-              (!state.onboarded && cloud.onboarded);
-            if (cloudBetter) {
-              state = cloud;
-              syncStreakOnLoad();
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-              render();
-            }
-          } catch (_) {}
+              if (!labErr && labVal) {
+                const labData = unpackLabPayload(JSON.parse(labVal));
+                if (labData) {
+                  if (labData.programs !== undefined) rawMain.programs = labData.programs;
+                  if (labData.pvtHistory !== undefined) rawMain.pvtHistory = labData.pvtHistory;
+                  if (labData.mistakeBank !== undefined) rawMain.mistakeBank = labData.mistakeBank;
+                  if (labData.dailyQuests) rawMain.dailyQuests = labData.dailyQuests;
+                  if (labData.streakContract !== undefined) rawMain.streakContract = labData.streakContract;
+                  if (labData.weekActivity !== undefined) rawMain.weekActivity = labData.weekActivity;
+                  if (labData.frozenDates !== undefined) rawMain.frozenDates = labData.frozenDates;
+                }
+              }
+              const cloud = mergeState(rawMain);
+              const cloudBetter =
+                cloud.pvtHistory.length > state.pvtHistory.length ||
+                totalXp(cloud) > totalXp(state) ||
+                cloud.campaign.completed.length > state.campaign.completed.length ||
+                cloud.streak > state.streak ||
+                cloud.unlockedArt.length > state.unlockedArt.length ||
+                (cloud.programs && cloud.programs.length > (state.programs ? state.programs.length : 0)) ||
+                (!state.onboarded && cloud.onboarded);
+              if (cloudBetter) {
+                state = cloud;
+                syncStreakOnLoad();
+                saveState();
+                render();
+              }
+            } catch (_) {}
+          });
         });
       });
     } catch (_) {}
@@ -557,13 +941,18 @@
     const diff = daysBetween(state.lastDailyDate, todayKey());
     if (diff <= 1) return false;
     if (diff === 2 && state.freezes > 0) {
+      const yKey = yesterdayKey();
       state.freezes -= 1;
-      state.lastDailyDate = yesterdayKey();
+      state.lastDailyDate = yKey;
+      state.frozenDates = normalizeDateArray((state.frozenDates || []).concat([yKey]), 7);
       saveState();
       return "froze";
     }
     state.streak = 0;
     state.lastDailyDate = "";
+    if (state.streakContract && state.streakContract.status === "active") {
+      state.streakContract.status = "failed";
+    }
     saveState();
     return "reset";
   }
@@ -580,28 +969,93 @@
       if (diff === 1) {
         state.streak += 1;
       } else if (diff === 2 && state.freezes > 0) {
+        const yKey = yesterdayKey();
         state.freezes -= 1;
         state.streak += 1;
+        state.frozenDates = normalizeDateArray((state.frozenDates || []).concat([yKey]), 7);
         showToast("Заморозка спасла серию дней!");
       } else {
         state.streak = 1;
+        if (state.streakContract && state.streakContract.status === "active") {
+          state.streakContract.status = "failed";
+        }
       }
     }
     state.lastDailyDate = today;
+    state.weekActivity = normalizeDateArray((state.weekActivity || []).concat([today]), 14);
     return prevStreak;
   }
 
-  function markDailyExerciseDone() {
+  function getQuestStatus(slot) {
     ensureDailyQuest();
-    const wasDone = state.dailyQuest.lessonsToday >= DAILY_LESSON_GOAL;
-    state.dailyQuest.lessonsToday += 1;
-    if (!wasDone) {
-      const prevStreak = markDailyActivity();
-      saveState();
-      return { extended: true, prevStreak, newStreak: state.streak };
+    const q = state.dailyQuests;
+    const defs = getDailyQuestDefs(q.date);
+    if (slot === 1) {
+      const cur = Math.min(DAILY_LESSON_GOAL, q.sessionsToday || 0);
+      return { slot: 1, title: "Закрой 1 урок или тренировку", cur, target: DAILY_LESSON_GOAL, done: cur >= DAILY_LESSON_GOAL, claimed: !!q.chestClaimed, isChest: true, reward: 0 };
     }
+    const def = slot === 2 ? defs.q2 : defs.q3;
+    const rawVal = Number(q[def.metric]) || 0;
+    const cur = Math.min(def.target, rawVal);
+    const claimed = slot === 2 ? !!q.q2Claimed : !!q.q3Claimed;
+    return { slot, id: def.id, title: def.title, cur, target: def.target, done: rawVal >= def.target, claimed, isChest: false, reward: def.reward };
+  }
+
+  function claimDailyQuestReward(slot) {
+    ensureDailyQuest();
+    const st = getQuestStatus(slot);
+    if (slot === 1 || !st.done || st.claimed) return 0;
+    if (slot === 2) state.dailyQuests.q2Claimed = true;
+    else if (slot === 3) state.dailyQuests.q3Claimed = true;
+    state.sparks = (state.sparks || 0) + st.reward;
     saveState();
-    return { extended: false, prevStreak: state.streak, newStreak: state.streak };
+    return st.reward;
+  }
+
+  function markDailyExerciseDone(meta) {
+    ensureDailyQuest();
+    const m = meta || {};
+    const q = state.dailyQuests;
+    const prevQ2Done = getQuestStatus(2).done;
+    const prevQ3Done = getQuestStatus(3).done;
+    const wasDone = q.sessionsToday >= DAILY_LESSON_GOAL;
+    const today = todayKey();
+
+    q.sessionsToday = (q.sessionsToday || 0) + 1;
+    q.xpToday = (q.xpToday || 0) + Math.max(0, Math.round(Number(m.xp) || 0));
+    q.correctToday = (q.correctToday || 0) + Math.max(0, Math.round(Number(m.correct) || 0));
+    if (m.perfect) q.perfectToday = (q.perfectToday || 0) + 1;
+    if (m.isPolygon) q.polygonToday = (q.polygonToday || 0) + 1;
+    if (m.isMetricTrainer) q.metricTrainerToday = (q.metricTrainerToday || 0) + 1;
+
+    syncLegacyDailyQuestAlias();
+    state.weekActivity = normalizeDateArray((state.weekActivity || []).concat([today]), 14);
+
+    let extended = false;
+    let prevStreak = state.streak;
+    if (!wasDone) {
+      prevStreak = markDailyActivity();
+      extended = true;
+    }
+
+    let contractCompleted = null;
+    if (state.streakContract && state.streakContract.status === "active" && state.streakContract.lastCountedDate !== today) {
+      state.streakContract.progressDays = Math.min(state.streakContract.targetDays, (state.streakContract.progressDays || 0) + 1);
+      state.streakContract.lastCountedDate = today;
+      if (state.streakContract.progressDays >= state.streakContract.targetDays) {
+        state.streakContract.status = "completed";
+        contractCompleted = { reward: state.streakContract.reward, targetDays: state.streakContract.targetDays };
+      }
+    }
+
+    const newlyDoneQuests = [];
+    const s2 = getQuestStatus(2);
+    const s3 = getQuestStatus(3);
+    if (!prevQ2Done && s2.done && !s2.claimed) newlyDoneQuests.push(s2);
+    if (!prevQ3Done && s3.done && !s3.claimed) newlyDoneQuests.push(s3);
+
+    saveState();
+    return { extended, prevStreak, newStreak: state.streak, newlyDoneQuests, contractCompleted };
   }
 
   function awardStepXp(trackKey, ok, comboCount) {
@@ -919,33 +1373,124 @@
     el._t = setTimeout(() => el.classList.add("hidden"), 2500);
   }
 
-  // --- Animated Streak Flame Micro-Scene ---
+  // --- Animated Streak Flame Micro-Scene + Mon-Sun Strip ---
+  function renderWeeklyStreakStrip() {
+    const labels = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+    const now = new Date();
+    const todayIso = todayKey();
+    const tomorrowIso = dateKeyOffset(1);
+    const dow = (now.getDay() + 6) % 7; // Mon=0..Sun=6
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow);
+    const doneSet = new Set(state.weekActivity || []);
+    if (state.lastDailyDate) doneSet.add(state.lastDailyDate);
+    const frozenSet = new Set(state.frozenDates || []);
+
+    const cells = labels.map((lbl, i) => {
+      const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const isToday = key === todayIso;
+      const isTomorrow = key === tomorrowIso;
+      const isFrozen = frozenSet.has(key);
+      const isDone = doneSet.has(key) || isToday;
+      let cls = "week-dot";
+      let inner = "";
+      if (isToday) {
+        cls += " today";
+        inner = `<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-6.5"/></svg>`;
+      } else if (isFrozen) {
+        cls += " frozen";
+        inner = `❄`;
+      } else if (isDone) {
+        cls += " done";
+        inner = `<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-6.5"/></svg>`;
+      } else if (isTomorrow) {
+        cls += " tomorrow";
+      }
+      return `
+        <div class="week-day-cell ${isToday ? "is-today" : ""}">
+          <span class="${cls}">${inner}</span>
+          <span class="week-day-lbl">${lbl}</span>
+        </div>
+      `;
+    }).join("");
+
+    return `<div class="week-strip" aria-label="Активность за неделю">${cells}</div>`;
+  }
+
+  function renderNewlyDoneQuestsHtml(streakRes) {
+    const items = streakRes && Array.isArray(streakRes.newlyDoneQuests) ? streakRes.newlyDoneQuests : [];
+    const contractDone = streakRes && streakRes.contractCompleted ? streakRes.contractCompleted : null;
+    if (!items.length && !contractDone) return "";
+    return `
+      <div class="finale-quests-box">
+        ${items.map((q) => `
+          <div class="finale-quest-row">
+            <div class="finale-quest-meta">
+              <span class="finale-quest-kicker">КВЕСТ ДНЯ ВЫПОЛНЕН</span>
+              <span class="finale-quest-title">${q.title}</span>
+            </div>
+            <button type="button" class="quest-claim-btn" data-claim-quest="${q.slot}">Забрать +${q.reward} ✦</button>
+          </div>
+        `).join("")}
+        ${contractDone ? `
+          <div class="finale-quest-row contract-done">
+            <div class="finale-quest-meta">
+              <span class="finale-quest-kicker" style="color:var(--gold);">КОНТРАКТ ВЫПОЛНЕН · ${contractDone.targetDays} ДН.</span>
+              <span class="finale-quest-title">Забери награду в «Прогрессе»</span>
+            </div>
+          </div>
+        ` : ""}
+      </div>
+    `;
+  }
+
+  function bindFinaleQuestButtons(pane) {
+    if (!pane) return;
+    pane.querySelectorAll("[data-claim-quest]").forEach((btn) => {
+      btn.onclick = () => {
+        const slot = Number(btn.getAttribute("data-claim-quest"));
+        const won = claimDailyQuestReward(slot);
+        if (!won) return;
+        btn.disabled = true;
+        btn.classList.add("claimed");
+        btn.textContent = "✓ Получено";
+        sfx("win");
+        haptic("success");
+        renderTopbar();
+        showToast(`+${won} ✦ за квест дня!`);
+      };
+    });
+  }
+
   function renderStreakFlameScene(streakRes) {
     if (!streakRes || !streakRes.extended) return "";
     const prev = streakRes.prevStreak;
     const next = streakRes.newStreak;
     return `
       <div class="streak-hero-scene">
-        <svg viewBox="0 0 44 50" width="42" height="48" aria-hidden="true">
-          <g class="flame-outer">
-            <path d="M22 3C26 12 37 17 37 29a15 15 0 01-30 0c0-8 4.5-14 9-18-.4 4.2 1.8 6.5 3.6 7.5C20 12 21 7 22 3z" fill="#EB6A42"/>
-          </g>
-          <g class="flame-inner">
-            <path d="M22 17c2.4 5 7.5 8 7.5 14a7.5 7.5 0 01-15 0c0-4 2.5-7 4.5-9-.2 2.2 1 3.4 2 4 .2-3.2.6-6 1-9z" fill="#F5B041"/>
-          </g>
-        </svg>
-        <div style="flex:1;">
-          <div style="font-family:var(--mono);font-size:10px;color:var(--accent);font-weight:800;letter-spacing:0.06em;">СЕРИЯ ПРОДЛЕНА</div>
-          <div style="font-size:15px;font-weight:800;display:flex;align-items:baseline;gap:6px;margin-top:2px;">
-            <span class="streak-drum-wrap">
-              <span class="streak-drum">
-                <span>${prev}</span>
-                <span>${next}</span>
+        <div class="streak-hero-top">
+          <svg viewBox="0 0 44 50" width="42" height="48" aria-hidden="true">
+            <g class="flame-outer">
+              <path d="M22 3C26 12 37 17 37 29a15 15 0 01-30 0c0-8 4.5-14 9-18-.4 4.2 1.8 6.5 3.6 7.5C20 12 21 7 22 3z" fill="#EB6A42"/>
+            </g>
+            <g class="flame-inner">
+              <path d="M22 17c2.4 5 7.5 8 7.5 14a7.5 7.5 0 01-15 0c0-4 2.5-7 4.5-9-.2 2.2 1 3.4 2 4 .2-3.2.6-6 1-9z" fill="#F5B041"/>
+            </g>
+          </svg>
+          <div style="flex:1;">
+            <div style="font-family:var(--mono);font-size:10px;color:var(--accent);font-weight:800;letter-spacing:0.06em;">СЕРИЯ ПРОДЛЕНА</div>
+            <div style="font-size:15px;font-weight:800;display:flex;align-items:baseline;gap:6px;margin-top:2px;">
+              <span class="streak-drum-wrap">
+                <span class="streak-drum">
+                  <span>${prev}</span>
+                  <span>${next}</span>
+                </span>
               </span>
-            </span>
-            <span>дн. подряд</span>
+              <span>дн. подряд</span>
+            </div>
           </div>
         </div>
+        ${renderWeeklyStreakStrip()}
       </div>
     `;
   }
@@ -1489,7 +2034,24 @@
 
     bindEvents();
 
+    if (questCountdownInterval) {
+      clearInterval(questCountdownInterval);
+      questCountdownInterval = null;
+    }
+
     if (currentTab === "today" && state.onboarded) {
+      const timerEl = document.getElementById("questTimerVal");
+      if (timerEl) {
+        questCountdownInterval = setInterval(() => {
+          const el = document.getElementById("questTimerVal");
+          if (!el) {
+            clearInterval(questCountdownInterval);
+            questCountdownInterval = null;
+            return;
+          }
+          el.textContent = formatMidnightCountdown();
+        }, 30000);
+      }
       requestAnimationFrame(() => {
         drawChapterPaths();
         if (shouldScrollActive) {
@@ -1582,10 +2144,36 @@
 
     syncUnlockedModule();
     ensureDailyQuest();
-    const lessonsToday = state.dailyQuest.lessonsToday;
-    const goalPct = lessonsToday >= DAILY_LESSON_GOAL ? 100 : 0;
-    const goalReady = lessonsToday >= DAILY_LESSON_GOAL;
-    const chestClaimed = state.dailyQuest.chestClaimed;
+    const q1 = getQuestStatus(1);
+    const q2 = getQuestStatus(2);
+    const q3 = getQuestStatus(3);
+    const questsList = [q1, q2, q3];
+    const questsDoneCount = questsList.filter((x) => x.done).length;
+    const renderQuestRow = (q) => {
+      const pct = Math.min(100, Math.round((q.cur / Math.max(1, q.target)) * 100));
+      let actionHtml = "";
+      if (q.isChest) {
+        if (q.claimed) actionHtml = `<span class="quest-done-chip">✓ Открыт</span>`;
+        else if (q.done) actionHtml = `<button type="button" id="btnDailyChest" class="quest-claim-btn chest">Открыть</button>`;
+        else actionHtml = `<span class="quest-reward-chip">Сундук</span>`;
+      } else {
+        if (q.claimed) actionHtml = `<span class="quest-done-chip">✓ Получено</span>`;
+        else if (q.done) actionHtml = `<button type="button" class="quest-claim-btn" data-claim-quest="${q.slot}">Забрать +${q.reward} ✦</button>`;
+        else actionHtml = `<span class="quest-reward-chip">+${q.reward} ✦</span>`;
+      }
+      return `
+        <div class="quest-row ${q.claimed ? "is-claimed" : q.done ? "is-ready" : ""}">
+          <div class="quest-row-main">
+            <div class="quest-row-top">
+              <span class="quest-row-title">${q.title}</span>
+              <span class="quest-row-prog">${q.cur}/${q.target}</span>
+            </div>
+            <div class="quest-track"><div class="quest-fill ${q.done ? "done" : ""}" style="width:${pct}%;"></div></div>
+          </div>
+          <div class="quest-row-act">${actionHtml}</div>
+        </div>
+      `;
+    };
 
     const viewMod = Math.max(1, Math.min(4, state.activeModule || 1));
     const modMeta = MODULE_META.find((m) => m.num === viewMod) || MODULE_META[0];
@@ -1641,22 +2229,17 @@
           </button>
         </section>
       ` : `
-        <section class="daily-goal-card">
-          <div class="daily-goal-info">
-            <div class="daily-goal-head">
-              <span class="daily-goal-title">Цель дня для <span style="white-space:nowrap;">серии 🔥</span></span>
-              <span class="daily-goal-xp">${goalReady ? "1 / 1 · Готово" : "1 урок до серии (0/1)"}</span>
+        <section class="daily-quests-card" aria-label="Квесты дня">
+          <div class="dq-header">
+            <div class="dq-head-left">
+              <span class="dq-title">КВЕСТЫ ДНЯ</span>
+              <span class="dq-count">${questsDoneCount} / 3</span>
             </div>
-            <div class="xp-track"><div class="xp-fill" style="width:${goalPct}%;${goalReady ? "background:var(--ok);" : ""}"></div></div>
+            <span class="dq-timer">до 00:00 · <span id="questTimerVal">${formatMidnightCountdown()}</span></span>
           </div>
-          <button
-            type="button"
-            id="btnDailyChest"
-            class="daily-chest-mini ${chestClaimed ? "done" : goalReady ? "ready" : ""}"
-            ${!goalReady && !chestClaimed ? "disabled" : ""}
-            title="Сундук дня">
-            ${nodeIconSvg(chestClaimed ? "check" : "chest")}
-          </button>
+          <div class="dq-list">
+            ${questsList.map(renderQuestRow).join("")}
+          </div>
         </section>
       `}
 
@@ -2166,6 +2749,74 @@
             ${maxProgs >= 8 ? "Слоты программ: максимум (8 / 8)" : `+1 слот «Моих программ» (${maxProgs}/8) · ${slotCost} ✦`}
           </button>
         </div>
+        ${(() => {
+          const c = state.streakContract;
+          const todayDone = state.lastDailyDate === todayKey();
+          if (c && c.status === "failed") {
+            return `
+              <div class="contract-box failed">
+                <div class="contract-head">
+                  <span class="contract-title">Контракт сорван — ставка сгорела</span>
+                  <span class="contract-badge err">−${c.stake} ✦</span>
+                </div>
+                <p class="contract-note">Серия оборвалась до завершения цели (${c.progressDays} / ${c.targetDays} дн.).</p>
+                <button class="btn-secondary" id="btnContractDismiss" type="button" style="min-height:40px;font-size:12.5px;">Закрыть / Начать заново</button>
+              </div>
+            `;
+          }
+          if (c && c.status === "completed") {
+            return `
+              <div class="contract-box completed">
+                <div class="contract-head">
+                  <span class="contract-title">Контракт выполнен · ${c.targetDays} / ${c.targetDays} дн.</span>
+                  <span class="contract-badge gold">+${c.reward} ✦</span>
+                </div>
+                <p class="contract-note">Ты удержал серию без пропусков. Забирай награду!</p>
+                <button class="btn-primary ok-btn" id="btnContractClaim" type="button" style="min-height:42px;font-size:13.5px;">Забрать +${c.reward} ✦</button>
+              </div>
+            `;
+          }
+          if (c && c.status === "active") {
+            const pct = Math.min(100, Math.round((c.progressDays / Math.max(1, c.targetDays)) * 100));
+            return `
+              <div class="contract-box active">
+                <div class="contract-head">
+                  <span class="contract-title">Контракт на серию</span>
+                  <span class="contract-badge gold">Награда ${c.reward} ✦</span>
+                </div>
+                <div class="contract-prog-row">
+                  <span>${c.progressDays} / ${c.targetDays} дн.</span>
+                  <span>Ставка: ${c.stake} ✦</span>
+                </div>
+                <div class="xp-track"><div class="xp-fill" style="width:${pct}%;background:var(--gold);"></div></div>
+                <p class="contract-note">Засчитывается 1 день за каждые сутки активности. Обрыв серии сжигает ставку.</p>
+              </div>
+            `;
+          }
+          return `
+            <div class="contract-box">
+              <div class="contract-head">
+                <span class="contract-title">Контракт на серию</span>
+                <span class="contract-badge">Ставка ✦</span>
+              </div>
+              <p class="contract-note">
+                ${todayDone ? "Сегодняшний день уже закрыт — засчитается сразу как 1/N." : "После старта сегодняшняя первая тренировка даст 1/N."} Обрыв серии сжигает ставку.
+              </p>
+              <div class="contract-grid">
+                <button type="button" class="contract-opt-btn" id="btnStartContract7" ${state.sparks >= 30 ? "" : "disabled"}>
+                  <span class="co-days">7 дней подряд</span>
+                  <span class="co-stake">Ставка 30 ✦ → <strong>90 ✦</strong></span>
+                  ${state.sparks < 30 ? `<span class="co-lack">Нужно ещё ${30 - state.sparks} ✦</span>` : ""}
+                </button>
+                <button type="button" class="contract-opt-btn" id="btnStartContract14" ${state.sparks >= 50 ? "" : "disabled"}>
+                  <span class="co-days">14 дней подряд</span>
+                  <span class="co-stake">Ставка 50 ✦ → <strong>180 ✦</strong></span>
+                  ${state.sparks < 50 ? `<span class="co-lack">Нужно ещё ${50 - state.sparks} ✦</span>` : ""}
+                </button>
+              </div>
+            </div>
+          `;
+        })()}
       </section>
 
       <section class="card">
@@ -2314,12 +2965,24 @@
     if (dailyChestBtn) {
       dailyChestBtn.onclick = () => {
         ensureDailyQuest();
-        if (state.dailyQuest.lessonsToday < DAILY_LESSON_GOAL && !state.dailyQuest.chestClaimed) return;
+        if (state.dailyQuests.sessionsToday < DAILY_LESSON_GOAL && !state.dailyQuests.chestClaimed) return;
         sfx("tap");
         haptic("medium");
         launchChestModal("daily", null);
       };
     }
+
+    document.querySelectorAll("[data-claim-quest]").forEach((btn) => {
+      btn.onclick = () => {
+        const slot = Number(btn.getAttribute("data-claim-quest"));
+        const won = claimDailyQuestReward(slot);
+        if (!won) return;
+        sfx("win");
+        haptic("success");
+        showToast(`+${won} ✦ за квест дня!`);
+        render();
+      };
+    });
 
     document.querySelectorAll("[data-camp-id]").forEach((btn) => {
       btn.onclick = () => {
@@ -2436,6 +3099,59 @@
         sfx("win");
         haptic("success");
         showToast(`Открыт слот программ (${getMaxPrograms()}/8)!`);
+        render();
+      };
+    }
+
+    const startContract = (targetDays, stake, reward) => {
+      if (state.streakContract && state.streakContract.status === "active") return;
+      if (state.sparks < stake) return;
+      const today = todayKey();
+      const alreadyDoneToday = state.lastDailyDate === today;
+      state.sparks -= stake;
+      state.streakContract = {
+        targetDays,
+        stake,
+        reward,
+        startedDate: today,
+        progressDays: alreadyDoneToday ? 1 : 0,
+        lastCountedDate: alreadyDoneToday ? today : "",
+        status: "active"
+      };
+      saveState();
+      sfx("win");
+      haptic("success");
+      showToast(`Контракт на ${targetDays} дн. запущен!`);
+      render();
+    };
+    const c7Btn = document.getElementById("btnStartContract7");
+    if (c7Btn) c7Btn.onclick = () => startContract(7, 30, 90);
+    const c14Btn = document.getElementById("btnStartContract14");
+    if (c14Btn) c14Btn.onclick = () => startContract(14, 50, 180);
+
+    const cClaimBtn = document.getElementById("btnContractClaim");
+    if (cClaimBtn) {
+      cClaimBtn.onclick = () => {
+        if (!state.streakContract || state.streakContract.status !== "completed") return;
+        const won = state.streakContract.reward;
+        state.sparks = (state.sparks || 0) + won;
+        state.streakContract = null;
+        saveState();
+        sfx("win");
+        launchConfetti();
+        haptic("success");
+        showToast(`Контракт закрыт! +${won} ✦`);
+        render();
+      };
+    }
+
+    const cDismissBtn = document.getElementById("btnContractDismiss");
+    if (cDismissBtn) {
+      cDismissBtn.onclick = () => {
+        state.streakContract = null;
+        saveState();
+        sfx("tap");
+        haptic("light");
         render();
       };
     }
@@ -2933,7 +3649,7 @@
 
         let bonusSparks = 0;
         let extraPolygonPerfect = 0;
-        let streakRes = { extended: false, prevStreak: state.streak, newStreak: state.streak };
+        let streakRes = { extended: false, prevStreak: state.streak, newStreak: state.streak, newlyDoneQuests: [], contractCompleted: null };
         if (passed) {
           bonusSparks = 5;
           if (completeMeta && completeMeta.perfectBonus) {
@@ -2943,7 +3659,13 @@
             bonusSparks += 3;
           }
           state.sparks = (state.sparks || 0) + 5 + extraPolygonPerfect;
-          streakRes = markDailyExerciseDone();
+          streakRes = markDailyExerciseDone({
+            xp: sessionXp,
+            correct: perfectSteps,
+            perfect: accPct === 100 && allClean,
+            isPolygon: String(kicker || "").startsWith("ПОЛИГОН") || kicker === "МОЯ ПРОГРАММА",
+            isMetricTrainer: false
+          });
         }
         saveState();
 
@@ -2977,6 +3699,7 @@
           : "";
         const pane = setModalScene(`
           ${passed ? renderStreakFlameScene(streakRes) : ""}
+          ${passed ? renderNewlyDoneQuestsHtml(streakRes) : ""}
           <div class="hero-card" ${isGolden ? 'style="border-color:var(--gold);"' : !passed ? 'style="border-color:var(--err);"' : ""}>
             <div class="hero-tag" ${isGolden ? 'style="color:var(--gold);"' : !passed ? 'style="color:var(--err);"' : ""}>
               ${heroTag}
@@ -2991,7 +3714,7 @@
           ${shareBtnHtml}
           ${rematchBtnHtml}
         `, true);
-        if (passed) launchConfetti();
+        if (passed) { bindFinaleQuestButtons(pane); launchConfetti(); }
         pane.querySelector("#sessDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
         const sessRetryBtn = pane.querySelector("#sessRetry");
         if (sessRetryBtn && retryFn) {
@@ -3522,7 +4245,9 @@
         if (res.perfectBonus) bonusSparks += res.perfectBonus;
       }
       if (passed) state.sparks = (state.sparks || 0) + 5;
-      const streakRes = passed ? markDailyExerciseDone() : { extended: false, prevStreak: state.streak, newStreak: state.streak };
+      const streakRes = passed
+        ? markDailyExerciseDone({ xp: earned, correct: hits, perfect: isPerfect, isPolygon: !completeLessonId, isMetricTrainer: false })
+        : { extended: false, prevStreak: state.streak, newStreak: state.streak, newlyDoneQuests: [], contractCompleted: null };
       saveState();
       if (passed) {
         sfx("win");
@@ -3548,6 +4273,7 @@
 
       const pane = setModalScene(`
         ${passed ? renderStreakFlameScene(streakRes) : ""}
+        ${passed ? renderNewlyDoneQuestsHtml(streakRes) : ""}
         <div class="hero-card" ${!passed ? 'style="border-color:var(--err);"' : ""}>
           <div class="hero-tag" ${!passed ? 'style="color:var(--err);"' : ""}>
             ${passed ? `${isPerfect ? "👑 ЧИСТЫЙ БЛИЦ" : "БЛИЦ ЗАВЕРШЁН"} · +${bonusSparks} ✦` : "НУЖНО ПОТОЧНЕЕ"}
@@ -3559,7 +4285,7 @@
         ${reviewHtml}
         ${!passed ? `<button class="btn-primary" id="blitzRetry" type="button">Повторить блиц</button><button class="btn-secondary" id="blitzDone" type="button">Закрыть</button>` : `<button class="btn-primary" id="blitzDone" type="button">Забрать опыт</button>`}
       `, true);
-      if (passed) launchConfetti();
+      if (passed) { bindFinaleQuestButtons(pane); launchConfetti(); }
       pane.querySelector("#blitzDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
       const br = pane.querySelector("#blitzRetry");
       if (br) br.onclick = () => { sfx("tap"); launchBlitz(completeLessonId); };
@@ -3690,7 +4416,9 @@
           if (res.perfectBonus) bonusSparks += res.perfectBonus;
         }
         if (passed) state.sparks = (state.sparks || 0) + 5;
-        const streakRes = passed ? markDailyExerciseDone() : { extended: false, prevStreak: state.streak, newStreak: state.streak };
+        const streakRes = passed
+          ? markDailyExerciseDone({ xp: earned, correct: hits, perfect: isPerfect, isPolygon: !completeLessonId, isMetricTrainer: false })
+          : { extended: false, prevStreak: state.streak, newStreak: state.streak, newlyDoneQuests: [], contractCompleted: null };
         saveState();
         if (passed) {
           sfx("win");
@@ -3701,6 +4429,7 @@
         }
         const pane = setModalScene(`
           ${passed ? renderStreakFlameScene(streakRes) : ""}
+          ${passed ? renderNewlyDoneQuestsHtml(streakRes) : ""}
           <div class="hero-card" ${!passed ? 'style="border-color:var(--err);"' : ""}>
             <div class="hero-tag" ${!passed ? 'style="color:var(--err);"' : ""}>
               ${passed ? `${isPerfect ? "👑 ИДЕАЛЬНО" : "СКАН ЗАВЕРШЁН"} · +${bonusSparks} ✦` : "НУЖНО ВНИМАТЕЛЬНЕЕ"}
@@ -3711,7 +4440,7 @@
           ${renderFinaleSpeed(earned, `x${maxCombo}`, `${sec} с`, "КОМБО")}
           ${!passed ? `<button class="btn-primary" id="oddRetry">Повторить</button><button class="btn-secondary" id="oddDone">Закрыть</button>` : `<button class="btn-primary" id="oddDone">Забрать опыт</button>`}
         `, true);
-        if (passed) launchConfetti();
+        if (passed) { bindFinaleQuestButtons(pane); launchConfetti(); }
         pane.querySelector("#oddDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
         const oddRetryBtn = pane.querySelector("#oddRetry");
         if (oddRetryBtn) oddRetryBtn.onclick = () => { sfx("tap"); launchOddOneOut(completeLessonId); };
@@ -3788,7 +4517,9 @@
           if (res.perfectBonus) bonusSparks += res.perfectBonus;
         }
         if (passed) state.sparks = (state.sparks || 0) + 5;
-        const streakRes = passed ? markDailyExerciseDone() : { extended: false, prevStreak: state.streak, newStreak: state.streak };
+        const streakRes = passed
+          ? markDailyExerciseDone({ xp: xpGain, correct: hits, perfect: isPerfect, isPolygon: !completeLessonId, isMetricTrainer: false })
+          : { extended: false, prevStreak: state.streak, newStreak: state.streak, newlyDoneQuests: [], contractCompleted: null };
         saveState();
         if (passed) {
           sfx("win");
@@ -3799,6 +4530,7 @@
         }
         const pane = setModalScene(`
           ${passed ? renderStreakFlameScene(streakRes) : ""}
+          ${passed ? renderNewlyDoneQuestsHtml(streakRes) : ""}
           <div class="hero-card" ${!passed ? 'style="border-color:var(--err);"' : ""}>
             <div class="hero-tag" ${!passed ? 'style="color:var(--err);"' : ""}>
               ${passed ? `${isPerfect ? "👑 ЖЕЛЕЗНАЯ ВЫДЕРЖКА" : "ВЫДЕРЖКА"} · +${bonusSparks} ✦` : "ПОТРЕНИРУЙ ВЫДЕРЖКУ"}
@@ -3809,7 +4541,7 @@
           ${renderFinaleAccuracy(xpGain, Math.min(100, accPct), `${baitClicks} срыв.`, passed, "СРЫВЫ")}
           ${!passed ? `<button class="btn-primary" id="abRetry">Повторить</button><button class="btn-secondary" id="abDone">Закрыть</button>` : `<button class="btn-primary" id="abDone">Забрать опыт</button>`}
         `, true);
-        if (passed) launchConfetti();
+        if (passed) { bindFinaleQuestButtons(pane); launchConfetti(); }
         pane.querySelector("#abDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
         const abRetryBtn = pane.querySelector("#abRetry");
         if (abRetryBtn) abRetryBtn.onclick = () => { sfx("tap"); launchAntiBait(completeLessonId); };
@@ -3936,7 +4668,7 @@
 
       const xpGain = awardBonusXp("speed", median <= 265 ? 35 : median <= 325 ? 25 : 15);
       state.sparks = (state.sparks || 0) + 5;
-      const streakRes = markDailyExerciseDone();
+      const streakRes = markDailyExerciseDone({ xp: xpGain, correct: times.length, perfect: lapses === 0, isPolygon: true, isMetricTrainer: true });
       saveState();
       sfx("win");
       launchConfetti();
@@ -3947,6 +4679,7 @@
       function drawFinish(animate) {
         const pane = setModalScene(`
           ${renderStreakFlameScene(streakRes)}
+          ${renderNewlyDoneQuestsHtml(streakRes)}
           <div class="hero-card">
             <div class="hero-tag">ИТОГ PVT · +5 ✦</div>
             <div class="big-num">${median} <span style="font-size:16px;color:var(--text-2);">мс</span></div>
@@ -3973,6 +4706,7 @@
             drawFinish(false);
           };
         });
+        bindFinaleQuestButtons(pane);
         pane.querySelector("#pvtDone").onclick = () => { sfx("tap"); closeModal(); };
       }
 
@@ -5277,11 +6011,14 @@
             if (res.perfectBonus) bonusSparks += res.perfectBonus;
           }
           if (passed) state.sparks = (state.sparks || 0) + 5;
-          const streakRes = passed ? markDailyExerciseDone() : { extended: false, prevStreak: state.streak, newStreak: state.streak };
+          const streakRes = passed
+            ? markDailyExerciseDone({ xp: xpGain, correct: hits, perfect: isPerfect, isPolygon: !completeLessonId, isMetricTrainer: false })
+            : { extended: false, prevStreak: state.streak, newStreak: state.streak, newlyDoneQuests: [], contractCompleted: null };
           saveState();
 
           const fin = setModalScene(`
             ${passed ? renderStreakFlameScene(streakRes) : ""}
+            ${passed ? renderNewlyDoneQuestsHtml(streakRes) : ""}
             <div class="hero-card" ${!passed ? 'style="border-color:var(--err);"' : ""}>
               <div class="hero-tag" ${!passed ? 'style="color:var(--err);"' : ""}>
                 ${passed ? `DUAL ${N}-BACK ЗАВЕРШЁН · +${bonusSparks} ✦` : `НУЖНО ХОТЯ БЫ 50%`}
@@ -5293,6 +6030,7 @@
             ${!passed ? `<button class="btn-primary" id="nbRetry">Повторить</button><button class="btn-secondary" id="nbDone">Закрыть</button>` : `<button class="btn-primary" id="nbDone">Забрать опыт</button>`}
           `, true);
           if (passed) {
+            bindFinaleQuestButtons(fin);
             sfx("win");
             launchConfetti();
             haptic("success");
@@ -5386,7 +6124,9 @@
       if (isNewRec) state.records[recKey] = bestCleared;
       const xpGain = passed ? awardBonusXp("focus", Math.max(12, bestCleared * 7)) : 0;
       if (passed) state.sparks = (state.sparks || 0) + 5;
-      const streakRes = passed ? markDailyExerciseDone() : { extended: false, prevStreak: state.streak, newStreak: state.streak };
+      const streakRes = passed
+        ? markDailyExerciseDone({ xp: xpGain, correct: bestCleared, perfect: false, isPolygon: true, isMetricTrainer: true })
+        : { extended: false, prevStreak: state.streak, newStreak: state.streak, newlyDoneQuests: [], contractCompleted: null };
       saveState();
       if (passed) {
         sfx("win");
@@ -5398,6 +6138,7 @@
       }
       const fin = setModalScene(`
         ${passed ? renderStreakFlameScene(streakRes) : ""}
+        ${passed ? renderNewlyDoneQuestsHtml(streakRes) : ""}
         <div class="hero-card" ${isNewRec ? 'style="border-color:var(--gold);"' : !passed ? 'style="border-color:var(--err);"' : ""}>
           <div class="hero-tag" ${isNewRec ? 'style="color:var(--gold);"' : !passed ? 'style="color:var(--err);"' : ""}>
             ${!passed ? "НЕ ЗАСЧИТАНО" : `${isNewRec ? "👑 НОВЫЙ РЕКОРД" : "СВЕТЛЯЧОК ЗАВЕРШЁН"} · +5 ✦`}
@@ -5412,6 +6153,7 @@
           ${!passed ? `<button class="btn-primary" id="corsiRetry" type="button">Попробовать снова</button><button class="btn-secondary" id="corsiDone" type="button">Закрыть</button>` : `<button class="btn-primary" id="corsiDone" type="button">Забрать опыт</button><button class="btn-secondary" id="corsiRetry" type="button">Сыграть ещё раз</button>`}
         </div>
       `, true);
+      if (passed) bindFinaleQuestButtons(fin);
       fin.querySelector("#corsiDone").onclick = () => { sfx("tap"); closeModal(); };
       fin.querySelector("#corsiRetry").onclick = () => { sfx("tap"); launchCorsi(); };
     }
@@ -5537,7 +6279,9 @@
       const avgSwitch = switchRts.length ? Math.round(switchRts.reduce((a, b) => a + b, 0) / switchRts.length) : 0;
       const xpGain = passed ? (awardBonusXp("focus", Math.max(12, Math.round(hits * 2.2))) + awardBonusXp("speed", Math.max(8, Math.round(hits * 1.4)))) : 0;
       if (passed) state.sparks = (state.sparks || 0) + 5;
-      const streakRes = passed ? markDailyExerciseDone() : { extended: false, prevStreak: state.streak, newStreak: state.streak };
+      const streakRes = passed
+        ? markDailyExerciseDone({ xp: xpGain, correct: hits, perfect: acc === 100, isPolygon: true, isMetricTrainer: true })
+        : { extended: false, prevStreak: state.streak, newStreak: state.streak, newlyDoneQuests: [], contractCompleted: null };
       saveState();
       if (passed) {
         sfx("win");
@@ -5548,6 +6292,7 @@
       }
       const fin = setModalScene(`
         ${passed ? renderStreakFlameScene(streakRes) : ""}
+        ${passed ? renderNewlyDoneQuestsHtml(streakRes) : ""}
         <div class="hero-card" ${isNewRec ? 'style="border-color:var(--gold);"' : !passed ? 'style="border-color:var(--err);"' : ""}>
           <div class="hero-tag" ${isNewRec ? 'style="color:var(--gold);"' : !passed ? 'style="color:var(--err);"' : ""}>
             ${!passed ? "НУЖНО ТОЧНЕЕ" : `${isNewRec ? "👑 НОВЫЙ РЕКОРД" : "СТРУП ЗАВЕРШЁН"} · +5 ✦`}
@@ -5562,7 +6307,7 @@
           ${!passed ? `<button class="btn-primary" id="stRetry" type="button">Пройти снова</button><button class="btn-secondary" id="stDone" type="button">Закрыть</button>` : `<button class="btn-primary" id="stDone" type="button">Забрать опыт</button><button class="btn-secondary" id="stRetry" type="button">Ещё заход</button>`}
         </div>
       `, true);
-      if (passed) launchConfetti();
+      if (passed) { bindFinaleQuestButtons(fin); launchConfetti(); }
       fin.querySelector("#stDone").onclick = () => { sfx("tap"); closeModal(); };
       fin.querySelector("#stRetry").onclick = () => { sfx("tap"); launchStroopSwitch(); };
     }
@@ -5788,13 +6533,14 @@
               if (isNewRec) state.records[recKey] = totalMs;
               const xpGain = awardBonusXp("speed", 18) + awardBonusXp("focus", 12);
               state.sparks = (state.sparks || 0) + 5;
-              const streakRes = markDailyExerciseDone();
+              const streakRes = markDailyExerciseDone({ xp: xpGain, correct: targets.length, perfect: mistakes === 0, isPolygon: true, isMetricTrainer: true });
               saveState();
               sfx("win");
               launchConfetti();
               haptic("success");
               const fin = setModalScene(`
                 ${renderStreakFlameScene(streakRes)}
+                ${renderNewlyDoneQuestsHtml(streakRes)}
                 <div class="hero-card" ${isNewRec ? 'style="border-color:var(--gold);"' : ""}>
                   <div class="hero-tag" ${isNewRec ? 'style="color:var(--gold);"' : ""}>
                     ${isNewRec ? "👑 НОВЫЙ РЕКОРД" : "ТАБЛИЦА ПРОЙДЕНА"} · +5 ✦
@@ -5808,6 +6554,7 @@
                   <button class="btn-secondary" id="scRetry" type="button">Ещё замер</button>
                 </div>
               `, true);
+              bindFinaleQuestButtons(fin);
               fin.querySelector("#scDone").onclick = () => { sfx("tap"); closeModal(); };
               fin.querySelector("#scRetry").onclick = () => { sfx("tap"); launchSchulte(); };
             } else {
@@ -5944,8 +6691,13 @@
             state.equippedBanner = unlockedNow.id;
           }
 
-          if (isDaily) state.dailyQuest.chestClaimed = true;
-          else if (!state.campaign.claimedChests.includes(chestKey)) state.campaign.claimedChests.push(chestKey);
+          if (isDaily) {
+            ensureDailyQuest();
+            state.dailyQuests.chestClaimed = true;
+            syncLegacyDailyQuestAlias();
+          } else if (!state.campaign.claimedChests.includes(chestKey)) {
+            state.campaign.claimedChests.push(chestKey);
+          }
 
           saveState();
 
@@ -6289,9 +7041,19 @@
       shouldScrollActive = false;
       try {
         localStorage.removeItem(COVERS_KEY);
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem(CAMP_KEY);
+        localStorage.removeItem(LAB_KEY);
+        localStorage.removeItem(SEEN_KEY);
       } catch (_) {}
-      saveState();
-      saveSeenIds();
+      if (hasCloudStorage() && tg.CloudStorage.removeItem) {
+        try {
+          tg.CloudStorage.removeItem(STORAGE_KEY);
+          tg.CloudStorage.removeItem(CAMP_KEY);
+          tg.CloudStorage.removeItem(LAB_KEY);
+          tg.CloudStorage.removeItem(SEEN_KEY);
+        } catch (_) {}
+      }
       sfx("err");
       haptic("heavy");
       showToast("Прогресс сброшен");
@@ -6356,7 +7118,7 @@
       pillStreak.addEventListener("click", () => {
         sfx("tap");
         ensureDailyQuest();
-        const done = state.dailyQuest.lessonsToday >= DAILY_LESSON_GOAL;
+        const done = state.dailyQuests.sessionsToday >= DAILY_LESSON_GOAL;
         showToast(`Серия: ${state.streak} дн. · Сегодня: ${done ? "цель закрыта ✓" : "остался 1 урок целиком"}`);
       });
     }

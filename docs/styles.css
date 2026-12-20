@@ -1123,10 +1123,15 @@ html, body {
   border-radius: 18px;
   padding: 14px 16px;
   display: flex;
-  align-items: center;
-  gap: 14px;
+  flex-direction: column;
+  gap: 12px;
   box-shadow: 0 0 24px rgba(235, 106, 66, 0.2), 0 5px 0 #08090C;
   animation: popSpring 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.streak-hero-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
 
 .flame-outer { transform-origin: 50% 85%; animation: flameSway 1.5s ease-in-out infinite; }
@@ -2525,3 +2530,353 @@ img:not(.share-card-img) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
   [data-stagger] { opacity: 1 !important; }
 }
+
+/* === Cortex 8.0 Stage 1: Daily Quests, Weekly Strip & Streak Contract === */
+.daily-quests-card {
+  background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface) 100%);
+  border: 2px solid var(--border);
+  border-radius: 17px;
+  padding: 11px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  box-shadow: inset 0 1px 0 var(--bevel), 0 5px 0 #08090C;
+}
+.dq-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.dq-head-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.dq-title {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--text);
+}
+.dq-count {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--accent);
+  background: var(--accent-dim);
+  border: 1px solid rgba(235,106,66,0.4);
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+.dq-timer {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.dq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.quest-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 9px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: rgba(11, 13, 17, 0.55);
+}
+.quest-row.is-ready {
+  border-color: rgba(245, 176, 65, 0.55);
+  background: rgba(245, 176, 65, 0.06);
+}
+.quest-row.is-claimed {
+  opacity: 0.72;
+}
+.quest-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.quest-row-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+}
+.quest-row-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.25;
+}
+.quest-row-prog {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+.quest-track {
+  height: 5px;
+  border-radius: 999px;
+  background: #232732;
+  overflow: hidden;
+}
+.quest-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.28s ease;
+}
+.quest-fill.done {
+  background: var(--ok);
+}
+.quest-row-act {
+  flex-shrink: 0;
+}
+.quest-reward-chip {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--gold);
+  background: rgba(245, 176, 65, 0.1);
+  border: 1px solid rgba(245, 176, 65, 0.3);
+  border-radius: 9px;
+  padding: 5px 8px;
+  white-space: nowrap;
+}
+.quest-done-chip {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--ok);
+  background: var(--ok-dim);
+  border: 1px solid rgba(54, 179, 126, 0.35);
+  border-radius: 9px;
+  padding: 5px 7px;
+  white-space: nowrap;
+}
+.quest-claim-btn {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #111214;
+  background: linear-gradient(180deg, #FAC15C 0%, var(--gold) 100%);
+  border: 1.5px solid var(--gold-shade);
+  border-radius: 9px;
+  padding: 6px 9px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 var(--gold-shade);
+}
+.quest-claim-btn.chest {
+  background: linear-gradient(180deg, #F6865A 0%, var(--accent) 100%);
+  border-color: #B24424;
+  color: #FFFFFF;
+  box-shadow: 0 2px 0 #B24424;
+}
+.quest-claim-btn.claimed,
+.quest-claim-btn:disabled {
+  background: var(--ok-dim);
+  border-color: rgba(54, 179, 126, 0.45);
+  color: var(--ok);
+  box-shadow: none;
+  cursor: default;
+}
+
+.week-strip {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.week-day-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.week-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1.5px solid #2E323E;
+  background: rgba(11, 13, 17, 0.55);
+  color: var(--text-3);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 800;
+}
+.week-dot.done {
+  background: var(--accent);
+  border-color: #FF8C63;
+  color: #FFFFFF;
+}
+.week-dot.today {
+  background: linear-gradient(180deg, #FF8A5C 0%, var(--accent) 100%);
+  border-color: #FFD39E;
+  color: #FFFFFF;
+  box-shadow: 0 0 12px rgba(235, 106, 66, 0.55);
+  animation: popSpring 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.week-dot.frozen {
+  background: rgba(79, 168, 232, 0.16);
+  border-color: #4FA8E8;
+  color: #8FD0FF;
+}
+.week-dot.tomorrow {
+  border-style: dashed;
+  border-color: rgba(245, 176, 65, 0.55);
+}
+.week-day-lbl {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--text-3);
+}
+.week-day-cell.is-today .week-day-lbl {
+  color: var(--gold);
+}
+
+.finale-quests-box {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.finale-quest-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(245, 176, 65, 0.45);
+  background: rgba(245, 176, 65, 0.07);
+}
+.finale-quest-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.finale-quest-kicker {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+.finale-quest-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.contract-box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border);
+  background: rgba(11, 13, 17, 0.52);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.contract-box.active { border-color: rgba(245, 176, 65, 0.45); }
+.contract-box.completed { border-color: var(--gold); background: rgba(245, 176, 65, 0.08); }
+.contract-box.failed { border-color: rgba(229, 83, 83, 0.5); background: rgba(229, 83, 83, 0.07); }
+.contract-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.contract-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text);
+}
+.contract-badge {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+.contract-badge.gold {
+  color: var(--gold);
+  border-color: rgba(245, 176, 65, 0.45);
+  background: rgba(245, 176, 65, 0.12);
+}
+.contract-badge.err {
+  color: var(--err);
+  border-color: rgba(229, 83, 83, 0.45);
+  background: rgba(229, 83, 83, 0.12);
+}
+.contract-prog-row {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+.contract-note {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-2);
+  line-height: 1.4;
+}
+.contract-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+.contract-opt-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 10px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface) 100%);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #08090C;
+}
+.contract-opt-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+  box-shadow: none;
+}
+.contract-opt-btn:not(:disabled):active {
+  transform: translateY(1px);
+}
+.co-days { font-size: 12.5px; font-weight: 800; color: var(--text); }
+.co-stake { font-family: var(--mono); font-size: 10.5px; color: var(--text-2); }
+.co-stake strong { color: var(--gold); }
+.co-lack { font-family: var(--mono); font-size: 10px; color: var(--err); margin-top: 1px; }
