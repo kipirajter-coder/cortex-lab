@@ -106,9 +106,16 @@
       perfectToday: 0,
       polygonToday: 0,
       metricTrainerToday: 0,
-      q2Claimed: false,
-      q3Claimed: false
+      q1Counted: false,
+      q2Counted: false,
+      q3Counted: false
     },
+    monthlyQuests: {
+      ym: "",
+      count: 0
+    },
+    medals: [],
+    unseenMedal: "",
     mistakeBank: [],
     streakContract: null,
     weekActivity: [],
@@ -147,6 +154,7 @@
   let state = loadLocalState();
   let seenIds = loadSeenIds();
   let currentTab = "today";
+  let questsSubTab = "quests";
   let scienceFilter = "all";
   let pvtChartMode = "all";
   let galleryExpanded = false;
@@ -236,16 +244,44 @@
     return `${hh} ч ${mm} м`;
   }
 
+  function currentMonthKey() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  }
+
+  function daysLeftInMonth() {
+    const now = new Date();
+    const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    return Math.max(0, lastDay - now.getDate());
+  }
+
+  const MONTH_ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+  const MONTH_GEN = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+  const MEDAL_TARGET = 20;
+
+  function formatMedalMeta(ym) {
+    const m = /^(\d{4})-(\d{2})$/.exec(String(ym || ""));
+    if (!m) return { roman: "XII", year: "2026", title: "Медаль месяца", shortLabel: String(ym || "") };
+    const yr = m[1];
+    const mo = Math.max(1, Math.min(12, Number(m[2]) || 1));
+    return {
+      roman: MONTH_ROMAN[mo - 1],
+      year: yr,
+      title: `Медаль ${MONTH_GEN[mo - 1]}`,
+      shortLabel: `${MONTH_ROMAN[mo - 1]} · ${yr}`
+    };
+  }
+
   const QUEST2_POOL = [
-    { id: "xp100", title: "Набери 100 XP за день", metric: "xpToday", target: 100, reward: 10 },
-    { id: "perf1", title: "Пройди урок или сет на 100%", metric: "perfectToday", target: 1, reward: 10 },
-    { id: "corr8", title: "Реши 8 задач без пропуска", metric: "correctToday", target: 8, reward: 10 }
+    { id: "xp100", title: "Набери 100 XP за день", metric: "xpToday", target: 100 },
+    { id: "perf1", title: "Пройди любой сет на 100%", metric: "perfectToday", target: 1 },
+    { id: "corr8", title: "Реши 8 задач без ошибок", metric: "correctToday", target: 8 }
   ];
 
   const QUEST3_POOL = [
-    { id: "poly1", title: "Сыграй 1 режим в Полигоне", metric: "polygonToday", target: 1, reward: 15 },
-    { id: "mt1", title: "PVT, Шульте, Струп или Светлячок", metric: "metricTrainerToday", target: 1, reward: 15 },
-    { id: "ses2", title: "Закрой 2 зачётных сета за день", metric: "sessionsToday", target: 2, reward: 15 }
+    { id: "poly1", title: "Сыграй 1 режим в Полигоне", metric: "polygonToday", target: 1 },
+    { id: "mt1", title: "Пройди тест скорости или внимания", metric: "metricTrainerToday", target: 1 },
+    { id: "ses2", title: "Закрой 2 зачётных сета за день", metric: "sessionsToday", target: 2 }
   ];
 
   function hashDateSeed(dateStr) {
@@ -274,9 +310,45 @@
       perfectToday: 0,
       polygonToday: 0,
       metricTrainerToday: 0,
-      q2Claimed: false,
-      q3Claimed: false
+      q1Counted: false,
+      q2Counted: false,
+      q3Counted: false
     };
+  }
+
+  function ensureMonthlyQuests() {
+    const ym = currentMonthKey();
+    if (!state.monthlyQuests || state.monthlyQuests.ym !== ym) {
+      state.monthlyQuests = { ym, count: 0 };
+    }
+    if (!Array.isArray(state.medals)) state.medals = [];
+  }
+
+  function syncQuestProgressToMonth() {
+    ensureMonthlyQuests();
+    const q = state.dailyQuests;
+    if (!q) return false;
+    const defs = getDailyQuestDefs(q.date);
+    let newlyUnlockedMedal = false;
+    const slotDone = [
+      (q.sessionsToday || 0) >= DAILY_LESSON_GOAL,
+      (Number(q[defs.q2.metric]) || 0) >= defs.q2.target,
+      (Number(q[defs.q3.metric]) || 0) >= defs.q3.target
+    ];
+    const flags = ["q1Counted", "q2Counted", "q3Counted"];
+    for (let i = 0; i < 3; i++) {
+      if (slotDone[i] && !q[flags[i]]) {
+        q[flags[i]] = true;
+        state.monthlyQuests.count = Math.min(999, (state.monthlyQuests.count || 0) + 1);
+      }
+    }
+    if (state.monthlyQuests.count >= MEDAL_TARGET && !state.medals.includes(state.monthlyQuests.ym)) {
+      state.medals.push(state.monthlyQuests.ym);
+      state.medals = Array.from(new Set(state.medals)).sort().slice(-24);
+      state.unseenMedal = state.monthlyQuests.ym;
+      newlyUnlockedMedal = true;
+    }
+    return newlyUnlockedMedal;
   }
 
   function syncLegacyDailyQuestAlias() {
@@ -299,6 +371,7 @@
       }
       state.dailyQuests = fresh;
     }
+    ensureMonthlyQuests();
     syncLegacyDailyQuestAlias();
   }
 
@@ -443,8 +516,9 @@
         perfectToday: Math.max(0, Number(dq.perfectToday) || 0),
         polygonToday: Math.max(0, Number(dq.polygonToday) || 0),
         metricTrainerToday: Math.max(0, Number(dq.metricTrainerToday) || 0),
-        q2Claimed: !!dq.q2Claimed,
-        q3Claimed: !!dq.q3Claimed
+        q1Counted: !!(dq.q1Counted !== undefined ? dq.q1Counted : (Number(dq.sessionsToday) || 0) >= DAILY_LESSON_GOAL),
+        q2Counted: !!(dq.q2Counted !== undefined ? dq.q2Counted : dq.q2Claimed),
+        q3Counted: !!(dq.q3Counted !== undefined ? dq.q3Counted : dq.q3Claimed)
       };
     }
     const fresh = makeFreshDailyQuests(leg && leg.date ? String(leg.date) : today);
@@ -453,6 +527,7 @@
         ? Math.max(0, Number(leg.lessonsToday) || 0)
         : ((Number(leg.xpToday) || 0) >= 40 ? 1 : 0);
       fresh.chestClaimed = !!leg.chestClaimed;
+      if (fresh.sessionsToday >= DAILY_LESSON_GOAL) fresh.q1Counted = true;
     }
     return fresh;
   }
@@ -495,8 +570,11 @@
     ]);
     const q = normalizeDailyQuests(st.dailyQuests, st.dailyQuest);
     const c = normalizeContract(st.streakContract);
+    const mq = st.monthlyQuests && typeof st.monthlyQuests === "object"
+      ? [String(st.monthlyQuests.ym || currentMonthKey()), Math.max(0, Number(st.monthlyQuests.count) || 0)]
+      : [currentMonthKey(), 0];
     const obj = {
-      v: 1,
+      v: 2,
       p: progs,
       t: packedPvt,
       m: (Array.isArray(st.mistakeBank) ? st.mistakeBank : []).slice(-15),
@@ -504,7 +582,7 @@
         q.date, q.sessionsToday, q.chestClaimed ? 1 : 0,
         q.xpToday, q.correctToday, q.perfectToday,
         q.polygonToday, q.metricTrainerToday,
-        q.q2Claimed ? 1 : 0, q.q3Claimed ? 1 : 0
+        q.q1Counted ? 1 : 0, q.q2Counted ? 1 : 0, q.q3Counted ? 1 : 0
       ],
       k: c ? [
         c.targetDays, c.stake, c.reward, c.startedDate,
@@ -512,7 +590,10 @@
         CONTRACT_STATUS_CODES[c.status] || "a"
       ] : null,
       w: normalizeDateArray(st.weekActivity, 14),
-      f: normalizeDateArray(st.frozenDates, 7)
+      f: normalizeDateArray(st.frozenDates, 7),
+      mq,
+      md: Array.isArray(st.medals) ? Array.from(new Set(st.medals.map(String))).sort().slice(-24) : [],
+      um: String(st.unseenMedal || "")
     };
     return JSON.stringify(obj);
   }
@@ -530,7 +611,7 @@
 
   function unpackLabPayload(rawLab) {
     if (!rawLab || typeof rawLab !== "object") return null;
-    if (rawLab.v === 1 && (Array.isArray(rawLab.p) || Array.isArray(rawLab.t) || Array.isArray(rawLab.q))) {
+    if ((rawLab.v === 1 || rawLab.v === 2) && (Array.isArray(rawLab.p) || Array.isArray(rawLab.t) || Array.isArray(rawLab.q))) {
       const programs = Array.isArray(rawLab.p) ? rawLab.p.map((arr, idx) => ({
         id: arr[0] ? (String(arr[0]).startsWith("prog-") ? String(arr[0]) : `prog-${arr[0]}`) : `prog-${idx}`,
         title: String(arr[1] || "Моя программа").slice(0, 32),
@@ -552,7 +633,7 @@
         screenBucket: SCREEN_BUCKETS[Number(arr[4])] || "1-2"
       })) : [];
       const qa = Array.isArray(rawLab.q) ? rawLab.q : [];
-      const dailyQuests = qa.length >= 10 ? {
+      const dailyQuests = qa.length >= 11 ? {
         date: String(qa[0] || todayKey()),
         sessionsToday: Math.max(0, Number(qa[1]) || 0),
         chestClaimed: !!qa[2],
@@ -561,9 +642,22 @@
         perfectToday: Math.max(0, Number(qa[5]) || 0),
         polygonToday: Math.max(0, Number(qa[6]) || 0),
         metricTrainerToday: Math.max(0, Number(qa[7]) || 0),
-        q2Claimed: !!qa[8],
-        q3Claimed: !!qa[9]
-      } : null;
+        q1Counted: !!qa[8],
+        q2Counted: !!qa[9],
+        q3Counted: !!qa[10]
+      } : (qa.length >= 10 ? {
+        date: String(qa[0] || todayKey()),
+        sessionsToday: Math.max(0, Number(qa[1]) || 0),
+        chestClaimed: !!qa[2],
+        xpToday: Math.max(0, Number(qa[3]) || 0),
+        correctToday: Math.max(0, Number(qa[4]) || 0),
+        perfectToday: Math.max(0, Number(qa[5]) || 0),
+        polygonToday: Math.max(0, Number(qa[6]) || 0),
+        metricTrainerToday: Math.max(0, Number(qa[7]) || 0),
+        q1Counted: (Number(qa[1]) || 0) >= DAILY_LESSON_GOAL,
+        q2Counted: !!qa[8],
+        q3Counted: !!qa[9]
+      } : null);
       const ka = Array.isArray(rawLab.k) ? rawLab.k : null;
       const streakContract = ka && ka.length >= 7 ? normalizeContract({
         targetDays: ka[0],
@@ -574,6 +668,10 @@
         lastCountedDate: ka[5],
         status: CONTRACT_CODE_TO_STATUS[ka[6]] || "active"
       }) : null;
+      const mq = Array.isArray(rawLab.mq) && rawLab.mq.length >= 2
+        ? { ym: String(rawLab.mq[0] || currentMonthKey()), count: Math.max(0, Number(rawLab.mq[1]) || 0) }
+        : { ym: currentMonthKey(), count: 0 };
+      const medals = Array.isArray(rawLab.md) ? Array.from(new Set(rawLab.md.map(String))).sort().slice(-24) : [];
       return {
         programs,
         pvtHistory,
@@ -581,7 +679,10 @@
         dailyQuests,
         streakContract,
         weekActivity: normalizeDateArray(rawLab.w, 14),
-        frozenDates: normalizeDateArray(rawLab.f, 7)
+        frozenDates: normalizeDateArray(rawLab.f, 7),
+        monthlyQuests: mq,
+        medals,
+        unseenMedal: String(rawLab.um || "")
       };
     }
     return {
@@ -591,7 +692,10 @@
       dailyQuests: rawLab.dailyQuests || undefined,
       streakContract: normalizeContract(rawLab.streakContract),
       weekActivity: normalizeDateArray(rawLab.weekActivity, 14),
-      frozenDates: normalizeDateArray(rawLab.frozenDates, 7)
+      frozenDates: normalizeDateArray(rawLab.frozenDates, 7),
+      monthlyQuests: rawLab.monthlyQuests || undefined,
+      medals: Array.isArray(rawLab.medals) ? rawLab.medals : undefined,
+      unseenMedal: typeof rawLab.unseenMedal === "string" ? rawLab.unseenMedal : undefined
     };
   }
 
@@ -654,6 +758,11 @@
         chestClaimed: !!dqNorm.chestClaimed
       },
       dailyQuests: dqNorm,
+      monthlyQuests: (p.monthlyQuests && typeof p.monthlyQuests === "object" && p.monthlyQuests.ym)
+        ? { ym: String(p.monthlyQuests.ym), count: Math.max(0, Number(p.monthlyQuests.count) || 0) }
+        : { ym: currentMonthKey(), count: 0 },
+      medals: Array.isArray(p.medals) ? Array.from(new Set(p.medals.map(String))).sort().slice(-24) : [],
+      unseenMedal: typeof p.unseenMedal === "string" ? p.unseenMedal : "",
       mistakeBank: Array.isArray(p.mistakeBank) ? Array.from(new Set(p.mistakeBank.map(String))).slice(-15) : [],
       streakContract: normalizeContract(p.streakContract),
       weekActivity: normalizeDateArray(p.weekActivity, 14),
@@ -691,6 +800,9 @@
     delete mainCopy.streakContract;
     delete mainCopy.weekActivity;
     delete mainCopy.frozenDates;
+    delete mainCopy.monthlyQuests;
+    delete mainCopy.medals;
+    delete mainCopy.unseenMedal;
     return mainCopy;
   }
 
@@ -728,6 +840,9 @@
               if (labData.streakContract !== undefined) parsed.streakContract = labData.streakContract;
               if (labData.weekActivity !== undefined) parsed.weekActivity = labData.weekActivity;
               if (labData.frozenDates !== undefined) parsed.frozenDates = labData.frozenDates;
+              if (labData.monthlyQuests !== undefined) parsed.monthlyQuests = labData.monthlyQuests;
+              if (labData.medals !== undefined) parsed.medals = labData.medals;
+              if (labData.unseenMedal !== undefined) parsed.unseenMedal = labData.unseenMedal;
             }
           } catch (_) {}
         } else if (
@@ -859,6 +974,9 @@
                   if (labData.streakContract !== undefined) rawMain.streakContract = labData.streakContract;
                   if (labData.weekActivity !== undefined) rawMain.weekActivity = labData.weekActivity;
                   if (labData.frozenDates !== undefined) rawMain.frozenDates = labData.frozenDates;
+                  if (labData.monthlyQuests !== undefined) rawMain.monthlyQuests = labData.monthlyQuests;
+                  if (labData.medals !== undefined) rawMain.medals = labData.medals;
+                  if (labData.unseenMedal !== undefined) rawMain.unseenMedal = labData.unseenMedal;
                 }
               }
               const cloud = mergeState(rawMain);
@@ -992,32 +1110,37 @@
     const defs = getDailyQuestDefs(q.date);
     if (slot === 1) {
       const cur = Math.min(DAILY_LESSON_GOAL, q.sessionsToday || 0);
-      return { slot: 1, title: "Закрой 1 урок или тренировку", cur, target: DAILY_LESSON_GOAL, done: cur >= DAILY_LESSON_GOAL, claimed: !!q.chestClaimed, isChest: true, reward: 0 };
+      return { slot: 1, title: "Пройди 1 урок или тренировку", cur, target: DAILY_LESSON_GOAL, done: cur >= DAILY_LESSON_GOAL };
     }
     const def = slot === 2 ? defs.q2 : defs.q3;
     const rawVal = Number(q[def.metric]) || 0;
     const cur = Math.min(def.target, rawVal);
-    const claimed = slot === 2 ? !!q.q2Claimed : !!q.q3Claimed;
-    return { slot, id: def.id, title: def.title, cur, target: def.target, done: rawVal >= def.target, claimed, isChest: false, reward: def.reward };
+    return { slot, id: def.id, title: def.title, cur, target: def.target, done: rawVal >= def.target };
   }
 
-  function claimDailyQuestReward(slot) {
+  function getDailyQuestsSummary() {
     ensureDailyQuest();
-    const st = getQuestStatus(slot);
-    if (slot === 1 || !st.done || st.claimed) return 0;
-    if (slot === 2) state.dailyQuests.q2Claimed = true;
-    else if (slot === 3) state.dailyQuests.q3Claimed = true;
-    state.sparks = (state.sparks || 0) + st.reward;
-    saveState();
-    return st.reward;
+    const items = [getQuestStatus(1), getQuestStatus(2), getQuestStatus(3)];
+    const doneCount = items.filter((x) => x.done).length;
+    const chestClaimed = !!state.dailyQuests.chestClaimed;
+    const chestReady = doneCount === 3 && !chestClaimed;
+    return { items, doneCount, chestClaimed, chestReady };
+  }
+
+  function hasQuestsBadgeAlert() {
+    ensureDailyQuest();
+    const sum = getDailyQuestsSummary();
+    if (sum.chestReady) return true;
+    if (state.streakContract && state.streakContract.status === "completed") return true;
+    if (state.unseenMedal) return true;
+    return false;
   }
 
   function markDailyExerciseDone(meta) {
     ensureDailyQuest();
     const m = meta || {};
     const q = state.dailyQuests;
-    const prevQ2Done = getQuestStatus(2).done;
-    const prevQ3Done = getQuestStatus(3).done;
+    const prevSummary = getDailyQuestsSummary();
     const wasDone = q.sessionsToday >= DAILY_LESSON_GOAL;
     const today = todayKey();
 
@@ -1048,14 +1171,22 @@
       }
     }
 
-    const newlyDoneQuests = [];
-    const s2 = getQuestStatus(2);
-    const s3 = getQuestStatus(3);
-    if (!prevQ2Done && s2.done && !s2.claimed) newlyDoneQuests.push(s2);
-    if (!prevQ3Done && s3.done && !s3.claimed) newlyDoneQuests.push(s3);
+    const medalUnlocked = syncQuestProgressToMonth();
+    const nextSummary = getDailyQuestsSummary();
+    const justUnlockedChest = !prevSummary.chestReady && nextSummary.chestReady;
 
     saveState();
-    return { extended, prevStreak, newStreak: state.streak, newlyDoneQuests, contractCompleted };
+    return {
+      extended,
+      prevStreak,
+      newStreak: state.streak,
+      questsDone: nextSummary.doneCount,
+      prevQuestsDone: prevSummary.doneCount,
+      justUnlockedChest,
+      chestClaimed: nextSummary.chestClaimed,
+      medalUnlocked,
+      contractCompleted
+    };
   }
 
   function awardStepXp(trackKey, ok, comboCount) {
@@ -1418,46 +1549,37 @@
   }
 
   function renderNewlyDoneQuestsHtml(streakRes) {
-    const items = streakRes && Array.isArray(streakRes.newlyDoneQuests) ? streakRes.newlyDoneQuests : [];
-    const contractDone = streakRes && streakRes.contractCompleted ? streakRes.contractCompleted : null;
-    if (!items.length && !contractDone) return "";
-    return `
-      <div class="finale-quests-box">
-        ${items.map((q) => `
-          <div class="finale-quest-row">
-            <div class="finale-quest-meta">
-              <span class="finale-quest-kicker">КВЕСТ ДНЯ ВЫПОЛНЕН</span>
-              <span class="finale-quest-title">${q.title}</span>
-            </div>
-            <button type="button" class="quest-claim-btn" data-claim-quest="${q.slot}">Забрать +${q.reward} ✦</button>
+    if (!streakRes) return "";
+    const parts = [];
+    if (streakRes.justUnlockedChest) {
+      parts.push(`
+        <div class="finale-chest-banner">
+          <div class="finale-quest-meta">
+            <span class="finale-quest-kicker" style="color:var(--gold);">КВЕСТЫ ДНЯ · 3 / 3</span>
+            <span class="finale-quest-title">Сундук дня готов к открытию!</span>
           </div>
-        `).join("")}
-        ${contractDone ? `
-          <div class="finale-quest-row contract-done">
-            <div class="finale-quest-meta">
-              <span class="finale-quest-kicker" style="color:var(--gold);">КОНТРАКТ ВЫПОЛНЕН · ${contractDone.targetDays} ДН.</span>
-              <span class="finale-quest-title">Забери награду в «Прогрессе»</span>
-            </div>
-          </div>
-        ` : ""}
-      </div>
-    `;
+          <button type="button" class="quest-claim-btn" data-open-daily-chest="1">Открыть →</button>
+        </div>
+      `);
+    } else if (typeof streakRes.questsDone === "number" && streakRes.questsDone > (streakRes.prevQuestsDone || 0) && streakRes.questsDone < 3) {
+      parts.push(`<div class="finale-quest-pill">Квесты дня: <strong>${streakRes.questsDone} / 3</strong></div>`);
+    }
+    if (streakRes.medalUnlocked) {
+      parts.push(`<div class="finale-quest-pill gold">Новая медаль месяца получена!</div>`);
+    }
+    if (streakRes.contractCompleted) {
+      parts.push(`<div class="finale-quest-pill gold">Пари выполнено · забери +${streakRes.contractCompleted.reward} ✦ в «Заданиях»</div>`);
+    }
+    return parts.length ? `<div class="finale-quests-box">${parts.join("")}</div>` : "";
   }
 
   function bindFinaleQuestButtons(pane) {
     if (!pane) return;
-    pane.querySelectorAll("[data-claim-quest]").forEach((btn) => {
+    pane.querySelectorAll("[data-open-daily-chest]").forEach((btn) => {
       btn.onclick = () => {
-        const slot = Number(btn.getAttribute("data-claim-quest"));
-        const won = claimDailyQuestReward(slot);
-        if (!won) return;
-        btn.disabled = true;
-        btn.classList.add("claimed");
-        btn.textContent = "✓ Получено";
-        sfx("win");
-        haptic("success");
-        renderTopbar();
-        showToast(`+${won} ✦ за квест дня!`);
+        sfx("tap");
+        haptic("medium");
+        launchChestModal("daily", null);
       };
     });
   }
@@ -1662,10 +1784,21 @@
     if (sparksVal) sparksVal.textContent = String(state.sparks || 0);
 
     const streakVal = document.getElementById("pillStreakVal");
+    const streakPill = document.getElementById("pillStreak");
     if (streakVal) {
       streakVal.textContent = state.freezes > 0
         ? `${state.streak} ❄${state.freezes}`
         : String(state.streak);
+    }
+    if (streakPill) {
+      const savedToday = state.lastDailyDate === todayKey();
+      streakPill.classList.toggle("lit", savedToday);
+      streakPill.classList.toggle("idle", !savedToday);
+    }
+
+    const qDot = document.getElementById("navQuestsDot");
+    if (qDot) {
+      qDot.classList.toggle("hidden", !hasQuestsBadgeAlert());
     }
 
     const modalSound = document.getElementById("btnModalSound");
@@ -2019,8 +2152,13 @@
       lastRenderedTab = currentTab;
     }
 
+    if (currentTab === "quests" && questsSubTab === "medals" && state.unseenMedal) {
+      state.unseenMedal = "";
+      saveState();
+    }
     if (currentTab === "today") main.innerHTML = renderCampaignTab();
     else if (currentTab === "tracks") main.innerHTML = renderPolygonTab();
+    else if (currentTab === "quests") main.innerHTML = renderQuestsTab();
     else if (currentTab === "profile") main.innerHTML = renderProfileTab();
     else main.innerHTML = renderProgressTab();
 
@@ -2039,7 +2177,7 @@
       questCountdownInterval = null;
     }
 
-    if (currentTab === "today" && state.onboarded) {
+    if (currentTab === "quests" && state.onboarded) {
       const timerEl = document.getElementById("questTimerVal");
       if (timerEl) {
         questCountdownInterval = setInterval(() => {
@@ -2052,6 +2190,9 @@
           el.textContent = formatMidnightCountdown();
         }, 30000);
       }
+    }
+
+    if (currentTab === "today" && state.onboarded) {
       requestAnimationFrame(() => {
         drawChapterPaths();
         if (shouldScrollActive) {
@@ -2144,36 +2285,6 @@
 
     syncUnlockedModule();
     ensureDailyQuest();
-    const q1 = getQuestStatus(1);
-    const q2 = getQuestStatus(2);
-    const q3 = getQuestStatus(3);
-    const questsList = [q1, q2, q3];
-    const questsDoneCount = questsList.filter((x) => x.done).length;
-    const renderQuestRow = (q) => {
-      const pct = Math.min(100, Math.round((q.cur / Math.max(1, q.target)) * 100));
-      let actionHtml = "";
-      if (q.isChest) {
-        if (q.claimed) actionHtml = `<span class="quest-done-chip">✓ Открыт</span>`;
-        else if (q.done) actionHtml = `<button type="button" id="btnDailyChest" class="quest-claim-btn chest">Открыть</button>`;
-        else actionHtml = `<span class="quest-reward-chip">Сундук</span>`;
-      } else {
-        if (q.claimed) actionHtml = `<span class="quest-done-chip">✓ Получено</span>`;
-        else if (q.done) actionHtml = `<button type="button" class="quest-claim-btn" data-claim-quest="${q.slot}">Забрать +${q.reward} ✦</button>`;
-        else actionHtml = `<span class="quest-reward-chip">+${q.reward} ✦</span>`;
-      }
-      return `
-        <div class="quest-row ${q.claimed ? "is-claimed" : q.done ? "is-ready" : ""}">
-          <div class="quest-row-main">
-            <div class="quest-row-top">
-              <span class="quest-row-title">${q.title}</span>
-              <span class="quest-row-prog">${q.cur}/${q.target}</span>
-            </div>
-            <div class="quest-track"><div class="quest-fill ${q.done ? "done" : ""}" style="width:${pct}%;"></div></div>
-          </div>
-          <div class="quest-row-act">${actionHtml}</div>
-        </div>
-      `;
-    };
 
     const viewMod = Math.max(1, Math.min(4, state.activeModule || 1));
     const modMeta = MODULE_META.find((m) => m.num === viewMod) || MODULE_META[0];
@@ -2228,20 +2339,7 @@
             Перейти через тест (5 задач)
           </button>
         </section>
-      ` : `
-        <section class="daily-quests-card" aria-label="Квесты дня">
-          <div class="dq-header">
-            <div class="dq-head-left">
-              <span class="dq-title">КВЕСТЫ ДНЯ</span>
-              <span class="dq-count">${questsDoneCount} / 3</span>
-            </div>
-            <span class="dq-timer">до 00:00 · <span id="questTimerVal">${formatMidnightCountdown()}</span></span>
-          </div>
-          <div class="dq-list">
-            ${questsList.map(renderQuestRow).join("")}
-          </div>
-        </section>
-      `}
+      ` : ""}
 
       ${allChapters.map(({ meta, nodes }) => {
         const themeIdx = ((meta.num - 1) % 8) + 1;
@@ -2569,6 +2667,229 @@
     return `<div class="duel-mini-art" style="background-image:url('${art.img}');"><span>${art.title}</span></div>`;
   }
 
+  function renderMedalSvg(ym, unlocked, size) {
+    const meta = formatMedalMeta(ym);
+    const sz = size || 126;
+    const strokeMain = unlocked ? "#F5B041" : "#6B6F7A";
+    const strokeSoft = unlocked ? "rgba(245,176,65,0.45)" : "rgba(107,111,122,0.32)";
+    const fillCore = unlocked ? "url(#medalGoldBg)" : "#161922";
+    const textMain = unlocked ? "#FFF3D2" : "#8E93A1";
+    const textSub = unlocked ? "#F5B041" : "#6B6F7A";
+    const leafCol = unlocked ? "#E5A93C" : "#555A66";
+    const leaves = [-62, -44, -26, -8, 10, 28, 46].map((deg) => {
+      return `
+        <ellipse cx="22" cy="64" rx="5.2" ry="9.5" fill="${leafCol}" opacity="${unlocked ? "0.92" : "0.55"}" transform="rotate(${deg} 64 64) rotate(-28 22 64)"/>
+        <ellipse cx="106" cy="64" rx="5.2" ry="9.5" fill="${leafCol}" opacity="${unlocked ? "0.92" : "0.55"}" transform="rotate(${-deg} 64 64) rotate(28 106 64)"/>
+      `;
+    }).join("");
+    return `
+      <svg class="medal-svg ${unlocked ? "unlocked" : "locked"}" viewBox="0 0 128 128" width="${sz}" height="${sz}" aria-hidden="true">
+        <defs>
+          <radialGradient id="medalGoldBg" cx="50%" cy="35%" r="65%">
+            <stop offset="0%" stop-color="#3B2D14"/>
+            <stop offset="100%" stop-color="#19150E"/>
+          </radialGradient>
+        </defs>
+        ${leaves}
+        <circle cx="64" cy="64" r="39" fill="${fillCore}" stroke="${strokeMain}" stroke-width="2.6"/>
+        <circle cx="64" cy="64" r="33" fill="none" stroke="${strokeSoft}" stroke-width="1.2" stroke-dasharray="2.5 2.5"/>
+        <text x="64" y="61" text-anchor="middle" fill="${textMain}" font-family="Georgia, serif" font-size="22" font-weight="700" letter-spacing="1">${meta.roman}</text>
+        <text x="64" y="79" text-anchor="middle" fill="${textSub}" font-family="monospace" font-size="10.5" font-weight="800" letter-spacing="1.4">${meta.year}</text>
+      </svg>
+    `;
+  }
+
+  function renderQuestsTab() {
+    ensureDailyQuest();
+    ensureMonthlyQuests();
+    const sum = getDailyQuestsSummary();
+    const c = state.streakContract;
+    const todayDone = state.lastDailyDate === todayKey();
+    const galleryLen = (DATA.artGallery || []).length;
+    const allArtUnlocked = state.unlockedArt.length >= galleryLen;
+
+    const ym = currentMonthKey();
+    const monthMeta = formatMedalMeta(ym);
+    const monthCount = state.monthlyQuests && state.monthlyQuests.ym === ym ? (state.monthlyQuests.count || 0) : 0;
+    const hasCurrentMedal = (state.medals || []).includes(ym);
+    const monthPct = Math.min(100, Math.round((monthCount / MEDAL_TARGET) * 100));
+    const daysLeft = daysLeftInMonth();
+
+    const segHtml = [0, 1, 2].map((i) => `<span class="chest-seg ${i < sum.doneCount ? "filled" : ""}"></span>`).join("");
+
+    const wagerBody = (() => {
+      if (c && c.status === "failed") {
+        return `
+          <div class="wager-status-block failed">
+            <div class="wager-status-title">Пари сорвано · ставка сгорела</div>
+            <p class="wager-sub">Серия оборвалась на ${c.progressDays} из ${c.targetDays} дн. (−${c.stake} ✦).</p>
+            <button class="btn-secondary" id="btnContractDismiss" type="button" style="min-height:42px;">Понятно</button>
+          </div>
+        `;
+      }
+      if (c && c.status === "completed") {
+        return `
+          <div class="wager-status-block completed">
+            <div class="wager-status-title">Пари выполнено · ${c.targetDays} / ${c.targetDays} дн.</div>
+            <p class="wager-sub">Дисциплина сработала — забирай выигрыш.</p>
+            <button class="btn-primary ok-btn" id="btnContractClaim" type="button">Забрать +${c.reward} ✦</button>
+          </div>
+        `;
+      }
+      if (c && c.status === "active") {
+        const nextDayNum = Math.min(c.targetDays, c.progressDays + 1);
+        const countedToday = c.lastCountedDate === todayKey();
+        const segs = Array.from({ length: c.targetDays }, (_, i) => {
+          const dayNum = i + 1;
+          const isDone = dayNum <= c.progressDays;
+          const isNext = !countedToday && dayNum === nextDayNum;
+          return `<span class="wager-seg ${isDone ? "done" : isNext ? "next" : ""}">${isDone ? "✓" : dayNum}</span>`;
+        }).join("");
+        return `
+          <div class="wager-active-head">
+            <span>Ставка <strong>${c.stake} ✦</strong> → Награда <strong class="gold">${c.reward} ✦</strong></span>
+            <span class="wager-active-cnt">${c.progressDays} / ${c.targetDays}</span>
+          </div>
+          <div class="wager-segments ${c.targetDays === 14 ? "is-14" : "is-7"}" aria-label="Прогресс пари ${c.progressDays} из ${c.targetDays} дней">${segs}</div>
+          <div class="wager-foot-note">
+            ${countedToday
+              ? `День ${c.progressDays} из ${c.targetDays} засчитан ✓ · Продолжай завтра`
+              : `Закрой 1 зачётный урок сегодня, чтобы засчитать день ${nextDayNum}`}
+          </div>
+        `;
+      }
+      return `
+        <div class="wager-grid">
+          <div class="wager-opt">
+            <div class="wager-opt-days">7 дней</div>
+            <div class="wager-opt-meta">Ставка 30 ✦ → <strong>90 ✦</strong></div>
+            <button type="button" class="wager-opt-btn" id="btnStartContract7" ${state.sparks >= 30 ? "" : "disabled"}>
+              ${state.sparks >= 30 ? "Поставить 30 ✦" : `Нужно ещё ${30 - state.sparks} ✦`}
+            </button>
+          </div>
+          <div class="wager-opt">
+            <div class="wager-opt-days">14 дней</div>
+            <div class="wager-opt-meta">Ставка 50 ✦ → <strong>180 ✦</strong></div>
+            <button type="button" class="wager-opt-btn" id="btnStartContract14" ${state.sparks >= 50 ? "" : "disabled"}>
+              ${state.sparks >= 50 ? "Поставить 50 ✦" : `Нужно ещё ${50 - state.sparks} ✦`}
+            </button>
+          </div>
+        </div>
+        ${todayDone ? `<div class="wager-foot-note">Сегодняшний день уже закрыт — сразу засчитается как&nbsp;1&#8209;й.</div>` : ""}
+      `;
+    })();
+
+    const questsPaneHtml = `
+      <section class="card q-section-card">
+        <div class="dq-header">
+          <span class="dq-title">КВЕСТЫ ДНЯ</span>
+          <span class="dq-timer">до 00:00 · <span id="questTimerVal">${formatMidnightCountdown()}</span></span>
+        </div>
+
+        <div class="chest-progress-row">
+          <div class="chest-progress-left">
+            <div class="chest-seg-track" aria-label="Выполнено ${sum.doneCount} из 3 квестов">${segHtml}</div>
+            <div class="chest-seg-caption">
+              ${sum.chestClaimed
+                ? "✓ Сундук дня открыт · возвращайся завтра"
+                : allArtUnlocked
+                  ? "Выполни все 3 задания — получишь +40 ✦ за полную коллекцию"
+                  : "Выполни все 3 задания, чтобы открыть Сундук дня (картина + 15–25 ✦)"}
+            </div>
+          </div>
+          <div class="chest-track-icon ${sum.chestReady ? "ready" : sum.chestClaimed ? "claimed" : ""}" aria-hidden="true">
+            ${nodeIconSvg(sum.chestClaimed ? "check" : "chest")}
+          </div>
+        </div>
+
+        <div class="dq-clean-list">
+          ${sum.items.map((q) => {
+            const pct = Math.min(100, Math.round((q.cur / Math.max(1, q.target)) * 100));
+            return `
+              <div class="dq-clean-row ${q.done ? "is-done" : ""}">
+                <div class="dq-clean-main">
+                  <div class="dq-clean-title">${q.title}</div>
+                  <div class="dq-clean-bar"><div class="dq-clean-fill ${q.done ? "done" : ""}" style="width:${pct}%;"></div></div>
+                </div>
+                <div class="dq-clean-side">
+                  ${q.done ? `<span class="dq-check-mark" aria-label="Выполнено">✓</span>` : `<span class="dq-clean-cnt">${q.cur}/${q.target}</span>`}
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+
+        ${sum.chestReady ? `
+          <button type="button" class="btn-primary chest-open-cta" id="btnDailyChest">Открыть Сундук дня</button>
+        ` : ""}
+      </section>
+
+      <section class="card q-section-card">
+        <div class="dq-header">
+          <span class="dq-title">ПАРИ НА СЕРИЮ</span>
+          ${(!c || c.status !== "active") ? `<span class="wager-bal-chip">✦ ${state.sparks}</span>` : ""}
+        </div>
+        <p class="wager-sub">Поставь Искры на свою дисциплину. Выдержи серию — заберёшь ×3, сорвёшь — ставка сгорит.</p>
+        ${wagerBody}
+      </section>
+    `;
+
+    const medalsPaneHtml = `
+      <section class="card medal-hero-card">
+        <div class="medal-hero-kicker">${monthMeta.shortLabel}</div>
+        <div class="medal-hero-art">
+          ${renderMedalSvg(ym, hasCurrentMedal, 146)}
+        </div>
+        <h2 class="medal-hero-title">${monthMeta.title}</h2>
+        ${hasCurrentMedal
+          ? `<span class="medal-earned-badge">Получена ✓</span>`
+          : `
+            <div class="medal-prog-wrap">
+              <div class="medal-prog-top">
+                <span>Выполнено квестов</span>
+                <strong>${Math.min(MEDAL_TARGET, monthCount)} / ${MEDAL_TARGET}</strong>
+              </div>
+              <div class="xp-track"><div class="xp-fill" style="width:${monthPct}%;background:var(--gold);"></div></div>
+              <div class="medal-days-left">До конца месяца: ${daysLeft} ${pluralRu(daysLeft, "день", "дня", "дней")}</div>
+            </div>
+          `}
+      </section>
+
+      <section class="card">
+        <div class="section-head" style="margin-top:0;margin-bottom:10px;">
+          <h3 class="section-title">Коллекция медалей</h3>
+          <span class="section-meta">${(state.medals || []).length}</span>
+        </div>
+        ${(state.medals || []).length ? `
+          <div class="medal-shelf">
+            ${(state.medals || []).slice().reverse().map((mYm) => {
+              const mm = formatMedalMeta(mYm);
+              return `
+                <div class="medal-shelf-item">
+                  ${renderMedalSvg(mYm, true, 78)}
+                  <span class="medal-shelf-title">${mm.title}</span>
+                  <span class="medal-shelf-sub">${mm.shortLabel}</span>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        ` : `
+          <p class="medal-empty-note">Здесь будут храниться твои медали по месяцам. Выполни 20 квестов в этом месяце, чтобы открыть первую.</p>
+        `}
+      </section>
+    `;
+
+    return `
+      <div class="q-seg-switch" role="tablist" aria-label="Раздел заданий">
+        <button type="button" class="q-seg-btn ${questsSubTab === "quests" ? "active" : ""}" data-qsub="quests" role="tab" aria-selected="${questsSubTab === "quests"}">Квесты</button>
+        <button type="button" class="q-seg-btn ${questsSubTab === "medals" ? "active" : ""}" data-qsub="medals" role="tab" aria-selected="${questsSubTab === "medals"}">
+          Медали${state.unseenMedal ? `<span class="q-seg-dot" aria-hidden="true"></span>` : ""}
+        </button>
+      </div>
+      ${questsSubTab === "medals" ? medalsPaneHtml : questsPaneHtml}
+    `;
+  }
+
   function renderProfileTab() {
     const gallery = DATA.artGallery || [];
     const unlockedCount = state.unlockedArt.length;
@@ -2606,6 +2927,12 @@
               <div class="profile-name">${escapeHtml(user.name)}</div>
               <div class="profile-sub-line">
                 <span class="profile-lvl-pill">УРОВЕНЬ ${ov.level}</span>
+                ${(state.medals && state.medals.length > 0) ? `
+                  <button type="button" class="profile-medal-chip" id="btnProfileMedals">
+                    <span class="pmc-dot" aria-hidden="true"></span>
+                    ${state.medals.length} ${pluralRu(state.medals.length, "медаль", "медали", "медалей")}
+                  </button>
+                ` : ""}
                 ${user.handle && user.handle !== user.name ? `<span>${escapeHtml(user.handle)}</span>` : ""}
               </div>
             </div>
@@ -2714,10 +3041,12 @@
           const mCount = Array.isArray(state.mistakeBank) ? state.mistakeBank.length : 0;
           const weak = getWeakestAxis();
           return `
-            <div class="radar-actions-grid">
-              <button class="btn-secondary radar-act-btn ${mCount ? "has-mistakes" : ""}" id="btnMistakeReview" type="button" ${mCount ? "" : "disabled"}>
-                ${mCount ? `Разобрать ошибки (${mCount})` : "Ошибок нет · всё чисто ✓"}
-              </button>
+            <div class="radar-actions-grid ${mCount ? "two-col" : "single-col"}">
+              ${mCount ? `
+                <button class="btn-secondary radar-act-btn has-mistakes" id="btnMistakeReview" type="button">
+                  Разобрать ошибки (${mCount})
+                </button>
+              ` : ""}
               <button class="btn-secondary radar-act-btn weak-btn" id="btnWeakAxisDrill" type="button" data-weak-axis="${weak.key}">
                 Подтянуть: ${weak.label} →
               </button>
@@ -2761,74 +3090,6 @@
             ${maxProgs >= 8 ? "Слоты программ: максимум (8 / 8)" : `+1 слот «Моих программ» (${maxProgs}/8) · ${slotCost} ✦`}
           </button>
         </div>
-        ${(() => {
-          const c = state.streakContract;
-          const todayDone = state.lastDailyDate === todayKey();
-          if (c && c.status === "failed") {
-            return `
-              <div class="contract-box failed">
-                <div class="contract-head">
-                  <span class="contract-title">Контракт сорван — ставка сгорела</span>
-                  <span class="contract-badge err">−${c.stake} ✦</span>
-                </div>
-                <p class="contract-note">Серия оборвалась до завершения цели (${c.progressDays} / ${c.targetDays} дн.).</p>
-                <button class="btn-secondary" id="btnContractDismiss" type="button" style="min-height:40px;font-size:12.5px;">Закрыть / Начать заново</button>
-              </div>
-            `;
-          }
-          if (c && c.status === "completed") {
-            return `
-              <div class="contract-box completed">
-                <div class="contract-head">
-                  <span class="contract-title">Контракт выполнен · ${c.targetDays} / ${c.targetDays} дн.</span>
-                  <span class="contract-badge gold">+${c.reward} ✦</span>
-                </div>
-                <p class="contract-note">Ты удержал серию без пропусков. Забирай награду!</p>
-                <button class="btn-primary ok-btn" id="btnContractClaim" type="button" style="min-height:42px;font-size:13.5px;">Забрать +${c.reward} ✦</button>
-              </div>
-            `;
-          }
-          if (c && c.status === "active") {
-            const pct = Math.min(100, Math.round((c.progressDays / Math.max(1, c.targetDays)) * 100));
-            return `
-              <div class="contract-box active">
-                <div class="contract-head">
-                  <span class="contract-title">Контракт на серию</span>
-                  <span class="contract-badge gold">Награда ${c.reward} ✦</span>
-                </div>
-                <div class="contract-prog-row">
-                  <span>${c.progressDays} / ${c.targetDays} дн.</span>
-                  <span>Ставка: ${c.stake} ✦</span>
-                </div>
-                <div class="xp-track"><div class="xp-fill" style="width:${pct}%;background:var(--gold);"></div></div>
-                <p class="contract-note">Засчитывается 1 день за каждые сутки активности. Обрыв серии сжигает ставку.</p>
-              </div>
-            `;
-          }
-          return `
-            <div class="contract-box">
-              <div class="contract-head">
-                <span class="contract-title">Контракт на серию</span>
-                <span class="contract-badge">Ставка ✦</span>
-              </div>
-              <p class="contract-note">
-                ${todayDone ? "Сегодняшний день уже закрыт — засчитается сразу как 1/N." : "После старта сегодняшняя первая тренировка даст 1/N."} Обрыв серии сжигает ставку.
-              </p>
-              <div class="contract-grid">
-                <button type="button" class="contract-opt-btn" id="btnStartContract7" ${state.sparks >= 30 ? "" : "disabled"}>
-                  <span class="co-days">7 дней подряд</span>
-                  <span class="co-stake">Ставка 30 ✦ → <strong>90 ✦</strong></span>
-                  ${state.sparks < 30 ? `<span class="co-lack">Нужно ещё ${30 - state.sparks} ✦</span>` : ""}
-                </button>
-                <button type="button" class="contract-opt-btn" id="btnStartContract14" ${state.sparks >= 50 ? "" : "disabled"}>
-                  <span class="co-days">14 дней подряд</span>
-                  <span class="co-stake">Ставка 50 ✦ → <strong>180 ✦</strong></span>
-                  ${state.sparks < 50 ? `<span class="co-lack">Нужно ещё ${50 - state.sparks} ✦</span>` : ""}
-                </button>
-              </div>
-            </div>
-          `;
-        })()}
       </section>
 
       <section class="card">
@@ -2977,24 +3238,43 @@
     if (dailyChestBtn) {
       dailyChestBtn.onclick = () => {
         ensureDailyQuest();
-        if (state.dailyQuests.sessionsToday < DAILY_LESSON_GOAL && !state.dailyQuests.chestClaimed) return;
+        if (!getDailyQuestsSummary().chestReady) return;
         sfx("tap");
         haptic("medium");
         launchChestModal("daily", null);
       };
     }
 
-    document.querySelectorAll("[data-claim-quest]").forEach((btn) => {
+    document.querySelectorAll("[data-qsub]").forEach((btn) => {
       btn.onclick = () => {
-        const slot = Number(btn.getAttribute("data-claim-quest"));
-        const won = claimDailyQuestReward(slot);
-        if (!won) return;
-        sfx("win");
-        haptic("success");
-        showToast(`+${won} ✦ за квест дня!`);
+        const sub = btn.getAttribute("data-qsub");
+        if (!sub || sub === questsSubTab) return;
+        questsSubTab = sub;
+        if (sub === "medals" && state.unseenMedal) {
+          state.unseenMedal = "";
+          saveState();
+        }
+        sfx("tap");
+        haptic("light");
         render();
       };
     });
+
+    const profMedalsBtn = document.getElementById("btnProfileMedals");
+    if (profMedalsBtn) {
+      profMedalsBtn.onclick = () => {
+        sfx("tap");
+        haptic("light");
+        currentTab = "quests";
+        questsSubTab = "medals";
+        if (state.unseenMedal) {
+          state.unseenMedal = "";
+          saveState();
+        }
+        shouldScrollActive = false;
+        render();
+      };
+    }
 
     document.querySelectorAll("[data-camp-id]").forEach((btn) => {
       btn.onclick = () => {
@@ -3133,7 +3413,7 @@
       saveState();
       sfx("win");
       haptic("success");
-      showToast(`Контракт на ${targetDays} дн. запущен!`);
+      showToast(`Пари на ${targetDays} дн. запущено!`);
       render();
     };
     const c7Btn = document.getElementById("btnStartContract7");
@@ -3152,7 +3432,7 @@
         sfx("win");
         launchConfetti();
         haptic("success");
-        showToast(`Контракт закрыт! +${won} ✦`);
+        showToast(`Пари выполнено! +${won} ✦`);
         render();
       };
     }
@@ -6791,7 +7071,11 @@
     ensureDailyQuest();
     const isDaily = mode === "daily";
     const chestKey = `ch${chNum}`;
-    const alreadyDone = isDaily ? state.dailyQuest.chestClaimed : state.campaign.claimedChests.includes(chestKey);
+    const alreadyDone = isDaily ? state.dailyQuests.chestClaimed : state.campaign.claimedChests.includes(chestKey);
+    if (isDaily && !alreadyDone && getDailyQuestsSummary().doneCount < 3) {
+      showToast("Выполни все 3 квеста дня, чтобы открыть сундук");
+      return;
+    }
     const title = isDaily ? "Сундук дня" : (chNum <= 8 ? `Сундук Главы ${chNum}` : `Сундук Арены #${chNum - 8}`);
     openModal("НАГРАДА", title, false);
 
@@ -6810,7 +7094,7 @@
 
     const stagePane = setModalScene(`
       <div class="chest-stage">
-        <div class="hero-tag">${isDaily ? "ЦЕЛЬ ДНЯ ВЫПОЛНЕНА" : `ГЛАВА ${chNum} ПРОЙДЕНА`}</div>
+        <div class="hero-tag">${isDaily ? "КВЕСТЫ ДНЯ · 3 / 3" : `ГЛАВА ${chNum} ПРОЙДЕНА`}</div>
         <div class="chest-rig-wrap">
           <div class="sunbeams" style="opacity:0.45;"></div>
           <button type="button" class="chest-btn" id="btnOpenChest" aria-label="Открыть сундук">
@@ -6819,7 +7103,11 @@
         </div>
         <p style="font-size:15.5px;font-weight:800;color:var(--text);margin:0;">Нажми на сундук, чтобы открыть</p>
         <p style="font-size:12.5px;color:var(--text-2);margin:0;">
-          ${isDaily ? "Внутри: Искры ✦ и картина в коллекцию" : chNum <= (DATA.artGallery || []).length ? "Внутри: 25–35 ✦ и гарантированная картина главы" : "Внутри: 25–35 ✦ и бонусы Арены"}
+          ${isDaily
+            ? (state.unlockedArt.length >= (DATA.artGallery || []).length
+                ? "Коллекция 42/42 собрана · внутри бонус +40 ✦"
+                : "Внутри: 15–25 ✦ и следующая картина в коллекцию")
+            : chNum <= (DATA.artGallery || []).length ? "Внутри: 25–35 ✦ и гарантированная картина главы" : "Внутри: 25–35 ✦ и бонусы Арены"}
         </p>
       </div>
     `, false);
@@ -6846,41 +7134,40 @@
         haptic("success");
 
         regTimeout(() => {
-          const sparksWon = isDaily ? (15 + Math.floor(Math.random() * 11)) : (25 + Math.floor(Math.random() * 11));
-          state.sparks = (state.sparks || 0) + sparksWon;
-
           const gallery = DATA.artGallery || [];
+          const lockedBefore = gallery.filter((a) => !state.unlockedArt.includes(a.id));
+          let sparksWon = isDaily ? (15 + Math.floor(Math.random() * 11)) : (25 + Math.floor(Math.random() * 11));
           let unlockedNow = null;
           let extraText = "";
 
-          if (!isDaily && chNum <= gallery.length) {
+          if (isDaily && lockedBefore.length === 0) {
+            sparksWon = 40;
+            extraText = `Коллекция ${gallery.length}/${gallery.length} собрана · бонус Искрами`;
+          } else if (!isDaily && chNum <= gallery.length) {
             const targetArt = gallery[chNum - 1];
             if (targetArt && !state.unlockedArt.includes(targetArt.id)) {
               state.unlockedArt.push(targetArt.id);
               unlockedNow = targetArt;
+            } else if (lockedBefore.length > 0) {
+              unlockedNow = lockedBefore[0];
+              state.unlockedArt.push(unlockedNow.id);
             } else {
-              const lockedArts = gallery.filter((a) => !state.unlockedArt.includes(a.id));
-              if (lockedArts.length > 0) {
-                unlockedNow = lockedArts[0];
-                state.unlockedArt.push(unlockedNow.id);
-              } else {
-                state.sparks += 15;
-                extraText = "+15 ✦ сверху (вся коллекция уже собрана!)";
-              }
+              state.sparks = (state.sparks || 0) + 15;
+              extraText = "+15 ✦ сверху (вся коллекция уже собрана!)";
             }
           } else {
-            const lockedArts = gallery.filter((a) => !state.unlockedArt.includes(a.id));
-            if (lockedArts.length > 0) {
-              unlockedNow = lockedArts[0];
+            if (lockedBefore.length > 0) {
+              unlockedNow = lockedBefore[0];
               state.unlockedArt.push(unlockedNow.id);
             } else if (state.freezes < 2) {
               state.freezes += 1;
               extraText = "+1 Заморозка серии ❄ (вся коллекция собрана!)";
             } else {
-              state.sparks += 20;
+              state.sparks = (state.sparks || 0) + 20;
               extraText = "+20 ✦ сверху (вся коллекция и заморозки полны!)";
             }
           }
+          state.sparks = (state.sparks || 0) + sparksWon;
           if (unlockedNow && !state.equippedBanner) {
             state.equippedBanner = unlockedNow.id;
           }
@@ -7200,7 +7487,7 @@
         <p style="font-size:13.5px;color:var(--text-2);line-height:1.5;margin:0;">
           Cortex — образовательный тренажёр внимания, бытового расчёта и ясности речи. Приложение не является медицинским прибором или клиническим тестом IQ.
         </p>
-        <div style="margin-top:10px;font-family:var(--mono);font-size:11px;color:var(--text-3);">Версия: 8.0</div>
+        <div style="margin-top:10px;font-family:var(--mono);font-size:11px;color:var(--text-3);">Версия: 8.0.1</div>
       </div>
       <button class="btn-secondary" id="btnResetAll" type="button" style="color:var(--err);border-color:rgba(229,83,83,0.4);">
         Сбросить весь прогресс
@@ -7234,6 +7521,7 @@
       seenIds = [];
       galleryExpanded = false;
       currentTab = "today";
+      questsSubTab = "quests";
       shouldScrollActive = false;
       try {
         localStorage.removeItem(COVERS_KEY);
