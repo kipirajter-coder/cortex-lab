@@ -1188,7 +1188,7 @@ html, body {
   to { transform: translateY(-30px); }
 }
 
-/* === 3-Phase Animated Chest & Rotating Sunbeams === */
+/* === Tactile 3D Chest Opening v2 (4-beat anticipation -> pop -> burst -> reveal) === */
 .chest-stage {
   position: relative;
   flex: 1;
@@ -1196,36 +1196,93 @@ html, body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 18px;
+  gap: 16px;
   text-align: center;
-  padding: 20px 8px;
+  padding: 22px 10px 26px;
   overflow: hidden;
 }
 
 .chest-rig-wrap {
   position: relative;
-  width: 170px;
-  height: 150px;
+  width: 220px;
+  height: 196px;
   display: grid;
   place-items: center;
 }
 
 .sunbeams {
   position: absolute;
-  width: 240px;
-  height: 240px;
+  width: 290px;
+  height: 290px;
   border-radius: 50%;
   background: repeating-conic-gradient(
     from 0deg,
-    rgba(245, 176, 65, 0.22) 0deg 14deg,
-    transparent 14deg 30deg
+    rgba(245, 176, 65, 0.28) 0deg 12deg,
+    transparent 12deg 30deg
   );
-  -webkit-mask-image: radial-gradient(circle, rgba(0,0,0,1) 18%, transparent 70%);
-  mask-image: radial-gradient(circle, rgba(0,0,0,1) 18%, transparent 70%);
+  -webkit-mask-image: radial-gradient(circle, rgba(0,0,0,1) 14%, transparent 68%);
+  mask-image: radial-gradient(circle, rgba(0,0,0,1) 14%, transparent 68%);
   animation: spinBeams 14s linear infinite;
+  transition: opacity 0.35s ease, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
+  opacity: 0.42;
+}
+.chest-rig-wrap.is-charging .sunbeams {
+  opacity: 0.78;
+  animation-duration: 5s;
+}
+.chest-rig-wrap.is-burst .sunbeams {
+  opacity: 1;
+  animation-duration: 7s;
+  transform: scale(1.22);
 }
 @keyframes spinBeams { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+.chest-shockwave {
+  position: absolute;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 3px solid rgba(250, 208, 104, 0.9);
+  opacity: 0;
+  transform: scale(0.4);
+  pointer-events: none;
+  z-index: 1;
+}
+.chest-rig-wrap.is-burst .chest-shockwave {
+  animation: chestRingBurst 0.68s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes chestRingBurst {
+  0% { opacity: 0.95; transform: scale(0.5); border-width: 4px; }
+  100% { opacity: 0; transform: scale(3.6); border-width: 1px; }
+}
+
+.chest-sparks-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+.chest-spark-p {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--sp-col, #FAD068);
+  box-shadow: 0 0 10px var(--sp-col, #FAD068);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0) rotate(45deg);
+}
+.chest-rig-wrap.is-burst .chest-spark-p {
+  animation: chestSparkFly 0.72s cubic-bezier(0.16, 1, 0.3, 1) var(--sp-delay, 0s) forwards;
+}
+@keyframes chestSparkFly {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.4) rotate(0deg); }
+  25% { opacity: 1; transform: translate(calc(-50% + var(--dx) * 0.48), calc(-50% + var(--dy) * 0.55)) scale(1.25) rotate(90deg); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.25) rotate(220deg); }
+}
 
 .chest-btn {
   position: relative;
@@ -1233,34 +1290,118 @@ html, body {
   background: transparent;
   border: none;
   cursor: pointer;
-  padding: 8px;
-  animation: chestFloat 2.1s ease-in-out infinite;
+  padding: 6px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  animation: chestFloat 2.3s ease-in-out infinite;
+  transition: transform 0.08s ease-out;
+}
+.chest-btn svg {
+  display: block;
+  overflow: visible;
+}
+.chest-btn:active:not(.opening):not(.opened),
+.chest-btn.is-pressed:not(.opening):not(.opened) {
+  animation: none;
+  transform: translateY(5px) scale(0.96, 0.92);
+}
+
+.chest-shadow {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.35s ease, opacity 0.35s ease;
 }
 .chest-btn .chest-lid {
-  transform-box: fill-box;
-  transform-origin: 18px 44px;
-  transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transform-box: view-box;
+  transform-origin: 24px 66px;
+  transition: transform 0.52s cubic-bezier(0.22, 1.5, 0.36, 1);
+}
+.chest-btn .chest-lock {
+  transform-box: view-box;
+  transform-origin: 80px 72px;
+  transition: transform 0.38s cubic-bezier(0.22, 1.4, 0.36, 1), opacity 0.32s ease;
+}
+.chest-btn .chest-inner-glow,
+.chest-btn .chest-light-beam {
+  opacity: 0;
+  transition: opacity 0.28s ease;
 }
 .chest-btn .chest-glow-slit {
   opacity: 0;
-  transition: opacity 0.25s ease;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.chest-btn .chest-glint {
+  animation: chestGlint 3.2s ease-in-out infinite;
+}
+@keyframes chestGlint {
+  0%, 62%, 100% { opacity: 0; transform: translateX(-28px); }
+  76% { opacity: 0.48; }
+  88% { opacity: 0; transform: translateX(46px); }
 }
 
 .chest-btn.opening {
-  animation: chestSquashShake 0.56s ease forwards;
-  filter: drop-shadow(0 0 24px rgba(245, 176, 65, 0.85));
+  animation: chestChargeShake 0.56s cubic-bezier(0.36, 0.07, 0.19, 0.97) forwards;
+  filter: drop-shadow(0 0 26px rgba(245, 176, 65, 0.85));
 }
 .chest-btn.opening .chest-glow-slit { opacity: 1; }
-.chest-btn.opened .chest-lid { transform: rotate(-44deg) translate(-2px, -4px); }
-.chest-btn.opened .chest-glow-slit { opacity: 1; }
+.chest-btn.opening .chest-lid { transform: rotate(-10deg); }
+.chest-btn.opening .chest-lock { transform: translateY(-6px) rotate(-14deg); }
+.chest-btn.opening .chest-shadow { transform: scaleX(1.1); opacity: 0.65; }
 
-@keyframes chestFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
-@keyframes chestSquashShake {
+.chest-btn.opened {
+  animation: chestBurstBounce 0.55s cubic-bezier(0.22, 1.35, 0.36, 1) forwards;
+  filter: drop-shadow(0 0 34px rgba(250, 208, 104, 0.92));
+}
+.chest-btn.opened .chest-lid { transform: rotate(-98deg) translate(2px, -3px); }
+.chest-btn.opened .chest-lock { transform: translateY(-34px) rotate(32deg) scale(0.75); opacity: 0; }
+.chest-btn.opened .chest-glow-slit { opacity: 0.95; }
+.chest-btn.opened .chest-inner-glow { opacity: 1; }
+.chest-btn.opened .chest-light-beam { opacity: 1; animation: beamFlare 0.65s ease-out forwards; }
+.chest-btn.opened .chest-shadow { transform: scaleX(0.9); opacity: 0.45; }
+
+@keyframes beamFlare {
+  0% { opacity: 0; transform: scaleY(0.25); transform-origin: 50% 100%; }
+  45% { opacity: 1; transform: scaleY(1.08); transform-origin: 50% 100%; }
+  100% { opacity: 0.72; transform: scaleY(1); transform-origin: 50% 100%; }
+}
+@keyframes chestFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+@keyframes chestChargeShake {
   0% { transform: scale(1, 1) rotate(0deg); }
-  20% { transform: scale(1.08, 0.92) rotate(-5deg); }
-  45% { transform: scale(0.96, 1.06) rotate(6deg); }
-  70% { transform: scale(1.1, 0.94) rotate(-5deg); }
-  100% { transform: scale(1.16, 1.04) rotate(0deg); }
+  18% { transform: scale(1.12, 0.86) rotate(0deg); }
+  34% { transform: scale(1.06, 0.94) rotate(-6deg); }
+  50% { transform: scale(0.96, 1.06) rotate(7deg); }
+  66% { transform: scale(1.1, 0.92) rotate(-7deg); }
+  82% { transform: scale(0.98, 1.05) rotate(6deg); }
+  100% { transform: scale(1.14, 0.84) rotate(0deg); }
+}
+@keyframes chestBurstBounce {
+  0% { transform: scale(1.14, 0.84) translateY(4px); }
+  40% { transform: scale(0.96, 1.1) translateY(-10px); }
+  72% { transform: scale(1.04, 0.97) translateY(1px); }
+  100% { transform: scale(1.03, 1.02) translateY(0); }
+}
+
+.reward-reveal {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: popSpring 0.46s cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+.chest-tap-hint {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold);
+  animation: chestHintPulse 1.8s ease-in-out infinite;
+}
+@keyframes chestHintPulse {
+  0%, 100% { opacity: 0.65; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-2px); }
 }
 
 .reward-reveal { width: 100%; display: flex; flex-direction: column; gap: 12px; }
@@ -3368,6 +3509,239 @@ img:not(.share-card-img) {
   height: 6px;
   border-radius: 50%;
   background: var(--gold);
+}
+
+/* === Global Physical 3D Keycap Press Physics (Duolingo-grade bottom-lip collapse) === */
+button,
+.track-card,
+.mini-tile,
+.art-tile {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.btn-primary,
+.btn-secondary,
+.choice-btn,
+.truth-btn,
+.pair-tile,
+.route-node-btn,
+.mini-tile,
+.track-card,
+.art-tile:not(.locked),
+.modal-icon-btn,
+.modal-close,
+.stat-pill.clickable,
+.prog-play-btn,
+.prog-add-btn,
+.prog-edit-btn,
+.mod-pill,
+.quest-claim-btn,
+.wager-opt-btn,
+.chip-opt,
+.filter-pill,
+.option-svg-btn,
+.odd-cell,
+.stroop-btn,
+.trim-chip,
+.goal-card,
+.chat-bubble,
+.order-item,
+.profile-3d-btn,
+.profile-gear-btn,
+.profile-medal-chip,
+.q-seg-btn,
+.pvt-mode-btn {
+  transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1),
+              box-shadow 0.12s cubic-bezier(0.22, 1, 0.36, 1),
+              filter 0.12s ease,
+              border-color 0.15s ease;
+  will-change: transform;
+}
+
+/* Instant tactile down-snap + full lip collapse (both :active and touch-dwell .is-pressed) */
+.btn-primary:active:not(:disabled),
+.btn-primary.is-pressed:not(:disabled) {
+  transform: translateY(5px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 var(--accent-shade);
+  filter: brightness(0.96);
+  transition-duration: 0.055s, 0.055s, 0.055s, 0.1s;
+}
+.btn-primary.ok-btn:active:not(:disabled),
+.btn-primary.ok-btn.is-pressed:not(:disabled) {
+  transform: translateY(5px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 var(--ok-shade);
+}
+.btn-primary.err-btn:active:not(:disabled),
+.btn-primary.err-btn.is-pressed:not(:disabled) {
+  transform: translateY(5px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 var(--err-shade);
+}
+.btn-primary.chest-open-cta:active:not(:disabled),
+.btn-primary.chest-open-cta.is-pressed:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 0 0 var(--gold-shade);
+}
+
+.btn-secondary:active:not(:disabled),
+.btn-secondary.is-pressed:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 #090A0D;
+  filter: brightness(0.94);
+  transition-duration: 0.055s, 0.055s, 0.055s, 0.1s;
+}
+
+.route-node-btn:active:not(:disabled),
+.route-node-btn.is-pressed:not(:disabled) {
+  animation: none !important;
+  transform: translateY(7px) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 0 #0B0D11 !important;
+  transition-duration: 0.055s, 0.055s, 0.055s, 0.1s;
+}
+.route-node-btn.active:active:not(:disabled),
+.route-node-btn.active.is-pressed:not(:disabled) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 1px 0 var(--ch-shade), 0 0 14px var(--ch-glow) !important;
+}
+.route-node-btn.done:active:not(:disabled),
+.route-node-btn.done.is-pressed:not(:disabled) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 1px 0 var(--ok-shade) !important;
+}
+.route-node-btn.perfect:active:not(:disabled),
+.route-node-btn.perfect.is-pressed:not(:disabled) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 1px 0 var(--gold-shade) !important;
+}
+
+.choice-btn:active:not(:disabled),
+.choice-btn.is-pressed:not(:disabled),
+.option-svg-btn:active:not(:disabled),
+.option-svg-btn.is-pressed:not(:disabled) {
+  transform: translateY(5px);
+  box-shadow: 0 0 0 #090A0D;
+  border-color: var(--accent);
+  transition-duration: 0.055s, 0.055s, 0.055s, 0.1s;
+}
+
+.truth-btn:active:not(:disabled),
+.truth-btn.is-pressed:not(:disabled) {
+  transform: translateY(6px);
+  box-shadow: 0 0 0 #090A0D;
+  filter: brightness(0.95);
+  transition-duration: 0.055s, 0.055s, 0.055s, 0.1s;
+}
+
+.mini-tile:active,
+.mini-tile.is-pressed,
+.track-card:active,
+.track-card.is-pressed {
+  transform: translateY(5px);
+  box-shadow: 0 0 0 #08090C;
+  border-color: rgba(235, 106, 66, 0.72);
+  transition-duration: 0.055s, 0.055s, 0.055s, 0.1s;
+}
+
+.pair-tile:active:not(:disabled),
+.pair-tile.is-pressed:not(:disabled),
+.goal-card:active:not(:disabled),
+.goal-card.is-pressed:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: 0 0 0 #090A0D;
+  transition-duration: 0.055s, 0.055s, 0.055s, 0.1s;
+}
+
+.art-tile:not(.locked):active,
+.art-tile:not(.locked).is-pressed {
+  transform: translateY(4px) scale(0.985);
+  box-shadow: 0 0 0 #08090C;
+  transition-duration: 0.055s, 0.055s, 0.055s, 0.1s;
+}
+
+.wager-opt-btn:active:not(:disabled),
+.wager-opt-btn.is-pressed:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 var(--gold-shade);
+  filter: brightness(0.96);
+  transition-duration: 0.055s, 0.055s, 0.055s, 0.1s;
+}
+
+.quest-claim-btn:active:not(:disabled),
+.quest-claim-btn.is-pressed:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 0 0 var(--gold-shade);
+  transition-duration: 0.05s, 0.05s, 0.05s, 0.1s;
+}
+
+.prog-play-btn:active:not(:disabled),
+.prog-play-btn.is-pressed:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 var(--accent-shade);
+  transition-duration: 0.055s, 0.055s, 0.055s, 0.1s;
+}
+
+.stat-pill.clickable:active,
+.stat-pill.clickable.is-pressed,
+.modal-icon-btn:active,
+.modal-icon-btn.is-pressed,
+.modal-close:active,
+.modal-close.is-pressed,
+.mod-pill:active,
+.mod-pill.is-pressed,
+.chat-bubble:active,
+.chat-bubble.is-pressed {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 #08090C;
+  transition-duration: 0.05s, 0.05s, 0.05s, 0.1s;
+}
+
+.prog-add-btn:active:not(:disabled),
+.prog-add-btn.is-pressed:not(:disabled),
+.prog-edit-btn:active:not(:disabled),
+.prog-edit-btn.is-pressed:not(:disabled),
+.profile-3d-btn:active:not(:disabled),
+.profile-3d-btn.is-pressed:not(:disabled),
+.profile-gear-btn:active:not(:disabled),
+.profile-gear-btn.is-pressed:not(:disabled),
+.profile-medal-chip:active:not(:disabled),
+.profile-medal-chip.is-pressed:not(:disabled),
+.q-seg-btn:active,
+.q-seg-btn.is-pressed,
+.filter-pill:active,
+.filter-pill.is-pressed,
+.pvt-mode-btn:active,
+.pvt-mode-btn.is-pressed,
+.chip-opt:active,
+.chip-opt.is-pressed,
+.order-item:active,
+.order-item.is-pressed,
+.odd-cell:active,
+.odd-cell.is-pressed,
+.stroop-btn:active,
+.stroop-btn.is-pressed,
+.trim-chip:active,
+.trim-chip.is-pressed {
+  transform: translateY(2.5px) scale(0.985);
+  box-shadow: 0 0 0 #090A0D;
+  transition-duration: 0.05s, 0.05s, 0.05s, 0.1s;
+}
+
+.nav-btn:active,
+.nav-btn.is-pressed {
+  transform: translateY(2px) scale(0.94);
+  transition-duration: 0.05s;
+}
+
+@media (hover: hover) {
+  .btn-primary:hover:not(:disabled):not(:active):not(.is-pressed),
+  .wager-opt-btn:hover:not(:disabled):not(:active):not(.is-pressed),
+  .prog-play-btn:hover:not(:disabled):not(:active):not(.is-pressed) {
+    filter: brightness(1.06);
+  }
+  .btn-secondary:hover:not(:disabled):not(:active):not(.is-pressed),
+  .choice-btn:hover:not(:disabled):not(:active):not(.is-pressed),
+  .truth-btn:hover:not(:disabled):not(:active):not(.is-pressed),
+  .track-card:hover:not(:active):not(.is-pressed),
+  .mini-tile:hover:not(:active):not(.is-pressed) {
+    border-color: rgba(235, 106, 66, 0.45);
+  }
 }
 .radar-act-btn {
   min-height: 44px;

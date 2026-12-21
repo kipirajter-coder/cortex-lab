@@ -7047,24 +7047,102 @@
     renderIntro();
   }
 
-  // --- 8. 3-Phase Rigged SVG Chest & Art Gallery Inspection ---
+  // --- 8. 4-Beat Rigged Museum-Gold SVG Chest & Art Gallery Inspection ---
   function chestSvgHtml() {
     return `
-      <svg viewBox="0 0 130 120" width="144" height="132" aria-hidden="true">
-        <ellipse cx="65" cy="106" rx="46" ry="8" fill="rgba(0,0,0,0.52)"/>
-        <rect x="22" y="48" width="86" height="52" rx="11" fill="#232833" stroke="#F5B041" stroke-width="4"/>
-        <rect x="26" y="54" width="78" height="8" rx="3" fill="#B57A19" opacity="0.45"/>
-        <rect class="chest-glow-slit" x="24" y="44" width="82" height="9" rx="4" fill="#FAD068"/>
+      <svg viewBox="0 0 160 144" width="176" height="158" aria-hidden="true">
+        <defs>
+          <linearGradient id="chestWoodBody" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#313746"/>
+            <stop offset="100%" stop-color="#191D26"/>
+          </linearGradient>
+          <linearGradient id="chestWoodLid" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#434B5E"/>
+            <stop offset="100%" stop-color="#272D3B"/>
+          </linearGradient>
+          <linearGradient id="chestGold" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#FFE08A"/>
+            <stop offset="48%" stop-color="#F5B041"/>
+            <stop offset="100%" stop-color="#B87616"/>
+          </linearGradient>
+          <linearGradient id="chestBeamGrad" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0%" stop-color="rgba(255,224,138,0.9)"/>
+            <stop offset="55%" stop-color="rgba(245,176,65,0.34)"/>
+            <stop offset="100%" stop-color="rgba(245,176,65,0)"/>
+          </linearGradient>
+          <radialGradient id="chestCavityGlow" cx="50%" cy="60%" r="55%">
+            <stop offset="0%" stop-color="#FFF2B8"/>
+            <stop offset="50%" stop-color="#F5B041"/>
+            <stop offset="100%" stop-color="#593506"/>
+          </radialGradient>
+        </defs>
+
+        <!-- Ground contact shadow -->
+        <ellipse class="chest-shadow" cx="80" cy="128" rx="56" ry="9" fill="rgba(0,0,0,0.58)"/>
+
+        <!-- Light pillar erupting behind lid when opened -->
+        <polygon class="chest-light-beam" points="32,66 128,66 154,-6 6,-6" fill="url(#chestBeamGrad)"/>
+
+        <!-- Inner glowing cavity revealed under the lifted lid -->
+        <rect class="chest-inner-glow" x="28" y="58" width="104" height="22" rx="6" fill="url(#chestCavityGlow)"/>
+
+        <!-- Chest body -->
+        <g class="chest-body">
+          <rect x="26" y="66" width="108" height="58" rx="12" fill="url(#chestWoodBody)" stroke="url(#chestGold)" stroke-width="3.6"/>
+          <!-- Wood panel bevel lines -->
+          <line x1="34" y1="86" x2="126" y2="86" stroke="rgba(0,0,0,0.35)" stroke-width="2"/>
+          <line x1="34" y1="104" x2="126" y2="104" stroke="rgba(0,0,0,0.35)" stroke-width="2"/>
+          <!-- Vertical brass straps -->
+          <rect x="44" y="67" width="10" height="56" fill="url(#chestGold)" opacity="0.92"/>
+          <rect x="106" y="67" width="10" height="56" fill="url(#chestGold)" opacity="0.92"/>
+          <!-- Corner iron/gold rivets -->
+          <circle cx="49" cy="76" r="1.9" fill="#5A3908"/>
+          <circle cx="49" cy="112" r="1.9" fill="#5A3908"/>
+          <circle cx="111" cy="76" r="1.9" fill="#5A3908"/>
+          <circle cx="111" cy="112" r="1.9" fill="#5A3908"/>
+          <!-- Glowing seam when charging / cracked -->
+          <rect class="chest-glow-slit" x="28" y="61" width="104" height="10" rx="4" fill="#FFE69A"/>
+        </g>
+
+        <!-- Lid hinged at exact left seam (24, 66) -->
         <g class="chest-lid">
-          <path d="M20 48 C20 22, 110 22, 110 48 Z" fill="#323947" stroke="#F5B041" stroke-width="4"/>
-          <rect x="32" y="30" width="66" height="5" rx="2.5" fill="rgba(255,255,255,0.12)"/>
-          <rect x="20" y="46" width="90" height="8" rx="3" fill="#F5B041"/>
-          <rect x="51" y="40" width="28" height="22" rx="6" fill="#F5B041" stroke="#B57A19" stroke-width="2.2"/>
-          <circle cx="65" cy="50" r="3.6" fill="#181B21"/>
-          <path d="M63 51 L67 51 L66 57 L64 57 Z" fill="#181B21"/>
+          <path d="M24 66 C24 30, 136 30, 136 66 Z" fill="url(#chestWoodLid)" stroke="url(#chestGold)" stroke-width="3.6"/>
+          <!-- Top specular curve highlight -->
+          <path d="M40 48 C56 38, 104 38, 120 48" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="3.5" stroke-linecap="round"/>
+          <!-- Lid brass straps -->
+          <path d="M44 41 L54 39 L54 66 L44 66 Z" fill="url(#chestGold)"/>
+          <path d="M106 39 L116 41 L116 66 L106 66 Z" fill="url(#chestGold)"/>
+          <!-- Bottom rim band -->
+          <rect x="23" y="61" width="114" height="9" rx="3.5" fill="url(#chestGold)"/>
+          <!-- Traveling glint highlight -->
+          <rect class="chest-glint" x="58" y="39" width="16" height="30" rx="4" fill="#FFFFFF" opacity="0" transform="skewX(-22)"/>
+        </g>
+
+        <!-- Separate brass clasp/lock that pops up and away -->
+        <g class="chest-lock">
+          <rect x="65" y="56" width="30" height="24" rx="7" fill="url(#chestGold)" stroke="#7E4F0E" stroke-width="2.4"/>
+          <circle cx="80" cy="66" r="3.8" fill="#1A1D24"/>
+          <path d="M77.6 67 L82.4 67 L81.2 74.5 L78.8 74.5 Z" fill="#1A1D24"/>
+          <line x1="70" y1="60" x2="90" y2="60" stroke="rgba(255,255,255,0.45)" stroke-width="1.6" stroke-linecap="round"/>
         </g>
       </svg>
     `;
+  }
+
+  function chestSparksHtml() {
+    const sparks = [
+      { dx: "-78px", dy: "-74px", delay: "0.02s", col: "#FFE08A" },
+      { dx: "78px", dy: "-70px", delay: "0.05s", col: "#F5B041" },
+      { dx: "-44px", dy: "-102px", delay: "0.08s", col: "#FFFFFF" },
+      { dx: "44px", dy: "-98px", delay: "0.04s", col: "#FFE08A" },
+      { dx: "-98px", dy: "-24px", delay: "0.10s", col: "#EB6A42" },
+      { dx: "98px", dy: "-28px", delay: "0.07s", col: "#EB6A42" },
+      { dx: "-14px", dy: "-114px", delay: "0.12s", col: "#F5B041" },
+      { dx: "18px", dy: "-108px", delay: "0.09s", col: "#FFFFFF" }
+    ];
+    return `<div class="chest-sparks-layer" aria-hidden="true">${sparks.map((s) =>
+      `<span class="chest-spark-p" style="--dx:${s.dx};--dy:${s.dy};--sp-delay:${s.delay};--sp-col:${s.col};"></span>`
+    ).join("")}</div>`;
   }
 
   function launchChestModal(mode, chNum) {
@@ -7095,13 +7173,15 @@
     const stagePane = setModalScene(`
       <div class="chest-stage">
         <div class="hero-tag">${isDaily ? "КВЕСТЫ ДНЯ · 3 / 3" : `ГЛАВА ${chNum} ПРОЙДЕНА`}</div>
-        <div class="chest-rig-wrap">
-          <div class="sunbeams" style="opacity:0.45;"></div>
+        <div class="chest-rig-wrap" id="chestRigWrap">
+          <div class="sunbeams"></div>
+          <div class="chest-shockwave" aria-hidden="true"></div>
+          ${chestSparksHtml()}
           <button type="button" class="chest-btn" id="btnOpenChest" aria-label="Открыть сундук">
             ${chestSvgHtml()}
           </button>
         </div>
-        <p style="font-size:15.5px;font-weight:800;color:var(--text);margin:0;">Нажми на сундук, чтобы открыть</p>
+        <p class="chest-tap-hint" id="chestTapHint">Нажми на сундук</p>
         <p style="font-size:12.5px;color:var(--text-2);margin:0;">
           ${isDaily
             ? (state.unlockedArt.length >= (DATA.artGallery || []).length
@@ -7117,21 +7197,29 @@
       if (opening) return;
       opening = true;
       const btn = stagePane.querySelector("#btnOpenChest");
-      const beams = stagePane.querySelector(".sunbeams");
+      const rig = stagePane.querySelector("#chestRigWrap");
+      const hint = stagePane.querySelector("#chestTapHint");
+      if (hint) hint.textContent = "Открываем...";
+      if (rig) rig.classList.add("is-charging");
       btn.classList.add("opening");
-      if (beams) beams.style.opacity = "0.9";
       sfx("tap");
       haptic("medium");
 
       const phase2Ms = reducedMotion() ? 10 : 540;
-      const phase3Ms = reducedMotion() ? 10 : 340;
+      const phase3Ms = reducedMotion() ? 10 : 680;
 
       regTimeout(() => {
+        if (rig) {
+          rig.classList.remove("is-charging");
+          rig.classList.add("is-burst");
+        }
         btn.classList.remove("opening");
         btn.classList.add("opened");
+        if (hint) hint.textContent = "Готово!";
         sfx("chest");
         launchConfetti();
         haptic("success");
+        regTimeout(() => haptic("light"), 120);
 
         regTimeout(() => {
           const gallery = DATA.artGallery || [];
@@ -7184,9 +7272,9 @@
 
           const rev = setModalScene(`
             <div class="reward-reveal">
-              <div class="hero-card" style="border-color:var(--gold);">
+              <div class="hero-card" style="border-color:var(--gold);box-shadow:0 0 26px rgba(245,176,65,0.22), 0 5px 0 #08090C;">
                 <div class="hero-tag" style="color:var(--gold);">НАГРАДА ПОЛУЧЕНА</div>
-                <div class="big-num" style="color:var(--gold);">+${sparksWon} ✦ ${pluralSparks(sparksWon)}</div>
+                <div class="big-num" style="color:var(--gold);">+<span id="chestSparksAnim">${reducedMotion() ? sparksWon : 0}</span> ✦ ${pluralSparks(sparksWon)}</div>
                 ${extraText ? `<p class="hero-lead">${extraText}</p>` : ""}
               </div>
               ${unlockedNow ? `
@@ -7216,6 +7304,19 @@
             openArtModal(unlockedNow);
           };
           const previewEl = rev.querySelector("#chestArtPreview");
+          const sparksCounterEl = rev.querySelector("#chestSparksAnim");
+          if (sparksCounterEl && !reducedMotion()) {
+            const cStart = performance.now();
+            const cDur = 520;
+            const tickSparks = (now) => {
+              if (!sparksCounterEl.isConnected) return;
+              const p = Math.min(1, (now - cStart) / cDur);
+              const eased = 1 - Math.pow(1 - p, 3);
+              sparksCounterEl.textContent = String(Math.round(sparksWon * eased));
+              if (p < 1) requestAnimationFrame(tickSparks);
+            };
+            requestAnimationFrame(tickSparks);
+          }
           const inspectBtn = rev.querySelector("#btnChestInspect3d");
           if (previewEl) {
             previewEl.onclick = (e) => {
@@ -7551,6 +7652,39 @@
 
   // --- Bootstrap ---
   document.addEventListener("DOMContentLoaded", () => {
+    // Universal instant tactile press dwell (fixes WebView skipping :active on quick taps)
+    const PRESS_SELECTOR = "button:not(:disabled), .track-card, .mini-tile, .art-tile:not(.locked)";
+    let activePressEl = null;
+    let pressStartAt = 0;
+    let pressReleaseTimer = null;
+    const clearPressed = (immediate) => {
+      if (!activePressEl) return;
+      const el = activePressEl;
+      const elapsed = performance.now() - pressStartAt;
+      const remain = immediate ? 0 : Math.max(0, 95 - elapsed);
+      clearTimeout(pressReleaseTimer);
+      if (remain > 0) {
+        pressReleaseTimer = setTimeout(() => {
+          el.classList.remove("is-pressed");
+          if (activePressEl === el) activePressEl = null;
+        }, remain);
+      } else {
+        el.classList.remove("is-pressed");
+        activePressEl = null;
+      }
+    };
+    document.addEventListener("pointerdown", (e) => {
+      const target = e.target && e.target.closest ? e.target.closest(PRESS_SELECTOR) : null;
+      if (!target || target.disabled) return;
+      clearPressed(true);
+      activePressEl = target;
+      pressStartAt = performance.now();
+      target.classList.add("is-pressed");
+    }, { passive: true });
+    document.addEventListener("pointerup", () => clearPressed(false), { passive: true });
+    document.addEventListener("pointercancel", () => clearPressed(true), { passive: true });
+    window.addEventListener("blur", () => clearPressed(true));
+
     if (tg) {
       try {
         tg.ready();
