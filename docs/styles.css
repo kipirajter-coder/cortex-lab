@@ -2508,11 +2508,16 @@ img:not(.share-card-img) {
   perspective: 1100px;
   width: 100%;
   padding: 8px 4px 4px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
 }
 .art-3d-tilt {
+  width: min(calc(100vw - 36px), 360px);
+  max-width: 100%;
   transform-style: preserve-3d;
   will-change: transform;
   touch-action: none;
@@ -2524,6 +2529,7 @@ img:not(.share-card-img) {
 .art-3d-flipper {
   position: relative;
   width: 100%;
+  height: 100%;
   transform-style: preserve-3d;
   transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -2533,8 +2539,9 @@ img:not(.share-card-img) {
 .art-face {
   position: relative;
   width: 100%;
+  height: 100%;
   border-radius: 18px;
-  border: 2px solid rgba(242, 184, 75, 0.42);
+  border: 2px solid rgba(242, 184, 75, 0.48);
   background: #0B0D10;
   overflow: hidden;
   backface-visibility: hidden;
@@ -2547,8 +2554,8 @@ img:not(.share-card-img) {
 }
 .art-full-img {
   width: 100%;
-  max-height: 60vh;
-  object-fit: contain;
+  height: 100%;
+  object-fit: cover;
   display: block;
 }
 .art-face-back {
@@ -3763,7 +3770,7 @@ button,
   overflow: hidden;
 }
 .profile-banner-layer.is-empty {
-  background: linear-gradient(135deg, #1E2330 0%, #151822 60%, #241918 100%);
+  background: linear-gradient(160deg, #161A24 0%, #11141C 100%);
 }
 .profile-banner-img {
   width: 100%;
@@ -4018,4 +4025,638 @@ button,
 .radar-act-btn:disabled {
   opacity: 0.65;
   cursor: default;
+}
+
+/* === Cortex 8.1: Rarities, Avatar Frames & Art Market === */
+.rarity-badge {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  z-index: 3;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(11, 13, 17, 0.82);
+  border: 1px solid var(--rc, #8B95A7);
+  color: var(--rc, #8B95A7);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.rarity-badge.inline {
+  position: static;
+  display: inline-block;
+  backdrop-filter: none;
+}
+
+.rarity-tile {
+  border-color: color-mix(in srgb, var(--rc, #8B95A7) 58%, transparent) !important;
+}
+.rarity-tile.equipped {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px rgba(235, 106, 66, 0.32);
+}
+.art-rarity-strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  z-index: 3;
+  opacity: 0.92;
+  pointer-events: none;
+}
+.art-rarity-dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.art-qty-badge {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  z-index: 4;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(11, 13, 17, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #FFFFFF;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.art-locked-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-2);
+  line-height: 1.2;
+  text-align: center;
+  padding: 0 4px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.art-rarity-lbl {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+/* Chest rarity-colored sunbeams for Epic / Masterpiece */
+.chest-rig-wrap.rarity-epic .sunbeams {
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(168, 100, 224, 0.42) 0deg 14deg,
+    transparent 14deg 30deg
+  );
+  opacity: 0.95;
+}
+.chest-rig-wrap.rarity-epic .chest-shockwave {
+  border-color: rgba(190, 134, 240, 0.95);
+}
+.chest-rig-wrap.rarity-masterpiece .sunbeams {
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(229, 169, 60, 0.52) 0deg 14deg,
+    transparent 14deg 28deg
+  );
+  opacity: 1;
+}
+.chest-rig-wrap.rarity-masterpiece .chest-shockwave {
+  border-color: rgba(248, 210, 110, 1);
+}
+
+/* Profile subtle muted subtitle when banner is null */
+.profile-sub-banner.is-muted {
+  color: var(--text-3);
+  font-style: normal;
+}
+
+/* === Avatar Frames (1, 5, 10, 15, 20, 30) === */
+.profile-avatar-btn {
+  padding: 0;
+  cursor: pointer;
+  overflow: visible;
+  transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.profile-avatar-btn:active,
+.profile-avatar-btn.is-pressed {
+  transform: scale(0.94);
+}
+.profile-avatar-btn .profile-avatar-img,
+.profile-avatar-btn .profile-avatar-fallback,
+.frame-preview .profile-avatar-img,
+.frame-preview .profile-avatar-fallback {
+  border-radius: 15px;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+}
+.profile-avatar-hint {
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  background: #1B202C;
+  border: 1.5px solid #141720;
+  color: rgba(244, 242, 237, 0.85);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+  display: grid;
+  place-items: center;
+  z-index: 5;
+  pointer-events: none;
+}
+.af-accent {
+  position: absolute;
+  inset: -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  pointer-events: none;
+  z-index: 4;
+}
+.af-accent.af-laurel {
+  inset: -7px;
+  width: calc(100% + 14px);
+  height: calc(100% + 14px);
+}
+
+.profile-avatar-v2.frame-1 {
+  border: 3px solid #2A303E;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.52);
+}
+.profile-avatar-v2.frame-5 {
+  border: 3px solid #8C6843;
+  box-shadow: inset 0 0 0 1.5px rgba(214, 174, 123, 0.4), 0 0 0 1.5px #3D2B1B, 0 6px 16px rgba(0, 0, 0, 0.55);
+}
+.profile-avatar-v2.frame-10 {
+  border: 3px solid #96A6BD;
+  box-shadow: inset 0 0 0 1.5px rgba(225, 234, 246, 0.45), 0 0 0 1.5px #2C3442, 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+.profile-avatar-v2.frame-15 {
+  border: 3px solid #B58734;
+  box-shadow: inset 0 0 0 1.5px rgba(242, 198, 102, 0.42), 0 0 0 1.5px #3F2E12, 0 6px 18px rgba(0, 0, 0, 0.58);
+}
+.profile-avatar-v2.frame-20 {
+  border: 3px solid #C9963A;
+  box-shadow: inset 0 0 0 1.5px rgba(245, 206, 118, 0.52), 0 0 0 2px #2B2111, 0 6px 20px rgba(0, 0, 0, 0.6);
+}
+.profile-avatar-v2.frame-30 {
+  border: 3px solid #16181F;
+  box-shadow: 0 0 0 2px #D4A13B, 0 6px 22px rgba(229, 169, 60, 0.22);
+}
+.profile-avatar-v2.frame-30::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 18px;
+  background: linear-gradient(125deg, transparent 34%, rgba(255, 230, 162, 0.34) 50%, transparent 66%);
+  background-size: 260% 260%;
+  animation: frameGoldSheen 6s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 3;
+}
+@keyframes frameGoldSheen {
+  0%, 100% { background-position: 160% 160%; }
+  50% { background-position: -60% -60%; }
+}
+
+.frames-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.frame-opt {
+  background: #141720;
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  padding: 14px 10px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--text);
+  font-family: var(--sans);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 3px 0 #08090C;
+}
+.frame-opt.is-equipped {
+  border-color: var(--gold);
+  background: linear-gradient(180deg, #1E1C16 0%, #141720 100%);
+}
+.frame-opt.is-locked {
+  opacity: 0.52;
+  cursor: default;
+}
+.frame-preview {
+  width: 58px;
+  height: 58px;
+  margin-top: 0;
+  overflow: visible;
+}
+.frame-opt-name {
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+  line-height: 1.25;
+}
+.frame-opt-status {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+.frame-opt-status.ok {
+  color: var(--gold);
+}
+
+/* === Market Tab (Витрина · Мои лоты · Продать) === */
+.market-sub-nav {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.market-sub-btn {
+  position: relative;
+  min-height: 36px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: #12151E;
+  color: var(--text-2);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.market-sub-btn.active {
+  border-color: rgba(229, 169, 60, 0.55);
+  color: #FFFFFF;
+  background: #1B1F2B;
+}
+
+.market-pack-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 18px;
+  border: 1.5px solid rgba(229, 169, 60, 0.42);
+  background: linear-gradient(135deg, #1E1A14 0%, #141720 68%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 0 #08090C;
+}
+.market-pack-info {
+  min-width: 0;
+  flex: 1;
+}
+.market-pack-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: #FFF4DC;
+}
+.market-pack-sub {
+  font-size: 11px;
+  color: var(--text-2);
+  line-height: 1.35;
+  margin-top: 2px;
+}
+.market-pack-btn {
+  width: auto !important;
+  flex-shrink: 0;
+  min-height: 38px;
+  padding: 7px 12px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.market-showcase-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 11px;
+}
+.market-showcase-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.market-kicker {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--text);
+}
+.market-timer {
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+.market-timer strong {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.market-refresh-btn {
+  min-height: 34px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: #1B202C;
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.market-refresh-btn.is-used,
+.market-refresh-btn:disabled {
+  opacity: 0.52;
+  color: var(--text-2);
+  cursor: default;
+}
+
+.market-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+.market-lot-card {
+  padding: 0;
+  border-radius: 14px;
+  border: 1.5px solid var(--border);
+  background: #10131A;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text);
+  font-family: var(--sans);
+}
+.market-lot-card.is-bought {
+  opacity: 0.52;
+  cursor: default;
+}
+.market-lot-card.is-highlighted {
+  box-shadow: 0 0 0 2px var(--gold), 0 0 18px rgba(229, 169, 60, 0.35);
+}
+.market-lot-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: #0D1016;
+}
+.market-lot-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.market-owned-tag {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 4;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(11, 13, 17, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #FFFFFF;
+}
+.market-lot-meta {
+  padding: 8px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.market-lot-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.market-lot-price {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--gold);
+}
+.market-lot-price.bought {
+  color: var(--ok);
+}
+
+.my-lots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.my-lot-row {
+  display: flex;
+  gap: 11px;
+  padding: 10px;
+  border-radius: 14px;
+  background: #10131A;
+  border: 1.5px solid var(--border);
+}
+.my-lot-row.is-sold {
+  border-color: rgba(229, 169, 60, 0.58);
+  background: linear-gradient(135deg, #1E1A13 0%, #10131A 70%);
+}
+.my-lot-row.is-expired {
+  opacity: 0.78;
+}
+.my-lot-thumb {
+  width: 72px;
+  height: 72px;
+  border-radius: 10px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid color-mix(in srgb, var(--rc, #8B95A7) 55%, transparent);
+}
+.my-lot-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.my-lot-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  justify-content: center;
+}
+.my-lot-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.my-lot-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #FFFFFF;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.my-lot-price {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--gold);
+  white-space: nowrap;
+}
+.my-lot-meta-line {
+  font-size: 11px;
+  color: var(--text-2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+}
+.rarity-dot-text {
+  font-weight: 800;
+}
+.lot-sold-txt {
+  color: var(--gold);
+  font-weight: 700;
+}
+.lot-exp-txt {
+  color: var(--text-3);
+}
+.lot-action-btn {
+  margin-top: 5px;
+  min-height: 36px !important;
+  padding: 6px 10px !important;
+  font-size: 12px !important;
+}
+.market-empty-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+
+.market-detail-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 10px;
+}
+.market-detail-rows.compact {
+  gap: 5px;
+  padding-top: 8px;
+}
+.market-detail-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+}
+.sell-banner-warn {
+  margin-top: 8px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: rgba(235, 106, 66, 0.12);
+  border: 1px solid rgba(235, 106, 66, 0.35);
+  color: #FFB08E;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+.sell-price-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.sell-step-btn {
+  min-width: 54px;
+  min-height: 38px;
+  border-radius: 11px;
+  border: 1.5px solid var(--border);
+  background: #1B202C;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.sell-step-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.sell-price-val {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--gold);
+}
+.sell-range {
+  width: 100%;
+  accent-color: var(--gold);
+}
+.sell-demand-line {
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+}
+.sell-dur-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+.sell-dur-pill {
+  min-height: 36px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: #12151E;
+  color: var(--text-2);
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.sell-dur-pill.active {
+  border-color: var(--gold);
+  background: rgba(229, 169, 60, 0.12);
+  color: #FFF3D2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-avatar-v2.frame-30::after {
+    animation: none;
+  }
 }

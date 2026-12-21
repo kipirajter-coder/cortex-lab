@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Cortex — Трасса ясности</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="styles.css?v=41" />
+  <link rel="stylesheet" href="styles.css?v=42" />
 </head>
 <body>
   <div id="appSplash" class="app-splash" aria-hidden="true">
@@ -80,10 +80,13 @@
         <span>Задания</span>
       </button>
       <button class="nav-btn" data-tab="profile" type="button">
-        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="8" r="3.6"/>
-          <path d="M5 20a7 7 0 0114 0"/>
-        </svg>
+        <span class="nav-icon-wrap">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="8" r="3.6"/>
+            <path d="M5 20a7 7 0 0114 0"/>
+          </svg>
+          <span class="nav-badge-dot hidden" id="navProfileDot" aria-hidden="true"></span>
+        </span>
         <span>Профиль</span>
       </button>
       <button class="nav-btn" data-tab="progress" type="button">
@@ -132,8 +135,8 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="data.js?v=41"></script>
-  <script src="generator.js?v=41"></script>
-  <script src="app.js?v=41"></script>
+  <script src="data.js?v=42"></script>
+  <script src="generator.js?v=42"></script>
+  <script src="app.js?v=42"></script>
 </body>
 </html>

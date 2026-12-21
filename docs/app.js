@@ -90,8 +90,16 @@
     sparks: 10,
     freezes: 0,
     extraProgSlots: 0,
-    unlockedArt: [],
-    equippedBanner: "",
+    artInv: {},
+    equippedBanner: null,
+    avatarFrame: "frame-1",
+    market: {
+      lots: [],
+      lastFreeRefresh: "",
+      showcaseSlot: 0,
+      showcaseSeed: 0,
+      showcaseBought: []
+    },
     dailyQuest: {
       date: "",
       lessonsToday: 0,
@@ -151,15 +159,308 @@
     }
   };
 
+  // --- Cortex 8.1: Art Rarities, Drop Tables, Inventory & Avatar Frames ---
+  const MUSEUM_PACK_COST = 70;
+  const MARKET_SLOT_MS = 2 * 60 * 60 * 1000;
+  const MARKET_MAX_LOTS = 4;
+  const MARKET_FEE_RATE = 0.10;
+
+  const ART_DROP_WEIGHTS = {
+    chapter: { common: 60, rare: 27, epic: 10.5, masterpiece: 2.5 },
+    arena:   { common: 48, rare: 32, epic: 15,   masterpiece: 5 },
+    pack:    { common: 25, rare: 43, epic: 24,   masterpiece: 8 },
+    market:  { common: 45, rare: 33, epic: 17,   masterpiece: 5 }
+  };
+
+  const AVATAR_FRAMES = [
+    { id: "frame-1",  minLevel: 1,  label: "Графит" },
+    { id: "frame-5",  minLevel: 5,  label: "Патинированная бронза" },
+    { id: "frame-10", minLevel: 10, label: "Гравюрное серебро" },
+    { id: "frame-15", minLevel: 15, label: "Музейный багет" },
+    { id: "frame-20", minLevel: 20, label: "Лавр" },
+    { id: "frame-30", minLevel: 30, label: "Обсидиан и золото" }
+  ];
+
   let state = loadLocalState();
   let seenIds = loadSeenIds();
   let currentTab = "today";
   let questsSubTab = "quests";
+  let profileSubTab = "collection";
+  let marketSubTab = "showcase";
+  let highlightArtId = "";
   let scienceFilter = "all";
   let pvtChartMode = "all";
   let galleryExpanded = false;
   let galleryHelpOpen = false;
   const _preloadedArt = new Set();
+
+  function getArtRarityMeta(artOrKey) {
+    const key = typeof artOrKey === "string"
+      ? artOrKey
+      : (artOrKey && artOrKey.rarity ? artOrKey.rarity : "common");
+    const tbl = (DATA && DATA.artRarities) || {};
+    return tbl[key] || tbl.common || { key: "common", label: "Обычная", color: "#8B95A7", basePrice: 25, order: 0 };
+  }
+
+  function artIdNum(artId) {
+    const m = /^art-(\d+)$/.exec(String(artId || ""));
+    return m ? Number(m[1]) : 0;
+  }
+
+  function normalizeArtInv(rawInv, legacyArr) {
+    const validIds = new Set(((DATA && DATA.artGallery) || []).map((a) => a.id));
+    const out = {};
+    if (rawInv && typeof rawInv === "object" && !Array.isArray(rawInv)) {
+      Object.keys(rawInv).forEach((id) => {
+        if (validIds.size && !validIds.has(id)) return;
+        const qty = Math.floor(Number(rawInv[id]) || 0);
+        if (qty >= 1) out[id] = qty;
+      });
+    } else if (Array.isArray(rawInv)) {
+      rawInv.forEach((pair) => {
+        if (!Array.isArray(pair) || pair.length < 2) return;
+        const id = `art-${Number(pair[0]) || 0}`;
+        if (validIds.size && !validIds.has(id)) return;
+        const qty = Math.floor(Number(pair[1]) || 0);
+        if (qty >= 1) out[id] = (out[id] || 0) + qty;
+      });
+    }
+    if (!Object.keys(out).length && Array.isArray(legacyArr) && legacyArr.length) {
+      legacyArr.forEach((id) => {
+        const s = String(id || "");
+        if (validIds.size && !validIds.has(s)) return;
+        if (s) out[s] = Math.max(1, out[s] || 0);
+      });
+    }
+    return out;
+  }
+
+  function getArtQtyFrom(inv, artId) {
+    return Math.max(0, Math.floor(Number(inv && inv[artId]) || 0));
+  }
+
+  function getArtQty(artId) {
+    return getArtQtyFrom(state && state.artInv, artId);
+  }
+
+  function hasArt(artId) {
+    return getArtQty(artId) >= 1;
+  }
+
+  function getOwnedArtCountFrom(inv) {
+    if (!inv || typeof inv !== "object") return 0;
+    return Object.keys(inv).reduce((acc, k) => acc + ((Number(inv[k]) || 0) >= 1 ? 1 : 0), 0);
+  }
+
+  function getOwnedArtCount() {
+    return getOwnedArtCountFrom(state && state.artInv);
+  }
+
+  function getTotalArtCopiesFrom(inv) {
+    if (!inv || typeof inv !== "object") return 0;
+    return Object.keys(inv).reduce((acc, k) => acc + Math.max(0, Math.floor(Number(inv[k]) || 0)), 0);
+  }
+
+  function addArtToInv(artId, delta) {
+    if (!artId) return 0;
+    if (!state.artInv || typeof state.artInv !== "object") state.artInv = {};
+    const prev = getArtQty(artId);
+    const next = Math.max(0, prev + Math.floor(Number(delta) || 0));
+    if (next <= 0) {
+      delete state.artInv[artId];
+      if (state.equippedBanner === artId) state.equippedBanner = null;
+    } else {
+      state.artInv[artId] = next;
+    }
+    return next;
+  }
+
+  function seededRand(seedObj) {
+    seedObj.s = (Math.imul(1664525, seedObj.s) + 1013904223) >>> 0;
+    return seedObj.s / 4294967296;
+  }
+
+  function rollArtByWeights(poolName, excludeIdsSet, rngFn) {
+    const gallery = (DATA && DATA.artGallery) || [];
+    if (!gallery.length) return null;
+    const rng = rngFn || Math.random;
+    const weights = ART_DROP_WEIGHTS[poolName] || ART_DROP_WEIGHTS.chapter;
+    const keys = ["common", "rare", "epic", "masterpiece"];
+    const totalW = keys.reduce((s, k) => s + (weights[k] || 0), 0);
+    let r = rng() * totalW;
+    let pickedKey = "common";
+    for (const k of keys) {
+      r -= (weights[k] || 0);
+      if (r <= 0) { pickedKey = k; break; }
+    }
+    let candidates = gallery.filter((a) => (a.rarity || "common") === pickedKey && (!excludeIdsSet || !excludeIdsSet.has(a.id)));
+    if (!candidates.length) {
+      candidates = gallery.filter((a) => !excludeIdsSet || !excludeIdsSet.has(a.id));
+    }
+    if (!candidates.length) candidates = gallery;
+    return candidates[Math.floor(rng() * candidates.length)] || gallery[0];
+  }
+
+  function getActiveAvatarFrameId(lvlOverride) {
+    const lvl = typeof lvlOverride === "number" ? lvlOverride : getOverallLevelInfo().level;
+    const chosen = AVATAR_FRAMES.find((f) => f.id === state.avatarFrame);
+    if (chosen && lvl >= chosen.minLevel) return chosen.id;
+    return "frame-1";
+  }
+
+  function renderAvatarFrameAccentHtml(frameId) {
+    if (frameId === "frame-10") {
+      return `<svg class="af-accent" viewBox="0 0 68 68" aria-hidden="true" fill="none" stroke="rgba(216,228,244,0.88)" stroke-width="1.8" stroke-linecap="round"><path d="M4 20A16 16 0 0 1 20 4"/><path d="M48 4A16 16 0 0 1 64 20"/><path d="M64 48A16 16 0 0 1 48 64"/><path d="M20 64A16 16 0 0 1 4 48"/></svg>`;
+    }
+    if (frameId === "frame-15") {
+      return `<svg class="af-accent" viewBox="0 0 68 68" aria-hidden="true" fill="none" stroke="rgba(229,169,60,0.9)" stroke-width="1.9" stroke-linecap="round"><path d="M3.5 22A18.5 18.5 0 0 1 22 3.5"/><path d="M46 3.5A18.5 18.5 0 0 1 64.5 22"/><path d="M64.5 46A18.5 18.5 0 0 1 46 64.5"/><path d="M22 64.5A18.5 18.5 0 0 1 3.5 46"/><circle cx="9.5" cy="9.5" r="1.5" fill="rgba(245,204,112,0.95)"/><circle cx="58.5" cy="9.5" r="1.5" fill="rgba(245,204,112,0.95)"/><circle cx="58.5" cy="58.5" r="1.5" fill="rgba(245,204,112,0.95)"/><circle cx="9.5" cy="58.5" r="1.5" fill="rgba(245,204,112,0.95)"/></svg>`;
+    }
+    if (frameId === "frame-20") {
+      return `<svg class="af-accent af-laurel" viewBox="0 0 76 76" aria-hidden="true">
+        <path d="M24 66c-9-3-16-10-18-19" fill="none" stroke="#E5A93C" stroke-width="1.4" stroke-linecap="round"/>
+        <path d="M52 66c9-3 16-10 18-19" fill="none" stroke="#E5A93C" stroke-width="1.4" stroke-linecap="round"/>
+        <ellipse cx="9" cy="54" rx="2.2" ry="4" fill="#E5A93C" transform="rotate(-32 9 54)"/>
+        <ellipse cx="14.5" cy="60.5" rx="2.2" ry="3.9" fill="#E5A93C" transform="rotate(-55 14.5 60.5)"/>
+        <ellipse cx="22.5" cy="65" rx="2" ry="3.6" fill="#E5A93C" transform="rotate(-76 22.5 65)"/>
+        <ellipse cx="67" cy="54" rx="2.2" ry="4" fill="#E5A93C" transform="rotate(32 67 54)"/>
+        <ellipse cx="61.5" cy="60.5" rx="2.2" ry="3.9" fill="#E5A93C" transform="rotate(55 61.5 60.5)"/>
+        <ellipse cx="53.5" cy="65" rx="2" ry="3.6" fill="#E5A93C" transform="rotate(76 53.5 65)"/>
+        <circle cx="38" cy="67" r="2.3" fill="#F5CA6E"/>
+      </svg>`;
+    }
+    if (frameId === "frame-30") {
+      return `<svg class="af-accent" viewBox="0 0 68 68" aria-hidden="true" fill="none"><rect x="3" y="3" width="62" height="62" rx="19" stroke="rgba(229,169,60,0.88)" stroke-width="1.3"/><path d="M4 21A17 17 0 0 1 21 4M47 4A17 17 0 0 1 64 21M64 47A17 17 0 0 1 47 64M21 64A17 17 0 0 1 4 47" stroke="rgba(255,224,142,0.95)" stroke-width="2" stroke-linecap="round"/></svg>`;
+    }
+    return "";
+  }
+
+  function normalizeMarketState(rawMk) {
+    const validIds = new Set(((DATA && DATA.artGallery) || []).map((a) => a.id));
+    const mk = rawMk && typeof rawMk === "object" ? rawMk : {};
+    const rawLots = Array.isArray(mk.lots) ? mk.lots : [];
+    const lots = rawLots.slice(0, MARKET_MAX_LOTS).map((l, idx) => {
+      if (!l || typeof l !== "object") return null;
+      const artId = String(l.artId || "");
+      if (validIds.size && !validIds.has(artId)) return null;
+      const price = Math.max(5, Math.round(Number(l.price) || 25));
+      const fee = Math.max(1, Math.ceil(price * MARKET_FEE_RATE));
+      const durHrs = l.durationHrs === 3 ? 3 : 1;
+      const createdAt = Math.max(0, Number(l.createdAt) || Date.now());
+      const expiresAt = Math.max(createdAt + 1000, Number(l.expiresAt) || (createdAt + durHrs * 3600000));
+      const buyoutAt = l.buyoutAt ? Math.max(createdAt, Number(l.buyoutAt)) : null;
+      const status = l.status === "sold" || l.status === "expired" ? l.status : "active";
+      return {
+        id: String(l.id || `lot-${createdAt}-${idx}`),
+        artId,
+        price,
+        fee,
+        payout: Math.max(1, price - fee),
+        durationHrs: durHrs,
+        createdAt,
+        expiresAt,
+        buyoutAt,
+        status
+      };
+    }).filter(Boolean);
+    return {
+      lots,
+      lastFreeRefresh: typeof mk.lastFreeRefresh === "string" ? mk.lastFreeRefresh : "",
+      showcaseSlot: Math.max(0, Number(mk.showcaseSlot) || 0),
+      showcaseSeed: Math.max(0, Number(mk.showcaseSeed) || 0),
+      showcaseBought: Array.isArray(mk.showcaseBought)
+        ? Array.from(new Set(mk.showcaseBought.map(Number).filter((x) => x >= 0 && x < 8)))
+        : []
+    };
+  }
+
+  function packCampPayload(st) {
+    const invObj = st && st.artInv && typeof st.artInv === "object" ? st.artInv : {};
+    const packedInv = Object.keys(invObj)
+      .map((id) => [artIdNum(id), Math.max(0, Math.floor(Number(invObj[id]) || 0))])
+      .filter((pair) => pair[0] > 0 && pair[1] >= 1)
+      .sort((a, b) => a[0] - b[0]);
+    const mk = normalizeMarketState(st && st.market);
+    const packedLots = mk.lots.map((l) => [
+      artIdNum(l.artId),
+      l.price,
+      l.durationHrs,
+      Math.floor(l.createdAt / 1000),
+      Math.floor(l.expiresAt / 1000),
+      l.buyoutAt ? Math.floor(l.buyoutAt / 1000) : 0,
+      l.status === "sold" ? 1 : (l.status === "expired" ? 2 : 0)
+    ]);
+    return JSON.stringify({
+      v: 2,
+      i: packedInv,
+      campaign: st.campaign || { completed: [], perfect: [], claimedChests: [] },
+      mk: {
+        l: packedLots,
+        s: [mk.showcaseSlot, mk.showcaseSeed, mk.lastFreeRefresh, mk.showcaseBought]
+      }
+    });
+  }
+
+  function unpackCampPayload(rawCamp) {
+    if (!rawCamp || typeof rawCamp !== "object") return null;
+    const out = {};
+    if (Array.isArray(rawCamp.i)) {
+      out.artInv = normalizeArtInv(rawCamp.i, null);
+    } else if (rawCamp.artInv && typeof rawCamp.artInv === "object") {
+      out.artInv = normalizeArtInv(rawCamp.artInv, null);
+    } else if (Array.isArray(rawCamp.unlockedArt)) {
+      out.unlockedArt = rawCamp.unlockedArt;
+    }
+    if (rawCamp.campaign) out.campaign = rawCamp.campaign;
+    if (rawCamp.mk && typeof rawCamp.mk === "object") {
+      const sArr = Array.isArray(rawCamp.mk.s) ? rawCamp.mk.s : [];
+      const lots = Array.isArray(rawCamp.mk.l) ? rawCamp.mk.l.map((a, idx) => {
+        if (!Array.isArray(a) || a.length < 7) return null;
+        return {
+          id: `lot-${a[3]}-${idx}`,
+          artId: `art-${Number(a[0]) || 0}`,
+          price: Number(a[1]) || 25,
+          durationHrs: Number(a[2]) === 3 ? 3 : 1,
+          createdAt: (Number(a[3]) || 0) * 1000,
+          expiresAt: (Number(a[4]) || 0) * 1000,
+          buyoutAt: Number(a[5]) > 0 ? Number(a[5]) * 1000 : null,
+          status: a[6] === 1 ? "sold" : (a[6] === 2 ? "expired" : "active")
+        };
+      }).filter(Boolean) : [];
+      out.market = normalizeMarketState({
+        lots,
+        showcaseSlot: Number(sArr[0]) || 0,
+        showcaseSeed: Number(sArr[1]) || 0,
+        lastFreeRefresh: String(sArr[2] || ""),
+        showcaseBought: Array.isArray(sArr[3]) ? sArr[3] : []
+      });
+    } else if (rawCamp.market) {
+      out.market = normalizeMarketState(rawCamp.market);
+    }
+    return out;
+  }
+
+  function hasMarketBadgeAlert() {
+    const lots = (state.market && state.market.lots) || [];
+    return lots.some((l) => l.status === "sold" || l.status === "expired");
+  }
+
+  function syncMarketLots() {
+    if (!state.market || !Array.isArray(state.market.lots)) return false;
+    const now = Date.now();
+    let changed = false;
+    state.market.lots.forEach((l) => {
+      if (l.status !== "active") return;
+      if (l.buyoutAt && now >= l.buyoutAt) {
+        l.status = "sold";
+        changed = true;
+      } else if (now >= l.expiresAt) {
+        l.status = "expired";
+        changed = true;
+      }
+    });
+    if (changed) saveState();
+    return changed;
+  }
 
   function artThumbUrl(art) {
     const src = typeof art === "string" ? art : (art && art.img ? art.img : "");
@@ -782,22 +1083,16 @@
       sparks: p.sparks !== undefined ? Math.max(0, Number(p.sparks) || 0) : DEFAULT_STATE.sparks,
       freezes: Math.max(0, Math.min(2, Number(p.freezes) || 0)),
       extraProgSlots: Math.max(0, Math.min(3, Number(p.extraProgSlots) || 0)),
-      unlockedArt: (() => {
-        const validIds = new Set(((DATA && DATA.artGallery) || []).map((a) => a.id));
-        const list = Array.isArray(p.unlockedArt)
-          ? Array.from(new Set(p.unlockedArt)).filter((id) => !validIds.size || validIds.has(id))
-          : [];
-        return list;
-      })(),
+      artInv: normalizeArtInv(p.artInv, p.unlockedArt),
       equippedBanner: (() => {
-        const validIds = new Set(((DATA && DATA.artGallery) || []).map((a) => a.id));
-        const list = Array.isArray(p.unlockedArt)
-          ? Array.from(new Set(p.unlockedArt)).filter((id) => !validIds.size || validIds.has(id))
-          : [];
-        return typeof p.equippedBanner === "string" && list.includes(p.equippedBanner)
-          ? p.equippedBanner
-          : (list[0] || "");
+        const inv = normalizeArtInv(p.artInv, p.unlockedArt);
+        if (typeof p.equippedBanner === "string" && p.equippedBanner && getArtQtyFrom(inv, p.equippedBanner) >= 1) {
+          return p.equippedBanner;
+        }
+        return null;
       })(),
+      avatarFrame: AVATAR_FRAMES.some((f) => f.id === p.avatarFrame) ? p.avatarFrame : "frame-1",
+      market: normalizeMarketState(p.market),
       dailyQuest: {
         date: dqNorm.date,
         lessonsToday: dqNorm.sessionsToday,
@@ -837,6 +1132,8 @@
   function stripForMainStorage(st) {
     const mainCopy = JSON.parse(JSON.stringify(st));
     delete mainCopy.unlockedArt;
+    delete mainCopy.artInv;
+    delete mainCopy.market;
     delete mainCopy.campaign;
     delete mainCopy.programs;
     delete mainCopy.pvtHistory;
@@ -864,12 +1161,19 @@
         if (rawCampStr) {
           try {
             const rawCamp = JSON.parse(rawCampStr);
-            if (rawCamp && typeof rawCamp === "object") {
-              if (Array.isArray(rawCamp.unlockedArt)) parsed.unlockedArt = rawCamp.unlockedArt;
-              if (rawCamp.campaign) parsed.campaign = rawCamp.campaign;
+            const campData = unpackCampPayload(rawCamp);
+            if (campData) {
+              if (campData.artInv) parsed.artInv = campData.artInv;
+              if (Array.isArray(campData.unlockedArt)) {
+                parsed.unlockedArt = campData.unlockedArt;
+                needMigrate = true;
+              }
+              if (campData.campaign) parsed.campaign = campData.campaign;
+              if (campData.market) parsed.market = campData.market;
             }
+            if (rawCamp && rawCamp.v !== 2) needMigrate = true;
           } catch (_) {}
-        } else if (Array.isArray(parsed.unlockedArt) || parsed.campaign) {
+        } else if (Array.isArray(parsed.unlockedArt) || parsed.artInv || parsed.campaign) {
           needMigrate = true;
         }
 
@@ -907,16 +1211,11 @@
         }
 
         const merged = mergeState(parsed);
-        const rawArtLen = Array.isArray(parsed && parsed.unlockedArt) ? parsed.unlockedArt.length : 0;
-        const rawBanner = typeof (parsed && parsed.equippedBanner) === "string" ? parsed.equippedBanner : "";
-        if (needMigrate || merged.unlockedArt.length !== rawArtLen || merged.equippedBanner !== rawBanner) {
+        const rawBanner = parsed && typeof parsed.equippedBanner === "string" && parsed.equippedBanner ? parsed.equippedBanner : null;
+        if (needMigrate || merged.equippedBanner !== rawBanner) {
           const mainCopy = stripForMainStorage(merged);
-          const campCopy = {
-            unlockedArt: Array.isArray(merged.unlockedArt) ? merged.unlockedArt : [],
-            campaign: merged.campaign || { completed: [], perfect: [], claimedChests: [] }
-          };
           localStorage.setItem(STORAGE_KEY, JSON.stringify(mainCopy));
-          localStorage.setItem(CAMP_KEY, JSON.stringify(campCopy));
+          localStorage.setItem(CAMP_KEY, packCampPayload(merged));
           localStorage.setItem(LAB_KEY, buildFittedLabPayload(merged));
         }
         return merged;
@@ -957,12 +1256,8 @@
     try {
       syncLegacyDailyQuestAlias();
       const mainCopy = stripForMainStorage(state);
-      const campCopy = {
-        unlockedArt: Array.isArray(state.unlockedArt) ? state.unlockedArt : [],
-        campaign: state.campaign || { completed: [], perfect: [], claimedChests: [] }
-      };
       const mainStr = JSON.stringify(mainCopy);
-      const campStr = JSON.stringify(campCopy);
+      const campStr = packCampPayload(state);
       const labStr = buildFittedLabPayload(state);
 
       localStorage.setItem(STORAGE_KEY, mainStr);
@@ -971,7 +1266,12 @@
 
       if (!skipCloud && hasCloudStorage()) {
         tg.CloudStorage.setItem(STORAGE_KEY, mainStr);
-        const hasCampData = campCopy.unlockedArt.length || campCopy.campaign.completed.length || campCopy.campaign.perfect.length || campCopy.campaign.claimedChests.length;
+        const camp = state.campaign || { completed: [], perfect: [], claimedChests: [] };
+        const hasCampData =
+          getOwnedArtCount() > 0 ||
+          (state.market && state.market.lots && state.market.lots.length > 0) ||
+          (state.market && state.market.showcaseSlot > 0) ||
+          camp.completed.length || camp.perfect.length || camp.claimedChests.length;
         if (hasCampData) {
           tg.CloudStorage.setItem(CAMP_KEY, campStr);
         } else if (tg.CloudStorage.removeItem) {
@@ -1004,10 +1304,12 @@
             try {
               const rawMain = JSON.parse(val);
               if (!campErr && campVal) {
-                const rawCamp = JSON.parse(campVal);
-                if (rawCamp && typeof rawCamp === "object") {
-                  if (Array.isArray(rawCamp.unlockedArt)) rawMain.unlockedArt = rawCamp.unlockedArt;
-                  if (rawCamp.campaign) rawMain.campaign = rawCamp.campaign;
+                const campData = unpackCampPayload(JSON.parse(campVal));
+                if (campData) {
+                  if (campData.artInv) rawMain.artInv = campData.artInv;
+                  if (Array.isArray(campData.unlockedArt)) rawMain.unlockedArt = campData.unlockedArt;
+                  if (campData.campaign) rawMain.campaign = campData.campaign;
+                  if (campData.market) rawMain.market = campData.market;
                 }
               }
               if (!labErr && labVal) {
@@ -1031,7 +1333,8 @@
                 totalXp(cloud) > totalXp(state) ||
                 cloud.campaign.completed.length > state.campaign.completed.length ||
                 cloud.streak > state.streak ||
-                cloud.unlockedArt.length > state.unlockedArt.length ||
+                getOwnedArtCountFrom(cloud.artInv) > getOwnedArtCount() ||
+                getTotalArtCopiesFrom(cloud.artInv) > getTotalArtCopiesFrom(state.artInv) ||
                 (cloud.programs && cloud.programs.length > (state.programs ? state.programs.length : 0)) ||
                 (!state.onboarded && cloud.onboarded);
               if (cloudBetter) {
@@ -1363,7 +1666,7 @@
   function pickRandomGalleryArt() {
     const gallery = DATA.artGallery || [];
     if (!gallery.length) return { id: "art-1", img: "" };
-    const unlocked = gallery.filter((a) => (state.unlockedArt || []).includes(a.id));
+    const unlocked = gallery.filter((a) => hasArt(a.id));
     const pool = unlocked.length ? unlocked : [gallery[0]];
     return pool[Math.floor(Math.random() * pool.length)];
   }
@@ -1846,6 +2149,10 @@
     if (qDot) {
       qDot.classList.toggle("hidden", !hasQuestsBadgeAlert());
     }
+    const pDot = document.getElementById("navProfileDot");
+    if (pDot) {
+      pDot.classList.toggle("hidden", !hasMarketBadgeAlert());
+    }
 
     const modalSound = document.getElementById("btnModalSound");
     if (modalSound) {
@@ -2237,6 +2544,19 @@
           el.textContent = formatMidnightCountdown();
         }, 30000);
       }
+    } else if (currentTab === "profile" && profileSubTab === "market" && state.onboarded) {
+      questCountdownInterval = setInterval(() => {
+        const sEl = document.getElementById("marketTimerVal");
+        if (sEl) sEl.textContent = formatMarketSlotCountdown();
+        document.querySelectorAll("[data-lot-exp]").forEach((el) => {
+          const exp = Number(el.getAttribute("data-lot-exp")) || 0;
+          el.textContent = formatLotCountdown(exp);
+        });
+        if (syncMarketLots()) {
+          renderTopbar();
+          render();
+        }
+      }, 30000);
     }
 
     if (currentTab === "today" && state.onboarded) {
@@ -2753,11 +3073,7 @@
     const c = state.streakContract;
     const todayDone = state.lastDailyDate === todayKey();
     const galleryLen = (DATA.artGallery || []).length;
-    const allArtUnlocked = state.unlockedArt.length >= galleryLen;
-    if (sum.chestReady && !allArtUnlocked) {
-      const nextLocked = (DATA.artGallery || []).find((a) => !state.unlockedArt.includes(a.id));
-      if (nextLocked) preloadArtImage(nextLocked.img);
-    }
+    const allArtUnlocked = getOwnedArtCount() >= galleryLen;
 
     const ym = currentMonthKey();
     const monthMeta = formatMedalMeta(ym);
@@ -2941,24 +3257,304 @@
     `;
   }
 
-  function renderProfileTab() {
+  function ensureMarketShowcase() {
+    if (!state.market || typeof state.market !== "object") {
+      state.market = normalizeMarketState({});
+    }
+    const curSlot = Math.floor(Date.now() / MARKET_SLOT_MS);
+    if (state.market.showcaseSlot !== curSlot || !state.market.showcaseSeed) {
+      state.market.showcaseSlot = curSlot;
+      state.market.showcaseSeed = ((curSlot * 2654435761) ^ 0x5f3759df) >>> 0 || 1;
+      state.market.showcaseBought = [];
+      saveState();
+    }
+    return state.market;
+  }
+
+  function buildMarketShowcaseLots() {
+    const mk = ensureMarketShowcase();
+    const rngObj = { s: mk.showcaseSeed || 1 };
+    const rng = () => seededRand(rngObj);
+    const used = new Set();
+    const boughtSet = new Set(mk.showcaseBought || []);
+    const out = [];
+    for (let i = 0; i < 8; i++) {
+      const art = rollArtByWeights("market", used, rng);
+      if (!art) break;
+      used.add(art.id);
+      const rm = getArtRarityMeta(art);
+      const mult = 0.75 + rng() * 0.55;
+      const rawPrice = rm.basePrice * mult;
+      const price = Math.max(10, Math.round(rawPrice / 5) * 5);
+      out.push({
+        slotIdx: i,
+        art,
+        rm,
+        price,
+        basePrice: rm.basePrice,
+        bought: boughtSet.has(i)
+      });
+    }
+    return out;
+  }
+
+  function formatMarketSlotCountdown() {
+    const nextMs = (Math.floor(Date.now() / MARKET_SLOT_MS) + 1) * MARKET_SLOT_MS;
+    const remSec = Math.max(0, Math.floor((nextMs - Date.now()) / 1000));
+    const h = Math.floor(remSec / 3600);
+    const m = Math.floor((remSec % 3600) / 60);
+    return `${String(h).padStart(2, "0")} ч ${String(m).padStart(2, "0")} м`;
+  }
+
+  function formatLotCountdown(expiresAt) {
+    const remSec = Math.max(0, Math.floor((expiresAt - Date.now()) / 1000));
+    if (remSec <= 0) return "меньше 1 м";
+    const h = Math.floor(remSec / 3600);
+    const m = Math.ceil((remSec % 3600) / 60);
+    if (h > 0) return `${h} ч ${m} м`;
+    return `${m} м`;
+  }
+
+  function calcMarketFee(price) {
+    return Math.max(1, Math.ceil(price * MARKET_FEE_RATE));
+  }
+
+  function getMarketDemandMeta(ratio) {
+    if (ratio <= 0.85) {
+      return { label: "Высокий спрос · уйдёт быстро", color: "var(--ok)", prob: 0.95, tMin: 0.10, tMax: 0.35 };
+    }
+    if (ratio <= 1.05) {
+      return { label: "Рыночная цена · хороший шанс", color: "var(--gold)", prob: 0.80, tMin: 0.25, tMax: 0.75 };
+    }
+    if (ratio <= 1.25) {
+      return { label: "Выше рынка · продаётся редко", color: "#EB8A42", prob: 0.40, tMin: 0.55, tMax: 0.95 };
+    }
+    return { label: "Очень дорого · почти не берут", color: "var(--err)", prob: 0.10, tMin: 0.75, tMax: 0.98 };
+  }
+
+  function renderMarketPaneHtml() {
+    syncMarketLots();
+    const mk = ensureMarketShowcase();
     const gallery = DATA.artGallery || [];
-    const unlockedCount = state.unlockedArt.length;
+    const lotAlert = hasMarketBadgeAlert();
+    const lots = mk.lots || [];
+    const freeRefreshAvail = mk.lastFreeRefresh !== todayKey();
+    const canBuyPack = (state.sparks || 0) >= MUSEUM_PACK_COST;
+
+    let bodyHtml = "";
+    if (marketSubTab === "showcase") {
+      const showcase = buildMarketShowcaseLots();
+      bodyHtml = `
+        <section class="market-pack-card">
+          <div class="market-pack-info">
+            <div class="market-pack-title">Музейный пак</div>
+            <div class="market-pack-sub">Повышенный шанс: Редкая 43% · Эпик 24% · Шедевр 8%</div>
+          </div>
+          <button type="button" class="btn-primary market-pack-btn ${canBuyPack ? "" : "muted-btn"}" id="btnBuyMuseumPack" ${canBuyPack ? "" : "disabled"}>
+            Открыть · ${MUSEUM_PACK_COST} ✦
+          </button>
+        </section>
+
+        <section class="card">
+          <div class="market-showcase-head">
+            <div class="market-showcase-title-wrap">
+              <span class="market-kicker">ВИТРИНА</span>
+              <span class="market-timer">Обновление: <strong id="marketTimerVal">${formatMarketSlotCountdown()}</strong></span>
+            </div>
+            <button type="button" class="market-refresh-btn ${freeRefreshAvail ? "" : "is-used"}" id="btnMarketRefresh" ${freeRefreshAvail ? "" : "disabled"}>
+              ${freeRefreshAvail ? "↻ Обновить" : "Обновлено сегодня"}
+            </button>
+          </div>
+          <div class="market-grid">
+            ${showcase.map((item) => {
+              const ownedQty = getArtQty(item.art.id);
+              const isHighlighted = highlightArtId && highlightArtId === item.art.id;
+              return `
+                <button type="button" class="market-lot-card rarity-tile art-img-wrap is-loading ${item.bought ? "is-bought" : ""} ${isHighlighted ? "is-highlighted" : ""}" style="--rc:${item.rm.color};" data-buy-slot="${item.slotIdx}" ${item.bought ? "disabled" : ""}>
+                  <div class="market-lot-media">
+                    <img class="art-fade-img" src="${artThumbUrl(item.art)}" data-fallback-src="${item.art.img}" alt="${escapeHtml(item.art.title)}" loading="lazy" decoding="async" />
+                    <span class="art-rarity-strip" style="background:${item.rm.color};" aria-hidden="true"></span>
+                    ${ownedQty > 0 ? `<span class="market-owned-tag">×${ownedQty}</span>` : ""}
+                  </div>
+                  <div class="market-lot-meta">
+                    <span class="market-lot-title">${escapeHtml(item.art.title)}</span>
+                    <span class="market-lot-price ${item.bought ? "bought" : ""}">${item.bought ? "Куплено ✓" : `${item.price} ✦`}</span>
+                  </div>
+                </button>
+              `;
+            }).join("")}
+          </div>
+        </section>
+      `;
+    } else if (marketSubTab === "lots") {
+      bodyHtml = `
+        <section class="card">
+          <div class="section-head" style="margin-top:0;margin-bottom:10px;">
+            <h3 class="section-title">Мои лоты</h3>
+            <span class="section-meta">${lots.length} / ${MARKET_MAX_LOTS}</span>
+          </div>
+          ${lots.length ? `
+            <div class="my-lots-list">
+              ${lots.map((lot) => {
+                const art = gallery.find((a) => a.id === lot.artId);
+                if (!art) return "";
+                const rm = getArtRarityMeta(art);
+                const statusClass = lot.status === "sold" ? "is-sold" : (lot.status === "expired" ? "is-expired" : "is-active");
+                return `
+                  <div class="my-lot-row ${statusClass}" style="--rc:${rm.color};">
+                    <div class="my-lot-thumb art-img-wrap is-loading">
+                      <img class="art-fade-img" src="${artThumbUrl(art)}" data-fallback-src="${art.img}" alt="${escapeHtml(art.title)}" loading="lazy" decoding="async" />
+                    </div>
+                    <div class="my-lot-info">
+                      <div class="my-lot-head">
+                        <span class="my-lot-title">${escapeHtml(art.title)}</span>
+                        <span class="my-lot-price">${lot.price} ✦</span>
+                      </div>
+                      <div class="my-lot-meta-line">
+                        <span class="rarity-dot-text" style="color:${rm.color};">${rm.label}</span>
+                        ${lot.status === "active"
+                          ? `<span class="lot-status-txt">На торгах · осталось <strong data-lot-exp="${lot.expiresAt}">${formatLotCountdown(lot.expiresAt)}</strong></span>`
+                          : (lot.status === "sold"
+                              ? `<span class="lot-sold-txt">Куплено коллекционером ✓</span>`
+                              : `<span class="lot-exp-txt">Срок вышел · не куплено</span>`)}
+                      </div>
+                      ${lot.status === "sold" ? `
+                        <button type="button" class="btn-primary lot-action-btn" data-claim-lot="${escapeHtml(lot.id)}">Забрать +${lot.payout} ✦</button>
+                      ` : (lot.status === "expired" ? `
+                        <button type="button" class="btn-secondary lot-action-btn" data-return-lot="${escapeHtml(lot.id)}">Вернуть в коллекцию</button>
+                      ` : "")}
+                    </div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          ` : `
+            <p class="market-empty-note">Активных лотов пока нет. Выставь картину во вкладке «Продать» — коллекционеры раскупают выгодные предложения.</p>
+          `}
+        </section>
+      `;
+    } else {
+      const rarityRank = (a) => getArtRarityMeta(a).order;
+      const ownedArts = gallery
+        .filter((a) => hasArt(a.id))
+        .sort((a, b) => rarityRank(b) - rarityRank(a));
+      bodyHtml = `
+        <section class="card">
+          <div class="section-head" style="margin-top:0;margin-bottom:10px;">
+            <h3 class="section-title">Выбери картину для продажи</h3>
+            <span class="section-meta">${lots.length} / ${MARKET_MAX_LOTS} слотов</span>
+          </div>
+          ${ownedArts.length ? `
+            <div class="gallery-grid">
+              ${ownedArts.map((art) => {
+                const qty = getArtQty(art.id);
+                const rm = getArtRarityMeta(art);
+                const isBanner = state.equippedBanner === art.id;
+                return `
+                  <button type="button" class="art-tile rarity-tile art-img-wrap is-loading ${isBanner ? "equipped" : ""}" style="--rc:${rm.color};" data-sell-art="${art.id}">
+                    <img class="art-fade-img" src="${artThumbUrl(art)}" data-fallback-src="${art.img}" alt="${escapeHtml(art.title)}" loading="lazy" decoding="async" />
+                    ${isBanner ? `<span class="art-equipped-badge">БАННЕР</span>` : ""}
+                    ${qty > 1 ? `<span class="art-qty-badge">×${qty}</span>` : ""}
+                    <span class="art-rarity-strip" style="background:${rm.color};" aria-hidden="true"></span>
+                    <span class="art-tile-cap">${escapeHtml(art.title)}</span>
+                  </button>
+                `;
+              }).join("")}
+            </div>
+          ` : `
+            <p class="market-empty-note">У тебя пока нет картин для продажи.</p>
+          `}
+        </section>
+      `;
+    }
+
+    return `
+      <div class="market-sub-nav" role="tablist" aria-label="Раздел рынка">
+        <button type="button" class="market-sub-btn ${marketSubTab === "showcase" ? "active" : ""}" data-msub="showcase" role="tab" aria-selected="${marketSubTab === "showcase"}">Витрина</button>
+        <button type="button" class="market-sub-btn ${marketSubTab === "lots" ? "active" : ""}" data-msub="lots" role="tab" aria-selected="${marketSubTab === "lots"}">
+          Мои лоты${lots.length ? ` (${lots.length})` : ""}${lotAlert ? `<span class="q-seg-dot" aria-hidden="true"></span>` : ""}
+        </button>
+        <button type="button" class="market-sub-btn ${marketSubTab === "sell" ? "active" : ""}" data-msub="sell" role="tab" aria-selected="${marketSubTab === "sell"}">Продать</button>
+      </div>
+      ${bodyHtml}
+    `;
+  }
+
+  function renderProfileTab() {
+    syncMarketLots();
+    const gallery = DATA.artGallery || [];
+    const unlockedCount = getOwnedArtCount();
     const ov = getOverallLevelInfo();
     const user = getTelegramUserProfile();
-    const bannerArt = state.equippedBanner ? gallery.find((a) => a.id === state.equippedBanner) : null;
+    const activeFrameId = getActiveAvatarFrameId(ov.level);
+    const bannerArt = state.equippedBanner && hasArt(state.equippedBanner)
+      ? gallery.find((a) => a.id === state.equippedBanner)
+      : null;
     const medalsCount = (state.medals || []).length;
+    const marketAlert = hasMarketBadgeAlert();
 
-    const unlockedList = gallery.filter((art) => state.unlockedArt.includes(art.id));
-    const lockedList = gallery.filter((art) => !state.unlockedArt.includes(art.id));
+    const rarityRank = (art) => getArtRarityMeta(art).order;
+    const unlockedList = gallery
+      .filter((art) => hasArt(art.id))
+      .sort((a, b) => rarityRank(b) - rarityRank(a));
+    const lockedList = gallery
+      .filter((art) => !hasArt(art.id))
+      .sort((a, b) => rarityRank(b) - rarityRank(a));
     const lockedAllCount = lockedList.length;
     const targetLocked = unlockedCount % 2 === 0 ? 4 : 3;
     const visibleGallery = galleryExpanded
       ? unlockedList.concat(lockedList)
       : unlockedList.concat(lockedList.slice(0, targetLocked));
 
+    const collectionPaneHtml = `
+      <section class="card">
+        <div class="section-head gallery-head-row">
+          <div class="gallery-title-group">
+            <h3 class="section-title">Галерея коллекции</h3>
+            <button type="button" class="gallery-help-btn ${galleryHelpOpen ? "active" : ""}" id="btnGalleryHelp" aria-label="Как открывать картины" aria-expanded="${galleryHelpOpen}">?</button>
+          </div>
+          <span class="section-meta">${unlockedCount} / ${gallery.length}</span>
+        </div>
+        ${galleryHelpOpen ? `
+          <p class="gallery-help-note">Картины бывают 4 редкостей (Обычная, Редкая, Эпическая, Шедевр). Выпадают в сундуках, Музейном паке и продаются на Рынке. Дубликаты ×2+ можно выгодно продать.</p>
+        ` : ""}
+        <div class="gallery-grid">
+          ${visibleGallery.map((art) => {
+            const qty = getArtQty(art.id);
+            const has = qty >= 1;
+            const rm = getArtRarityMeta(art);
+            const isEquipped = has && state.equippedBanner === art.id;
+            if (!has) {
+              return `
+                <button type="button" class="art-tile locked rarity-tile" style="--rc:${rm.color};" data-locked-art="${art.id}">
+                  <span class="art-rarity-dot" style="background:${rm.color};" aria-hidden="true"></span>
+                  ${nodeIconSvg("lock")}
+                  <span class="art-locked-title">${escapeHtml(art.title)}</span>
+                  <span class="art-rarity-lbl" style="color:${rm.color};">${rm.label}</span>
+                </button>
+              `;
+            }
+            return `
+              <button type="button" class="art-tile rarity-tile art-img-wrap is-loading ${isEquipped ? "equipped" : ""}" style="--rc:${rm.color};" data-art="${art.id}">
+                <img class="art-fade-img" src="${artThumbUrl(art)}" data-fallback-src="${art.img}" alt="${escapeHtml(art.title)}" loading="lazy" decoding="async" />
+                ${isEquipped ? `<span class="art-equipped-badge">БАННЕР</span>` : ""}
+                ${qty > 1 ? `<span class="art-qty-badge">×${qty}</span>` : ""}
+                <span class="art-rarity-strip" style="background:${rm.color};" aria-hidden="true"></span>
+                <span class="art-tile-cap">${escapeHtml(art.title)}</span>
+              </button>
+            `;
+          }).join("")}
+        </div>
+        ${lockedAllCount > targetLocked ? `
+          <button type="button" class="btn-secondary" id="btnToggleGallery" style="margin-top:10px;">
+            ${galleryExpanded ? "Свернуть" : `Показать всю коллекцию (${gallery.length})`}
+          </button>
+        ` : ""}
+      </section>
+    `;
+
     return `
-      <section class="profile-hero ${bannerArt ? "has-banner" : ""}">
+      <section class="profile-hero ${bannerArt ? "has-banner" : "no-banner"}">
         <div class="profile-banner-layer ${bannerArt ? "art-img-wrap is-loading" : "is-empty"}">
           ${bannerArt ? `<img class="profile-banner-img art-fade-img" src="${bannerArt.img}" alt="${escapeHtml(bannerArt.title)}" decoding="async" fetchpriority="high" />` : ""}
           <div class="profile-banner-fade" aria-hidden="true"></div>
@@ -2981,11 +3577,15 @@
 
         <div class="profile-id-panel">
           <div class="profile-id-top">
-            <div class="profile-avatar-v2">
+            <button type="button" class="profile-avatar-v2 profile-avatar-btn ${activeFrameId}" id="btnAvatarFrame" aria-label="Сменить рамку профиля" title="Рамки профиля">
               ${user.photoUrl
                 ? `<img class="profile-avatar-img" src="${escapeHtml(user.photoUrl)}" alt="${escapeHtml(user.name)}" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='grid';" /><span class="profile-avatar-fallback" style="display:none;">${escapeHtml(user.initial)}</span>`
                 : `<span class="profile-avatar-fallback">${escapeHtml(user.initial)}</span>`}
-            </div>
+              ${renderAvatarFrameAccentHtml(activeFrameId)}
+              <span class="profile-avatar-hint" aria-hidden="true">
+                <svg viewBox="0 0 16 16" width="9" height="9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3"/></svg>
+              </span>
+            </button>
             <div class="profile-id-info">
               <div class="profile-name-row">
                 <span class="profile-name-v2">${escapeHtml(user.name)}</span>
@@ -2996,7 +3596,7 @@
                   </button>
                 ` : ""}
               </div>
-              <div class="profile-sub-banner">${bannerArt ? escapeHtml(bannerArt.title) : "Без баннера"}</div>
+              <div class="profile-sub-banner ${bannerArt ? "" : "is-muted"}">${bannerArt ? escapeHtml(bannerArt.title) : "Баннер не выбран"}</div>
             </div>
           </div>
 
@@ -3024,55 +3624,21 @@
         </div>
       </section>
 
-      <section class="card">
-        <div class="section-head gallery-head-row">
-          <div class="gallery-title-group">
-            <h3 class="section-title">Галерея коллекции</h3>
-            <button type="button" class="gallery-help-btn ${galleryHelpOpen ? "active" : ""}" id="btnGalleryHelp" aria-label="Как открывать картины" aria-expanded="${galleryHelpOpen}">?</button>
-          </div>
-          <span class="section-meta">${unlockedCount} / ${gallery.length}</span>
-        </div>
-        ${galleryHelpOpen ? `
-          <p class="gallery-help-note">Картины открываются в сундуках глав, в Сундуке дня за 3/3 квестов или досрочно за Искры ✦.</p>
-        ` : ""}
-        <div class="gallery-grid">
-          ${visibleGallery.map((art) => {
-            const idx = gallery.findIndex((g) => g.id === art.id);
-            const has = state.unlockedArt.includes(art.id);
-            const isEquipped = has && state.equippedBanner === art.id;
-            if (!has) {
-              const label = idx < 8 ? `Глава ${idx + 1} · Сундук` : `Арена #${idx - 7}`;
-              const cost = getArtUnlockCost(idx);
-              return `
-                <button type="button" class="art-tile locked" data-locked-art="${art.id}">
-                  ${nodeIconSvg("lock")}
-                  <span>${label}</span>
-                  <span class="art-unlock-cost">✦ ${cost}</span>
-                </button>
-              `;
-            }
-            return `
-              <button type="button" class="art-tile art-img-wrap is-loading ${isEquipped ? "equipped" : ""}" data-art="${art.id}">
-                <img class="art-fade-img" src="${artThumbUrl(art)}" data-fallback-src="${art.img}" alt="${escapeHtml(art.title)}" loading="lazy" decoding="async" />
-                ${isEquipped ? `<span class="art-equipped-badge">БАННЕР</span>` : ""}
-                <span class="art-tile-cap">${art.title}</span>
-              </button>
-            `;
-          }).join("")}
-        </div>
-        ${lockedAllCount > targetLocked ? `
-          <button type="button" class="btn-secondary" id="btnToggleGallery" style="margin-top:10px;">
-            ${galleryExpanded ? "Свернуть" : `Показать всю коллекцию (${gallery.length})`}
-          </button>
-        ` : ""}
-      </section>
+      <div class="q-seg-switch" role="tablist" aria-label="Раздел профиля">
+        <button type="button" class="q-seg-btn ${profileSubTab === "collection" ? "active" : ""}" data-psub="collection" role="tab" aria-selected="${profileSubTab === "collection"}">Коллекция</button>
+        <button type="button" class="q-seg-btn ${profileSubTab === "market" ? "active" : ""}" data-psub="market" role="tab" aria-selected="${profileSubTab === "market"}">
+          Рынок${marketAlert ? `<span class="q-seg-dot" aria-hidden="true"></span>` : ""}
+        </button>
+      </div>
+
+      ${profileSubTab === "market" ? renderMarketPaneHtml() : collectionPaneHtml}
     `;
   }
 
   function renderProgressTab() {
     const notes = DATA.scienceNotes.filter((n) => scienceFilter === "all" || n.category === scienceFilter);
     const gallery = DATA.artGallery || [];
-    const unlockedCount = state.unlockedArt.length;
+    const unlockedCount = getOwnedArtCount();
     const freezeCost = 30;
     const slotCost = 50;
     const maxProgs = getMaxPrograms();
@@ -3555,12 +4121,143 @@
       tile.onclick = () => {
         const id = tile.getAttribute("data-locked-art");
         const gallery = DATA.artGallery || [];
-        const idx = gallery.findIndex((a) => a.id === id);
-        if (idx >= 0) {
+        const art = gallery.find((a) => a.id === id);
+        if (art) {
           sfx("tap");
           haptic("light");
-          openLockedArtUnlockModal(gallery[idx], idx);
+          openLockedArtUnlockModal(art);
         }
+      };
+    });
+
+    const avatarFrameBtn = document.getElementById("btnAvatarFrame");
+    if (avatarFrameBtn) {
+      avatarFrameBtn.onclick = () => {
+        sfx("tap");
+        haptic("light");
+        openAvatarFramesModal();
+      };
+    }
+
+    document.querySelectorAll("[data-psub]").forEach((btn) => {
+      btn.onclick = () => {
+        const sub = btn.getAttribute("data-psub");
+        if (sub === "collection" || sub === "market") {
+          sfx("tap");
+          haptic("light");
+          profileSubTab = sub;
+          if (sub === "market") highlightArtId = "";
+          render();
+        }
+      };
+    });
+
+    document.querySelectorAll("[data-msub]").forEach((btn) => {
+      btn.onclick = () => {
+        const sub = btn.getAttribute("data-msub");
+        if (sub === "showcase" || sub === "lots" || sub === "sell") {
+          sfx("tap");
+          haptic("light");
+          marketSubTab = sub;
+          highlightArtId = "";
+          render();
+        }
+      };
+    });
+
+    const buyPackBtn = document.getElementById("btnBuyMuseumPack");
+    if (buyPackBtn) {
+      buyPackBtn.onclick = () => {
+        if ((state.sparks || 0) < MUSEUM_PACK_COST) {
+          showToast(`Не хватает ${MUSEUM_PACK_COST - (state.sparks || 0)} ✦`);
+          return;
+        }
+        state.sparks -= MUSEUM_PACK_COST;
+        saveState();
+        renderTopbar();
+        sfx("tap");
+        haptic("medium");
+        launchChestModal("pack", 0);
+      };
+    }
+
+    const refreshMktBtn = document.getElementById("btnMarketRefresh");
+    if (refreshMktBtn) {
+      refreshMktBtn.onclick = () => {
+        const mk = ensureMarketShowcase();
+        const today = todayKey();
+        if (mk.lastFreeRefresh === today) {
+          showToast("Бесплатное обновление уже использовано сегодня");
+          return;
+        }
+        mk.lastFreeRefresh = today;
+        mk.showcaseSeed = ((mk.showcaseSeed * 1664525) + 1013904223 + (Date.now() & 0xffff)) >>> 0 || 7;
+        mk.showcaseBought = [];
+        highlightArtId = "";
+        saveState();
+        sfx("tap");
+        haptic("light");
+        showToast("Витрина обновлена!");
+        render();
+      };
+    }
+
+    document.querySelectorAll("[data-buy-slot]").forEach((card) => {
+      card.onclick = () => {
+        const slotIdx = Number(card.getAttribute("data-buy-slot"));
+        const list = buildMarketShowcaseLots();
+        const item = list.find((x) => x.slotIdx === slotIdx);
+        if (item && !item.bought) {
+          sfx("tap");
+          haptic("light");
+          openMarketBuyModal(item);
+        }
+      };
+    });
+
+    document.querySelectorAll("[data-sell-art]").forEach((card) => {
+      card.onclick = () => {
+        const artId = card.getAttribute("data-sell-art");
+        const art = (DATA.artGallery || []).find((a) => a.id === artId);
+        if (art && hasArt(art.id)) {
+          sfx("tap");
+          haptic("light");
+          openMarketSellModal(art);
+        }
+      };
+    });
+
+    document.querySelectorAll("[data-claim-lot]").forEach((btn) => {
+      btn.onclick = () => {
+        const lotId = btn.getAttribute("data-claim-lot");
+        const lots = (state.market && state.market.lots) || [];
+        const idx = lots.findIndex((l) => l.id === lotId && l.status === "sold");
+        if (idx < 0) return;
+        const lot = lots[idx];
+        state.sparks = (state.sparks || 0) + lot.payout;
+        lots.splice(idx, 1);
+        saveState();
+        sfx("win");
+        haptic("success");
+        showToast(`Получено +${lot.payout} ✦`);
+        render();
+      };
+    });
+
+    document.querySelectorAll("[data-return-lot]").forEach((btn) => {
+      btn.onclick = () => {
+        const lotId = btn.getAttribute("data-return-lot");
+        const lots = (state.market && state.market.lots) || [];
+        const idx = lots.findIndex((l) => l.id === lotId && l.status === "expired");
+        if (idx < 0) return;
+        const lot = lots[idx];
+        addArtToInv(lot.artId, 1);
+        lots.splice(idx, 1);
+        saveState();
+        sfx("tap");
+        haptic("light");
+        showToast("Картина возвращена в коллекцию");
+        render();
       };
     });
 
@@ -5361,9 +6058,7 @@
     const ctx = canvas.getContext("2d");
 
     const gallery = DATA.artGallery || [];
-    const myArt = (state.equippedBanner && gallery.find((a) => a.id === state.equippedBanner))
-      || gallery.find((a) => a.id === "art-1")
-      || gallery[0];
+    const myArt = state.equippedBanner ? gallery.find((a) => a.id === state.equippedBanner) : null;
     const oppArt = opts && opts.opp && opts.opp.bannerId
       ? gallery.find((a) => a.id === opts.opp.bannerId)
       : null;
@@ -5397,7 +6092,10 @@
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, 470);
     } else {
-      ctx.fillStyle = "#181C26";
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, 465);
+      bgGrad.addColorStop(0, "#161A24");
+      bgGrad.addColorStop(1, "#11141C");
+      ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, W, 465);
     }
 
@@ -6228,7 +6926,7 @@
 
     openModal("КОНСТРУКТОР", existing ? "Настроить программу" : "Новая программа", false);
     const gallery = DATA.artGallery || [];
-    const unlockedCovers = gallery.filter((a) => (state.unlockedArt || []).includes(a.id));
+    const unlockedCovers = gallery.filter((a) => hasArt(a.id));
     const availableCovers = unlockedCovers.length ? unlockedCovers : gallery.slice(0, 1);
     if (!availableCovers.some((a) => a.id === draft.artId)) {
       draft.artId = availableCovers[0].id;
@@ -7243,21 +7941,26 @@
   function launchChestModal(mode, chNum) {
     ensureDailyQuest();
     const isDaily = mode === "daily";
+    const isPack = mode === "pack";
     const chestKey = `ch${chNum}`;
-    const alreadyDone = isDaily ? state.dailyQuests.chestClaimed : state.campaign.claimedChests.includes(chestKey);
+    const alreadyDone = isPack
+      ? false
+      : (isDaily ? state.dailyQuests.chestClaimed : state.campaign.claimedChests.includes(chestKey));
     if (isDaily && !alreadyDone && getDailyQuestsSummary().doneCount < 3) {
       showToast("Выполни все 3 квеста дня, чтобы открыть сундук");
       return;
     }
-    const title = isDaily ? "Сундук дня" : (chNum <= 8 ? `Сундук Главы ${chNum}` : `Сундук Арены #${chNum - 8}`);
-    openModal("НАГРАДА", title, false);
+    const title = isPack
+      ? "Музейный пак"
+      : (isDaily ? "Сундук дня" : (chNum <= 8 ? `Сундук Главы ${chNum}` : `Сундук Арены #${chNum - 8}`));
+    openModal(isPack ? "МУЗЕЙНЫЙ ПАК" : "НАГРАДА", title, false);
 
     if (alreadyDone) {
       const pane = setModalScene(`
         <div class="hero-card">
           <div class="hero-tag">СУНДУК УЖЕ ОТКРЫТ</div>
           <h3 class="hero-title">Награда уже в коллекции</h3>
-          <p class="hero-lead">Все открытые картины можно посмотреть в разделе «Профиль → Галерея».</p>
+          <p class="hero-lead">Все открытые картины можно посмотреть в разделе «Профиль → Коллекция».</p>
         </div>
         <button class="btn-primary" id="chestBack" type="button">Понятно</button>
       `, false);
@@ -7265,23 +7968,26 @@
       return;
     }
 
-    // Preload expected reward artwork immediately while chest is still closed
-    const _galPre = DATA.artGallery || [];
-    const _lockedPre = _galPre.filter((a) => !state.unlockedArt.includes(a.id));
-    let _rewardPre = null;
-    if (isDaily) {
-      _rewardPre = _lockedPre[0] || null;
-    } else if (chNum <= _galPre.length) {
-      const targetPre = _galPre[chNum - 1];
-      _rewardPre = (targetPre && !state.unlockedArt.includes(targetPre.id)) ? targetPre : (_lockedPre[0] || null);
-    } else {
-      _rewardPre = _lockedPre[0] || null;
-    }
-    if (_rewardPre) preloadArtImage(_rewardPre.img);
+    // Roll reward immediately when closed chest opens so exact art is preloaded
+    const poolName = isPack ? "pack" : (!isDaily && chNum > 8 ? "arena" : "chapter");
+    const rolledArt = rollArtByWeights(poolName);
+    const rolledMeta = getArtRarityMeta(rolledArt);
+    const rarityGlowCls = rolledMeta.key === "masterpiece"
+      ? "rarity-masterpiece"
+      : (rolledMeta.key === "epic" ? "rarity-epic" : "");
+    if (rolledArt) preloadArtImage(rolledArt.img);
+
+    const chestDesc = isPack
+      ? "Внутри: 1 случайная картина (Редкая 43% · Эпик 24% · Шедевр 8%)"
+      : (isDaily
+          ? "Внутри: 15–25 ✦ и случайная картина в коллекцию"
+          : (chNum > 8
+              ? "Внутри: 25–35 ✦ и повышенный шанс редкой картины"
+              : "Внутри: 25–35 ✦ и случайная картина в коллекцию"));
 
     const stagePane = setModalScene(`
       <div class="chest-stage">
-        <div class="hero-tag">${isDaily ? "КВЕСТЫ ДНЯ · 3 / 3" : `ГЛАВА ${chNum} ПРОЙДЕНА`}</div>
+        <div class="hero-tag">${isPack ? "МУЗЕЙНЫЙ ПАК · ОТКРЫТИЕ" : (isDaily ? "КВЕСТЫ ДНЯ · 3 / 3" : `ГЛАВА ${chNum} ПРОЙДЕНА`)}</div>
         <div class="chest-rig-wrap" id="chestRigWrap">
           <div class="sunbeams"></div>
           <div class="chest-shockwave" aria-hidden="true"></div>
@@ -7290,14 +7996,8 @@
             ${chestSvgHtml()}
           </button>
         </div>
-        <p class="chest-tap-hint" id="chestTapHint">Нажми на сундук</p>
-        <p style="font-size:12.5px;color:var(--text-2);margin:0;">
-          ${isDaily
-            ? (state.unlockedArt.length >= (DATA.artGallery || []).length
-                ? "Коллекция 42/42 собрана · внутри бонус +40 ✦"
-                : "Внутри: 15–25 ✦ и следующая картина в коллекцию")
-            : chNum <= (DATA.artGallery || []).length ? "Внутри: 25–35 ✦ и гарантированная картина главы" : "Внутри: 25–35 ✦ и бонусы Арены"}
-        </p>
+        <p class="chest-tap-hint" id="chestTapHint">${isPack ? "Нажми, чтобы вскрыть пак" : "Нажми на сундук"}</p>
+        <p style="font-size:12.5px;color:var(--text-2);margin:0;">${chestDesc}</p>
       </div>
     `, false);
 
@@ -7309,7 +8009,10 @@
       const rig = stagePane.querySelector("#chestRigWrap");
       const hint = stagePane.querySelector("#chestTapHint");
       if (hint) hint.textContent = "Открываем...";
-      if (rig) rig.classList.add("is-charging");
+      if (rig) {
+        rig.classList.add("is-charging");
+        if (rarityGlowCls) rig.classList.add(rarityGlowCls);
+      }
       btn.classList.add("opening");
       sfx("tap");
       haptic("medium");
@@ -7321,6 +8024,7 @@
         if (rig) {
           rig.classList.remove("is-charging");
           rig.classList.add("is-burst");
+          if (rarityGlowCls) rig.classList.add(rarityGlowCls);
         }
         btn.classList.remove("opening");
         btn.classList.add("opened");
@@ -7332,85 +8036,71 @@
 
         regTimeout(() => {
           const gallery = DATA.artGallery || [];
-          const lockedBefore = gallery.filter((a) => !state.unlockedArt.includes(a.id));
-          let sparksWon = isDaily ? (15 + Math.floor(Math.random() * 11)) : (25 + Math.floor(Math.random() * 11));
-          let unlockedNow = null;
-          let extraText = "";
-
-          if (isDaily && lockedBefore.length === 0) {
-            sparksWon = 40;
-            extraText = `Коллекция ${gallery.length}/${gallery.length} собрана · бонус Искрами`;
-          } else if (!isDaily && chNum <= gallery.length) {
-            const targetArt = gallery[chNum - 1];
-            if (targetArt && !state.unlockedArt.includes(targetArt.id)) {
-              state.unlockedArt.push(targetArt.id);
-              unlockedNow = targetArt;
-            } else if (lockedBefore.length > 0) {
-              unlockedNow = lockedBefore[0];
-              state.unlockedArt.push(unlockedNow.id);
-            } else {
-              state.sparks = (state.sparks || 0) + 15;
-              extraText = "+15 ✦ сверху (вся коллекция уже собрана!)";
-            }
-          } else {
-            if (lockedBefore.length > 0) {
-              unlockedNow = lockedBefore[0];
-              state.unlockedArt.push(unlockedNow.id);
-            } else if (state.freezes < 2) {
-              state.freezes += 1;
-              extraText = "+1 Заморозка серии ❄ (вся коллекция собрана!)";
-            } else {
-              state.sparks = (state.sparks || 0) + 20;
-              extraText = "+20 ✦ сверху (вся коллекция и заморозки полны!)";
-            }
-          }
-          state.sparks = (state.sparks || 0) + sparksWon;
-          if (unlockedNow && !state.equippedBanner) {
-            state.equippedBanner = unlockedNow.id;
+          const hadAnyBefore = getOwnedArtCount() > 0;
+          const sparksWon = isPack
+            ? 0
+            : (isDaily ? (15 + Math.floor(Math.random() * 11)) : (25 + Math.floor(Math.random() * 11)));
+          const prevQty = rolledArt ? getArtQty(rolledArt.id) : 0;
+          const newQty = rolledArt ? addArtToInv(rolledArt.id, 1) : 0;
+          const isDuplicate = prevQty >= 1;
+          if (sparksWon > 0) state.sparks = (state.sparks || 0) + sparksWon;
+          if (rolledArt && !state.equippedBanner && !hadAnyBefore) {
+            state.equippedBanner = rolledArt.id;
           }
 
           if (isDaily) {
             ensureDailyQuest();
             state.dailyQuests.chestClaimed = true;
             syncLegacyDailyQuestAlias();
-          } else if (!state.campaign.claimedChests.includes(chestKey)) {
+          } else if (!isPack && !state.campaign.claimedChests.includes(chestKey)) {
             state.campaign.claimedChests.push(chestKey);
           }
 
           saveState();
 
+          const statusLine = isDuplicate
+            ? `Дубликат · теперь ×${newQty} (можно продать на Рынке)`
+            : "Новая в коллекции!";
+
           const rev = setModalScene(`
             <div class="reward-reveal">
-              <div class="hero-card" style="border-color:var(--gold);box-shadow:0 0 26px rgba(245,176,65,0.22), 0 5px 0 #08090C;">
-                <div class="hero-tag" style="color:var(--gold);">НАГРАДА ПОЛУЧЕНА</div>
-                <div class="big-num" style="color:var(--gold);">+<span id="chestSparksAnim">${reducedMotion() ? sparksWon : 0}</span> ✦ ${pluralSparks(sparksWon)}</div>
-                ${extraText ? `<p class="hero-lead">${extraText}</p>` : ""}
-              </div>
-              ${unlockedNow ? `
-                <div class="card art-reveal-card" id="chestArtPreview" style="padding:0;overflow:hidden;cursor:pointer;">
+              ${sparksWon > 0 ? `
+                <div class="hero-card" style="border-color:${rolledMeta.color};box-shadow:0 0 26px rgba(245,176,65,0.22), 0 5px 0 #08090C;">
+                  <div class="hero-tag" style="color:var(--gold);">НАГРАДА ПОЛУЧЕНА</div>
+                  <div class="big-num" style="color:var(--gold);">+<span id="chestSparksAnim">${reducedMotion() ? sparksWon : 0}</span> ✦ ${pluralSparks(sparksWon)}</div>
+                </div>
+              ` : `
+                <div class="hero-card" style="border-color:${rolledMeta.color};padding:12px 14px;">
+                  <div class="hero-tag" style="color:${rolledMeta.color};">МУЗЕЙНЫЙ ПАК</div>
+                  <div style="font-size:15px;font-weight:800;color:#fff;margin-top:2px;">${statusLine}</div>
+                </div>
+              `}
+              ${rolledArt ? `
+                <div class="card art-reveal-card" id="chestArtPreview" style="padding:0;overflow:hidden;cursor:pointer;border-color:${rolledMeta.color};">
                   <div class="chapter-media art-img-wrap is-loading" style="position:relative;">
-                    <div class="chapter-bg" style="background-image:url('${unlockedNow.img}');"></div>
-                    <img class="chapter-img art-fade-img" src="${unlockedNow.img}" alt="${unlockedNow.title}" decoding="async" fetchpriority="high" />
+                    <div class="chapter-bg" style="background-image:url('${rolledArt.img}');"></div>
+                    <img class="chapter-img art-fade-img" src="${rolledArt.img}" alt="${escapeHtml(rolledArt.title)}" decoding="async" fetchpriority="high" />
+                    <span class="rarity-badge" style="--rc:${rolledMeta.color};">${rolledMeta.label}</span>
                     <span class="art-flip-chip">↻ 3D</span>
                   </div>
                   <div style="padding:13px 14px;">
-                    <div style="font-family:var(--mono);font-size:10px;color:var(--accent);text-transform:uppercase;font-weight:800;">КАРТИНА В ГАЛЕРЕЕ (${state.unlockedArt.length} / ${gallery.length})</div>
-                    <h3 style="font-size:16.5px;font-weight:800;margin:4px 0 2px;">${unlockedNow.title}</h3>
-                    <div style="font-size:12px;color:var(--text-2);margin-bottom:8px;">${unlockedNow.author}</div>
-                    <p style="font-size:13px;color:var(--text);line-height:1.45;margin:0 0 11px;">${unlockedNow.insight}</p>
+                    <div style="font-family:var(--mono);font-size:10px;color:${isDuplicate ? "var(--text-2)" : "var(--ok)"};text-transform:uppercase;font-weight:800;">${statusLine}</div>
+                    <h3 style="font-size:16.5px;font-weight:800;margin:4px 0 2px;">${escapeHtml(rolledArt.title)}</h3>
+                    <div style="font-size:12px;color:var(--text-2);margin-bottom:8px;">${escapeHtml(rolledArt.author)} · ${getOwnedArtCount()} / ${gallery.length} в коллекции</div>
+                    <p style="font-size:13px;color:var(--text);line-height:1.45;margin:0 0 11px;">${escapeHtml(rolledArt.insight)}</p>
                     <button class="btn-secondary" id="btnChestInspect3d" type="button" style="min-height:42px;font-size:13px;">Осмотреть картину в 3D</button>
                   </div>
                 </div>
               ` : ""}
-              <button class="btn-primary ok-btn" id="btnChestCollect" type="button">Забрать в коллекцию</button>
+              <button class="btn-primary ok-btn" id="btnChestCollect" type="button">${isDuplicate ? "Отлично" : "Забрать в коллекцию"}</button>
             </div>
           `, true);
           const openChestArt = () => {
-            if (!unlockedNow) return;
+            if (!rolledArt) return;
             sfx("tap");
             haptic("light");
             shouldScrollActive = true;
-            openArtModal(unlockedNow);
+            openArtModal(rolledArt);
           };
           const previewEl = rev.querySelector("#chestArtPreview");
           bindArtImageLoaders(rev);
@@ -7448,14 +8138,14 @@
 
   function openBannerPickerModal() {
     const gallery = DATA.artGallery || [];
-    const unlocked = gallery.filter((a) => state.unlockedArt.includes(a.id));
+    const unlocked = gallery.filter((a) => hasArt(a.id));
     openModal("БАННЕР ПРОФИЛЯ", "Выбор обложки", false);
     if (!unlocked.length) {
       setModalScene(`
         <div class="card">
           <div class="section-title" style="margin-bottom:6px;">Коллекция пока закрыта</div>
           <p style="font-size:13.5px;color:var(--text-2);line-height:1.5;margin:0;">
-            Пройди любую главу на «Трассе» и открой сундук — открытые картины появятся здесь для установки на баннер.
+            Пройди любую главу на «Трассе», открой сундук или купи картину на Рынке — открытые полотна появятся здесь.
           </p>
         </div>
       `, false);
@@ -7465,11 +8155,12 @@
       <div class="gallery-grid">
         ${unlocked.map((art) => {
           const isEquipped = state.equippedBanner === art.id;
+          const rm = getArtRarityMeta(art);
           return `
-            <button type="button" class="art-tile art-img-wrap is-loading ${isEquipped ? "equipped" : ""}" data-pick-banner="${art.id}">
+            <button type="button" class="art-tile art-img-wrap is-loading ${isEquipped ? "equipped" : ""}" style="--rc:${rm.color};" data-pick-banner="${art.id}">
               <img class="art-fade-img" src="${artThumbUrl(art)}" data-fallback-src="${art.img}" alt="${escapeHtml(art.title)}" loading="lazy" decoding="async" />
               ${isEquipped ? `<span class="art-equipped-badge">БАННЕР</span>` : ""}
-              <span class="art-tile-cap">${art.title}</span>
+              <span class="art-tile-cap">${escapeHtml(art.title)}</span>
             </button>
           `;
         }).join("")}
@@ -7481,7 +8172,7 @@
     pane.querySelectorAll("[data-pick-banner]").forEach((btn) => {
       btn.onclick = () => {
         const id = btn.getAttribute("data-pick-banner");
-        if (!state.unlockedArt.includes(id)) return;
+        if (!hasArt(id)) return;
         state.equippedBanner = id;
         saveState();
         sfx("win");
@@ -7494,7 +8185,7 @@
     const clearBtn = pane.querySelector("#btnClearBanner");
     if (clearBtn) {
       clearBtn.onclick = () => {
-        state.equippedBanner = "";
+        state.equippedBanner = null;
         saveState();
         sfx("tap");
         haptic("light");
@@ -7504,62 +8195,324 @@
     }
   }
 
-  function openLockedArtUnlockModal(art, idx) {
-    const cost = getArtUnlockCost(idx);
-    const sourceText = idx < 8
-      ? `Открывается бесплатно в сундуке Главы ${idx + 1} на «Трассе».`
-      : `Открывается бесплатно в Арене #${idx - 7} (после 8-й главы).`;
-    const canBuy = state.sparks >= cost;
-    openModal("ЗАКРЫТАЯ КАРТИНА", art.title, false);
-    const pane = setModalScene(`
-      <div class="card" style="text-align:center;">
-        <div style="width:52px;height:52px;margin:4px auto 10px;border-radius:14px;border:1.5px solid var(--border);display:grid;place-items:center;color:var(--gold);">
-          ${nodeIconSvg("lock")}
+  function openAvatarFramesModal() {
+    const ov = getOverallLevelInfo();
+    const user = getTelegramUserProfile();
+    const activeFrame = getActiveAvatarFrameId(ov.level);
+    openModal("ПРОФИЛЬ", "Рамки профиля", false);
+    const modalSndBtn = document.getElementById("btnModalSound");
+    if (modalSndBtn) modalSndBtn.classList.add("hidden");
+
+    const draw = () => {
+      const curActive = getActiveAvatarFrameId(ov.level);
+      const pane = setModalScene(`
+        <div class="frames-grid">
+          ${AVATAR_FRAMES.map((f) => {
+            const unlocked = ov.level >= f.minLevel;
+            const equipped = curActive === f.id;
+            const statusText = equipped
+              ? "Надета ✓"
+              : (unlocked ? "Надеть" : `С уровня ${f.minLevel}`);
+            return `
+              <button type="button" class="frame-opt ${equipped ? "is-equipped" : ""} ${unlocked ? "" : "is-locked"}" data-pick-frame="${f.id}" ${unlocked ? "" : "disabled"}>
+                <span class="profile-avatar-v2 frame-preview ${f.id}">
+                  ${user.photoUrl
+                    ? `<img class="profile-avatar-img" src="${escapeHtml(user.photoUrl)}" alt="${escapeHtml(user.name)}" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='grid';" /><span class="profile-avatar-fallback" style="display:none;">${escapeHtml(user.initial)}</span>`
+                    : `<span class="profile-avatar-fallback">${escapeHtml(user.initial)}</span>`}
+                  ${renderAvatarFrameAccentHtml(f.id)}
+                </span>
+                <span class="frame-opt-name">${f.label}</span>
+                <span class="frame-opt-status ${equipped ? "ok" : ""}">${statusText}</span>
+              </button>
+            `;
+          }).join("")}
         </div>
-        <h3 style="margin:0 0 6px;font-size:17px;">${art.title}</h3>
-        <div style="font-family:var(--mono);font-size:11.5px;color:var(--text-2);margin-bottom:10px;">${art.author}</div>
-        <p style="font-size:13px;color:var(--text-2);line-height:1.45;margin:0;">
-          ${sourceText} Либо разблокируй прямо сейчас для коллекции и баннера профиля.
-        </p>
+        <button class="btn-secondary" id="btnFramesClose" type="button">Закрыть</button>
+      `, false);
+      pane.querySelectorAll("[data-pick-frame]").forEach((btn) => {
+        btn.onclick = () => {
+          const fid = btn.getAttribute("data-pick-frame");
+          const meta = AVATAR_FRAMES.find((x) => x.id === fid);
+          if (!meta || ov.level < meta.minLevel) return;
+          state.avatarFrame = fid;
+          saveState();
+          sfx("win");
+          haptic("success");
+          showToast(`Рамка «${meta.label}» надета`);
+          draw();
+        };
+      });
+      pane.querySelector("#btnFramesClose").onclick = () => { sfx("tap"); closeModal(); };
+    };
+    draw();
+  }
+
+  function openMarketBuyModal(item) {
+    const ownedQty = getArtQty(item.art.id);
+    const canBuy = (state.sparks || 0) >= item.price;
+    openModal("АРТ-РЫНОК · ПОКУПКА", item.art.title, false);
+    const modalSndBtn = document.getElementById("btnModalSound");
+    if (modalSndBtn) modalSndBtn.classList.add("hidden");
+    const pane = setModalScene(`
+      <div class="card market-modal-card" style="padding:0;overflow:hidden;border-color:${item.rm.color};">
+        <div class="chapter-media art-img-wrap is-loading" style="position:relative;">
+          <div class="chapter-bg" style="background-image:url('${item.art.img}');"></div>
+          <img class="chapter-img art-fade-img" src="${item.art.img}" alt="${escapeHtml(item.art.title)}" decoding="async" fetchpriority="high" />
+          <span class="rarity-badge" style="--rc:${item.rm.color};">${item.rm.label}</span>
+        </div>
+        <div style="padding:14px;">
+          <h3 style="margin:0 0 2px;font-size:17px;font-weight:800;">${escapeHtml(item.art.title)}</h3>
+          <div style="font-size:12px;color:var(--text-2);margin-bottom:12px;">${escapeHtml(item.art.author)}</div>
+          <div class="market-detail-rows">
+            <div class="market-detail-row">
+              <span>Цена</span>
+              <strong style="color:var(--gold);font-family:var(--mono);">${item.price} ✦</strong>
+            </div>
+            <div class="market-detail-row">
+              <span>Средняя по рынку</span>
+              <span style="font-family:var(--mono);color:var(--text-2);">~${item.basePrice} ✦</span>
+            </div>
+            <div class="market-detail-row">
+              <span>В коллекции</span>
+              <span style="font-family:var(--mono);">${ownedQty} шт.</span>
+            </div>
+          </div>
+        </div>
       </div>
-      <button class="btn-primary ${canBuy ? "" : "muted-btn"}" id="btnBuyArt" type="button" ${canBuy ? "" : "disabled"}>
-        ${canBuy ? `Открыть за ${cost} ✦ (у тебя ${state.sparks} ✦)` : `Нужно ${cost} ✦ (не хватает ${cost - state.sparks} ✦)`}
+      <button type="button" class="btn-primary ${canBuy ? "" : "muted-btn"}" id="btnConfirmBuyLot" ${canBuy ? "" : "disabled"}>
+        ${canBuy ? `Купить сейчас · ${item.price} ✦` : `Не хватает ${item.price - (state.sparks || 0)} ✦`}
       </button>
-      <button class="btn-secondary" id="btnCancelBuyArt" type="button">Закрыть</button>
+      <button type="button" class="btn-secondary" id="btnCancelBuyLot">Закрыть</button>
     `, false);
-    pane.querySelector("#btnCancelBuyArt").onclick = () => { sfx("tap"); closeModal(); };
-    const buyBtn = pane.querySelector("#btnBuyArt");
+    bindArtImageLoaders(pane);
+    pane.querySelector("#btnCancelBuyLot").onclick = () => { sfx("tap"); closeModal(); };
+    const buyBtn = pane.querySelector("#btnConfirmBuyLot");
     if (buyBtn && canBuy) {
       buyBtn.onclick = () => {
-        if (state.sparks < cost || state.unlockedArt.includes(art.id)) return;
-        state.sparks -= cost;
-        state.unlockedArt.push(art.id);
+        const mk = ensureMarketShowcase();
+        if (mk.showcaseBought.includes(item.slotIdx) || (state.sparks || 0) < item.price) return;
+        state.sparks -= item.price;
+        const newQty = addArtToInv(item.art.id, 1);
+        mk.showcaseBought.push(item.slotIdx);
+        highlightArtId = "";
         saveState();
         sfx("win");
-        launchConfetti();
         haptic("success");
-        showToast("Картина открыта!");
-        openArtModal(art);
+        showToast(newQty === 1 ? `Куплено: ${item.art.title}!` : `Дубликат куплен · теперь ×${newQty}`);
+        closeModal();
       };
     }
   }
 
+  function openMarketSellModal(art) {
+    const rm = getArtRarityMeta(art);
+    const qty = getArtQty(art.id);
+    const isBannerSingle = qty === 1 && state.equippedBanner === art.id;
+    const lotsCount = (state.market && state.market.lots ? state.market.lots.length : 0);
+    const slotsFull = lotsCount >= MARKET_MAX_LOTS;
+
+    const minP = Math.max(5, Math.round((rm.basePrice * 0.60) / 5) * 5);
+    const maxP = Math.max(minP + 5, Math.round((rm.basePrice * 1.60) / 5) * 5);
+    let price = Math.max(minP, Math.min(maxP, Math.round(rm.basePrice / 5) * 5));
+    let durHrs = 1;
+
+    openModal("АРТ-РЫНОК · ПРОДАЖА", art.title, false);
+    const modalSndBtn = document.getElementById("btnModalSound");
+    if (modalSndBtn) modalSndBtn.classList.add("hidden");
+
+    const draw = () => {
+      const fee = calcMarketFee(price);
+      const payout = Math.max(1, price - fee);
+      const ratio = price / rm.basePrice;
+      const demand = getMarketDemandMeta(ratio);
+      const pane = setModalScene(`
+        <div class="card market-modal-card" style="padding:0;overflow:hidden;border-color:${rm.color};">
+          <div class="chapter-media art-img-wrap is-loading" style="position:relative;height:142px;">
+            <div class="chapter-bg" style="background-image:url('${art.img}');"></div>
+            <img class="chapter-img art-fade-img" src="${art.img}" alt="${escapeHtml(art.title)}" decoding="async" fetchpriority="high" />
+            <span class="rarity-badge" style="--rc:${rm.color};">${rm.label}</span>
+          </div>
+          <div style="padding:13px 14px;">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;">
+              <h3 style="margin:0;font-size:16px;font-weight:800;">${escapeHtml(art.title)}</h3>
+              <span style="font-family:var(--mono);font-size:11.5px;color:var(--text-2);white-space:nowrap;">×${qty} шт.</span>
+            </div>
+            <div style="font-size:12px;color:var(--text-2);margin-top:2px;">Средняя цена: ~${rm.basePrice} ✦</div>
+            ${isBannerSingle ? `
+              <div class="sell-banner-warn">Стоит на баннере — после выставления фон профиля станет тёмным.</div>
+            ` : ""}
+          </div>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column;gap:11px;">
+          <div class="sell-price-top">
+            <button type="button" class="sell-step-btn" id="btnPriceMinus" ${price <= minP ? "disabled" : ""}>−5</button>
+            <div class="sell-price-val" id="sellPriceVal">${price} ✦</div>
+            <button type="button" class="sell-step-btn" id="btnPricePlus" ${price >= maxP ? "disabled" : ""}>+5</button>
+          </div>
+          <input type="range" class="sell-range" id="sellPriceRange" min="${minP}" max="${maxP}" step="5" value="${price}" />
+          <div class="sell-demand-line" id="sellDemandLine" style="color:${demand.color};">${demand.label}</div>
+
+          <div class="sell-dur-row">
+            <button type="button" class="sell-dur-pill ${durHrs === 1 ? "active" : ""}" data-dur="1">1 час</button>
+            <button type="button" class="sell-dur-pill ${durHrs === 3 ? "active" : ""}" data-dur="3">3 часа</button>
+          </div>
+
+          <div class="market-detail-rows compact">
+            <div class="market-detail-row">
+              <span>Комиссия рынка (10%)</span>
+              <span style="font-family:var(--mono);color:var(--text-2);" id="sellFeeVal">−${fee} ✦</span>
+            </div>
+            <div class="market-detail-row">
+              <strong>Ты получишь</strong>
+              <strong style="font-family:var(--mono);color:var(--gold);" id="sellPayoutVal">${payout} ✦</strong>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" class="btn-primary ${slotsFull ? "muted-btn" : ""}" id="btnListLot" ${slotsFull ? "disabled" : ""}>
+          ${slotsFull ? `Все слоты заняты (${MARKET_MAX_LOTS}/${MARKET_MAX_LOTS})` : "Выставить на рынок"}
+        </button>
+        <button type="button" class="btn-secondary" id="btnCancelSellLot">Отмена</button>
+      `, false);
+      bindArtImageLoaders(pane);
+
+      const syncPriceUi = () => {
+        const f = calcMarketFee(price);
+        const pay = Math.max(1, price - f);
+        const dm = getMarketDemandMeta(price / rm.basePrice);
+        const pv = pane.querySelector("#sellPriceVal");
+        const fv = pane.querySelector("#sellFeeVal");
+        const ov = pane.querySelector("#sellPayoutVal");
+        const dl = pane.querySelector("#sellDemandLine");
+        const rg = pane.querySelector("#sellPriceRange");
+        const mn = pane.querySelector("#btnPriceMinus");
+        const pl = pane.querySelector("#btnPricePlus");
+        if (pv) pv.textContent = `${price} ✦`;
+        if (fv) fv.textContent = `−${f} ✦`;
+        if (ov) ov.textContent = `${pay} ✦`;
+        if (dl) { dl.textContent = dm.label; dl.style.color = dm.color; }
+        if (rg) rg.value = String(price);
+        if (mn) mn.disabled = price <= minP;
+        if (pl) pl.disabled = price >= maxP;
+      };
+
+      pane.querySelector("#btnPriceMinus").onclick = () => {
+        price = Math.max(minP, price - 5);
+        sfx("tap");
+        syncPriceUi();
+      };
+      pane.querySelector("#btnPricePlus").onclick = () => {
+        price = Math.min(maxP, price + 5);
+        sfx("tap");
+        syncPriceUi();
+      };
+      pane.querySelector("#sellPriceRange").addEventListener("input", (e) => {
+        price = Math.max(minP, Math.min(maxP, Math.round(Number(e.target.value) / 5) * 5));
+        syncPriceUi();
+      });
+      pane.querySelectorAll("[data-dur]").forEach((b) => {
+        b.onclick = () => {
+          durHrs = Number(b.getAttribute("data-dur")) === 3 ? 3 : 1;
+          sfx("tap");
+          pane.querySelectorAll("[data-dur]").forEach((x) => x.classList.toggle("active", Number(x.getAttribute("data-dur")) === durHrs));
+        };
+      });
+      pane.querySelector("#btnCancelSellLot").onclick = () => { sfx("tap"); closeModal(); };
+      const listBtn = pane.querySelector("#btnListLot");
+      if (listBtn && !slotsFull) {
+        listBtn.onclick = () => {
+          if (!hasArt(art.id)) return;
+          if (!state.market || !Array.isArray(state.market.lots)) state.market = normalizeMarketState({});
+          if (state.market.lots.length >= MARKET_MAX_LOTS) return;
+          const now = Date.now();
+          const durMs = durHrs * 3600000;
+          const dm = getMarketDemandMeta(price / rm.basePrice);
+          const willBuy = Math.random() < dm.prob;
+          const buyoutAt = willBuy
+            ? Math.round(now + durMs * (dm.tMin + Math.random() * (dm.tMax - dm.tMin)))
+            : null;
+          const f = calcMarketFee(price);
+          const pay = Math.max(1, price - f);
+
+          // Escrow immediately removes 1 copy (and resets equippedBanner to null if last copy)
+          addArtToInv(art.id, -1);
+          state.market.lots.push({
+            id: `lot-${Math.floor(now / 1000)}-${state.market.lots.length}`,
+            artId: art.id,
+            price,
+            fee: f,
+            payout: pay,
+            durationHrs: durHrs,
+            createdAt: now,
+            expiresAt: now + durMs,
+            buyoutAt,
+            status: "active"
+          });
+          saveState();
+          profileSubTab = "market";
+          marketSubTab = "lots";
+          sfx("win");
+          haptic("success");
+          showToast(isBannerSingle ? "Лот выставлен · баннер снят" : "Картина выставлена на рынок!");
+          closeModal();
+        };
+      }
+    };
+    draw();
+  }
+
+  function openLockedArtUnlockModal(art) {
+    const rm = getArtRarityMeta(art);
+    openModal("ЗАКРЫТАЯ КАРТИНА", art.title, false);
+    const pane = setModalScene(`
+      <div class="card" style="text-align:center;">
+        <div style="width:52px;height:52px;margin:4px auto 10px;border-radius:14px;border:1.5px solid ${rm.color};display:grid;place-items:center;color:${rm.color};">
+          ${nodeIconSvg("lock")}
+        </div>
+        <div style="margin-bottom:8px;">
+          <span class="rarity-badge inline" style="--rc:${rm.color};">${rm.label}</span>
+        </div>
+        <h3 style="margin:0 0 6px;font-size:17px;">${escapeHtml(art.title)}</h3>
+        <div style="font-family:var(--mono);font-size:11.5px;color:var(--text-2);margin-bottom:10px;">${escapeHtml(art.author)}</div>
+        <p style="font-size:13px;color:var(--text-2);line-height:1.45;margin:0;">
+          Выпадает в сундуках, Музейном паке или появляется на Рынке.
+        </p>
+      </div>
+      <button class="btn-primary" id="btnFindOnMarket" type="button">Искать на Рынке →</button>
+      <button class="btn-secondary" id="btnCancelBuyArt" type="button">Закрыть</button>
+    `, false);
+    pane.querySelector("#btnCancelBuyArt").onclick = () => { sfx("tap"); closeModal(); };
+    pane.querySelector("#btnFindOnMarket").onclick = () => {
+      sfx("tap");
+      haptic("light");
+      currentTab = "profile";
+      profileSubTab = "market";
+      marketSubTab = "showcase";
+      highlightArtId = art.id;
+      closeModal();
+    };
+  }
+
   function openArtModal(art) {
+    const rm = getArtRarityMeta(art);
     openModal("КАРТИНА", art.title, false);
+    const modalSndBtn = document.getElementById("btnModalSound");
+    if (modalSndBtn) modalSndBtn.classList.add("hidden");
     const pane = setModalScene(`
       <div class="art-3d-stage" id="artTiltStage">
-        <div class="art-3d-tilt" id="artTiltWrap">
+        <div class="art-3d-tilt" id="artTiltCard">
           <div class="art-3d-flipper" id="artFlipCard">
-            <div class="art-face art-face-front art-img-wrap is-loading">
+            <div class="art-face art-face-front art-img-wrap is-loading" style="border-color:${rm.color};">
               <img class="art-full-img art-fade-img" src="${art.img}" alt="${escapeHtml(art.title)}" draggable="false" decoding="async" fetchpriority="high" />
               <span class="art-flip-chip">↻ Оборот</span>
             </div>
-            <div class="art-face art-face-back">
-              <div class="art-back-kicker">НА ОБОРОТЕ ХОЛСТА</div>
-              <h3 class="art-back-title">${art.title}</h3>
-              <div class="art-back-author">${art.author}</div>
+            <div class="art-face art-face-back" style="border-color:${rm.color};">
+              <div class="art-back-kicker">${rm.label.toUpperCase()} · НА ОБОРОТЕ</div>
+              <h3 class="art-back-title">${escapeHtml(art.title)}</h3>
+              <div class="art-back-author">${escapeHtml(art.author)}</div>
               <div class="art-back-rule"></div>
-              <p class="art-back-insight">${art.insight}</p>
+              <p class="art-back-insight">${escapeHtml(art.insight)}</p>
               <span class="art-flip-chip">↻ Картина</span>
             </div>
           </div>
@@ -7569,9 +8522,33 @@
 
     const stage = pane.querySelector("#artTiltStage");
     bindArtImageLoaders(pane);
-    const tiltWrap = pane.querySelector("#artTiltWrap");
+    const tiltWrap = pane.querySelector("#artTiltCard");
     const flipCard = pane.querySelector("#artFlipCard");
+    const fullImg = pane.querySelector(".art-full-img");
     if (!stage || !tiltWrap || !flipCard) return;
+
+    const fitCardAspect = () => {
+      if (!fullImg || !fullImg.naturalWidth || !fullImg.naturalHeight) return;
+      const ratio = fullImg.naturalWidth / fullImg.naturalHeight;
+      const maxW = Math.min(window.innerWidth - 36, 420);
+      const maxH = Math.min(window.innerHeight * 0.60, 480);
+      let w = maxW;
+      let h = w / ratio;
+      if (h > maxH) {
+        h = maxH;
+        w = h * ratio;
+      }
+      if (w < 240 && maxW >= 240) {
+        w = 240;
+        h = Math.min(maxH, w / ratio);
+      }
+      tiltWrap.style.width = `${Math.round(w)}px`;
+      tiltWrap.style.height = `${Math.round(h)}px`;
+    };
+    if (fullImg) {
+      if (fullImg.complete && fullImg.naturalWidth > 0) fitCardAspect();
+      else fullImg.addEventListener("load", fitCardAspect, { once: true });
+    }
 
     stage.addEventListener("contextmenu", (e) => e.preventDefault());
 
@@ -7700,7 +8677,7 @@
         <p style="font-size:13.5px;color:var(--text-2);line-height:1.5;margin:0;">
           Cortex — образовательный тренажёр внимания, бытового расчёта и ясности речи. Приложение не является медицинским прибором или клиническим тестом IQ.
         </p>
-        <div style="margin-top:10px;font-family:var(--mono);font-size:11px;color:var(--text-3);">Версия: 8.0.1</div>
+        <div style="margin-top:10px;font-family:var(--mono);font-size:11px;color:var(--text-3);">Версия: 8.1</div>
       </div>
       <button class="btn-secondary" id="btnResetAll" type="button" style="color:var(--err);border-color:rgba(229,83,83,0.4);">
         Сбросить весь прогресс
@@ -7734,6 +8711,9 @@
       seenIds = [];
       galleryExpanded = false;
       galleryHelpOpen = false;
+      profileSubTab = "collection";
+      marketSubTab = "showcase";
+      highlightArtId = "";
       currentTab = "today";
       questsSubTab = "quests";
       shouldScrollActive = false;
@@ -7868,6 +8848,13 @@
     }
 
     const streakSyncRes = syncStreakOnLoad();
+    syncMarketLots();
+    setInterval(() => {
+      if (syncMarketLots()) {
+        renderTopbar();
+        if (currentTab === "profile" && profileSubTab === "market") render();
+      }
+    }, 30000);
     render();
     if (streakSyncRes === "froze") {
       showToast("Заморозка спасла серию дней!");

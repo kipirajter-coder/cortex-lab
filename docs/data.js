@@ -2046,9 +2046,17 @@ window.CORTEX_DATA = {
   ],
 
   // Коллекция классических картин (выпадают из сундуков маршрута дня и глав)
+  artRarities: {
+    common:      { key: "common",      label: "Обычная",   color: "#8B95A7", basePrice: 25,  order: 0 },
+    rare:        { key: "rare",        label: "Редкая",    color: "#5B8DEF", basePrice: 60,  order: 1 },
+    epic:        { key: "epic",        label: "Эпическая", color: "#A864E0", basePrice: 120, order: 2 },
+    masterpiece: { key: "masterpiece", label: "Шедевр",    color: "#E5A93C", basePrice: 250, order: 3 }
+  },
+
   artGallery: [
     {
       id: "art-1",
+      rarity: "epic",
       img: "assets/art/art_1.jpg",
       title: "Расцвет империи",
       author: "Томас Коул, 1836",
@@ -2056,6 +2064,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-2",
+      rarity: "rare",
       img: "assets/art/art_2.jpg",
       title: "Убийство Цезаря",
       author: "Карл фон Пилоти, 1865",
@@ -2063,6 +2072,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-3",
+      rarity: "masterpiece",
       img: "assets/art/art_3.jpg",
       title: "Пощады не будет (Pollice Verso)",
       author: "Жан-Леон Жером, 1872",
@@ -2070,6 +2080,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-4",
+      rarity: "common",
       img: "assets/art/art_4.jpg",
       title: "Август у гробницы Александра",
       author: "Лионель Руайе, 1878",
@@ -2077,6 +2088,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-5",
+      rarity: "rare",
       img: "assets/art/art_5.jpg",
       title: "Светочи христианства",
       author: "Генрих Семирадский, 1876",
@@ -2084,6 +2096,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-6",
+      rarity: "common",
       img: "assets/art/art_6.jpg",
       title: "Верцингеториг перед Цезарем",
       author: "Лионель Руайе, 1899",
@@ -2091,6 +2104,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-7",
+      rarity: "masterpiece",
       img: "assets/art/art_7.jpg",
       title: "Разрушение империи",
       author: "Томас Коул, 1836",
@@ -2098,6 +2112,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-8",
+      rarity: "common",
       img: "assets/art/art_8.jpg",
       title: "Каракалла и Гета",
       author: "Лоуренс Альма-Тадема, 1907",
@@ -2105,6 +2120,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-9",
+      rarity: "epic",
       img: "assets/art/art_9.jpg",
       title: "Смерть Сократа",
       author: "Жак-Луи Давид, 1787",
@@ -2112,6 +2128,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-10",
+      rarity: "masterpiece",
       img: "assets/art/art_10.jpg",
       title: "Клятва Горациев",
       author: "Жак-Луи Давид, 1784",
@@ -2119,6 +2136,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-13",
+      rarity: "epic",
       img: "assets/art/art_13.jpg",
       title: "Последний день Помпеи",
       author: "Карл Брюллов, 1833",
@@ -2126,6 +2144,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-14",
+      rarity: "rare",
       img: "assets/art/art_14.jpg",
       title: "Розы Гелиогабала",
       author: "Лоуренс Альма-Тадема, 1888",
@@ -2133,6 +2152,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-15",
+      rarity: "epic",
       img: "assets/art/art_15.jpg",
       title: "Вавилонская башня",
       author: "Питер Брейгель Старший, 1563",
@@ -2140,6 +2160,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-16",
+      rarity: "epic",
       img: "assets/art/art_16.jpg",
       title: "Девятый вал",
       author: "Иван Айвазовский, 1850",
@@ -2147,6 +2168,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-17",
+      rarity: "epic",
       img: "assets/art/art_17.jpg",
       title: "Странник над морем тумана",
       author: "Каспар Давид Фридрих, 1818",
@@ -2154,6 +2176,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-22",
+      rarity: "epic",
       img: "assets/art/art_22.jpg",
       title: "Апофеоз войны",
       author: "Василий Верещагин, 1871",
@@ -2161,6 +2184,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-24",
+      rarity: "epic",
       img: "assets/art/art_24.jpg",
       title: "Призвание Матфея",
       author: "Караваджо, 1600",
@@ -2168,6 +2192,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-26",
+      rarity: "masterpiece",
       img: "assets/art/art_26.jpg",
       title: "Великий день Его гнева",
       author: "Джон Мартин, 1851",
@@ -2175,6 +2200,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-29",
+      rarity: "rare",
       img: "assets/art/art_29.jpg",
       title: "Богатыри",
       author: "Виктор Васнецов, 1898",
@@ -2182,6 +2208,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-31",
+      rarity: "common",
       img: "assets/art/art_31.jpg",
       title: "Аркадия, или Пасторальное состояние",
       author: "Томас Коул, 1836",
@@ -2189,6 +2216,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-32",
+      rarity: "common",
       img: "assets/art/art_32.jpg",
       title: "Запустение",
       author: "Томас Коул, 1836",
@@ -2196,6 +2224,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-33",
+      rarity: "rare",
       img: "assets/art/art_33.jpg",
       title: "Излучина (The Oxbow)",
       author: "Томас Коул, 1836",
@@ -2203,6 +2232,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-34",
+      rarity: "common",
       img: "assets/art/art_34.jpg",
       title: "Сон архитектора",
       author: "Томас Коул, 1840",
@@ -2210,6 +2240,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-35",
+      rarity: "common",
       img: "assets/art/art_35.jpg",
       title: "Прикованный Прометей",
       author: "Томас Коул, 1847",
@@ -2217,6 +2248,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-36",
+      rarity: "common",
       img: "assets/art/art_36.jpg",
       title: "Идеальный вид на Акрополь",
       author: "Лео фон Кленце, 1846",
@@ -2224,6 +2256,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-37",
+      rarity: "rare",
       img: "assets/art/art_37.jpg",
       title: "Ave Caesar! Morituri te salutant",
       author: "Жан-Леон Жером, 1859",
@@ -2231,6 +2264,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-38",
+      rarity: "rare",
       img: "assets/art/art_38.jpg",
       title: "Смерть Цезаря",
       author: "Жан-Леон Жером, 1867",
@@ -2238,6 +2272,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-39",
+      rarity: "rare",
       img: "assets/art/art_39.jpg",
       title: "Бонапарт перед Сфинксом",
       author: "Жан-Леон Жером, 1886",
@@ -2245,6 +2280,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-40",
+      rarity: "common",
       img: "assets/art/art_40.jpg",
       title: "Молитва в пустыне",
       author: "Жан-Леон Жером, 1864",
@@ -2252,6 +2288,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-41",
+      rarity: "common",
       img: "assets/art/art_41.jpg",
       title: "Всадник и его конь в пустыне",
       author: "Жан-Леон Жером, 1872",
@@ -2259,6 +2296,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-42",
+      rarity: "common",
       img: "assets/art/art_42.jpg",
       title: "Тигр на страже",
       author: "Жан-Леон Жером, 1888",
@@ -2266,6 +2304,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-43",
+      rarity: "rare",
       img: "assets/art/art_43.jpg",
       title: "Цицерон обличает Катилину",
       author: "Чезаре Маккари, 1889",
@@ -2273,6 +2312,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-44",
+      rarity: "common",
       img: "assets/art/art_44.jpg",
       title: "Брут, приговаривающий сыновей",
       author: "Гийом Гийон-Летьер, 1811",
@@ -2280,6 +2320,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-45",
+      rarity: "common",
       img: "assets/art/art_45.jpg",
       title: "Римляне эпохи упадка",
       author: "Тома Кутюр, 1847",
@@ -2287,6 +2328,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-46",
+      rarity: "common",
       img: "assets/art/art_46.jpg",
       title: "Осада и разрушение Иерусалима",
       author: "Дэвид Робертс, 1850",
@@ -2294,6 +2336,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-47",
+      rarity: "rare",
       img: "assets/art/art_47.jpg",
       title: "Пир Валтасара",
       author: "Джон Мартин, 1821",
@@ -2301,6 +2344,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-48",
+      rarity: "common",
       img: "assets/art/art_48.jpg",
       title: "Разрушение Помпей и Геркуланума",
       author: "Джон Мартин, 1822",
@@ -2308,6 +2352,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-49",
+      rarity: "common",
       img: "assets/art/art_49.jpg",
       title: "Руины древнего города",
       author: "Джон Мартин, 1810-е",
@@ -2315,6 +2360,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-50",
+      rarity: "common",
       img: "assets/art/art_50.jpg",
       title: "Накануне Потопа",
       author: "Джон Мартин, 1840",
@@ -2322,6 +2368,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-51",
+      rarity: "common",
       img: "assets/art/art_51.jpg",
       title: "Всемирный потоп",
       author: "Джон Мартин, 1834",
@@ -2329,6 +2376,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-52",
+      rarity: "rare",
       img: "assets/art/art_52.jpg",
       title: "Пандемониум",
       author: "Джон Мартин, 1841",
@@ -2336,6 +2384,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "art-53",
+      rarity: "rare",
       img: "assets/art/art_53.jpg",
       title: "Иисус Навин останавливает солнце",
       author: "Джон Мартин, 1816",
