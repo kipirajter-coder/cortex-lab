@@ -158,6 +158,52 @@
   let scienceFilter = "all";
   let pvtChartMode = "all";
   let galleryExpanded = false;
+  let galleryHelpOpen = false;
+  const _preloadedArt = new Set();
+
+  function artThumbUrl(art) {
+    const src = typeof art === "string" ? art : (art && art.img ? art.img : "");
+    if (!src) return "";
+    const m = /^(assets\/art\/)([^/]+)\.jpg$/i.exec(src);
+    return m ? `${m[1]}thumbs/${m[2]}.webp` : src;
+  }
+
+  function preloadArtImage(url) {
+    if (!url || _preloadedArt.has(url)) return;
+    _preloadedArt.add(url);
+    try {
+      const im = new Image();
+      im.decoding = "async";
+      im.src = url;
+    } catch (_) {}
+  }
+
+  function bindArtImageLoaders(root) {
+    const scope = root || document;
+    scope.querySelectorAll(".art-img-wrap img.art-fade-img").forEach((img) => {
+      const wrap = img.closest(".art-img-wrap");
+      const finish = () => {
+        img.classList.add("is-loaded");
+        if (wrap) wrap.classList.remove("is-loading");
+      };
+      if (img.complete && img.naturalWidth > 0) {
+        finish();
+        return;
+      }
+      img.addEventListener("load", finish, { once: true });
+      img.addEventListener("error", () => {
+        const fb = img.getAttribute("data-fallback-src");
+        if (fb && img.getAttribute("src") !== fb) {
+          img.removeAttribute("data-fallback-src");
+          img.addEventListener("load", finish, { once: true });
+          img.addEventListener("error", finish, { once: true });
+          img.src = fb;
+        } else {
+          finish();
+        }
+      }, { once: true });
+    });
+  }
   let activeTimers = [];
   let activeIntervals = [];
   let confettiRaf = null;
@@ -2171,6 +2217,7 @@
     }
 
     bindEvents();
+    bindArtImageLoaders(document.getElementById("mainContent"));
 
     if (questCountdownInterval) {
       clearInterval(questCountdownInterval);
@@ -2341,7 +2388,7 @@
         </section>
       ` : ""}
 
-      ${allChapters.map(({ meta, nodes }) => {
+      ${allChapters.map(({ meta, nodes }, chIdx) => {
         const themeIdx = ((meta.num - 1) % 8) + 1;
         const art = (DATA.artGallery || []).find((a) => a.id === meta.artId) || DATA.artGallery[0];
         const doneInCh = nodes.filter((n) =>
@@ -2355,7 +2402,7 @@
             <div class="chapter-banner">
               <div class="chapter-media">
                 <div class="chapter-bg" style="background-image:url('${art.img}');"></div>
-                <img class="chapter-img" src="${art.img}" alt="${art.title}" loading="lazy" />
+                <img class="chapter-img" src="${art.img}" alt="${art.title}" ${chIdx === 0 ? 'decoding="async" fetchpriority="high"' : 'loading="lazy" decoding="async"'} />
               </div>
               <div class="chapter-meta">
                 <div>
@@ -2707,6 +2754,10 @@
     const todayDone = state.lastDailyDate === todayKey();
     const galleryLen = (DATA.artGallery || []).length;
     const allArtUnlocked = state.unlockedArt.length >= galleryLen;
+    if (sum.chestReady && !allArtUnlocked) {
+      const nextLocked = (DATA.artGallery || []).find((a) => !state.unlockedArt.includes(a.id));
+      if (nextLocked) preloadArtImage(nextLocked.img);
+    }
 
     const ym = currentMonthKey();
     const monthMeta = formatMedalMeta(ym);
@@ -2896,8 +2947,7 @@
     const ov = getOverallLevelInfo();
     const user = getTelegramUserProfile();
     const bannerArt = state.equippedBanner ? gallery.find((a) => a.id === state.equippedBanner) : null;
-    const validPvt = state.pvtHistory.map((p) => Number(p && (p.medianMs ?? p.avg))).filter((n) => Number.isFinite(n) && n > 0);
-    const bestPvt = validPvt.length ? `${Math.min(...validPvt)} мс` : "—";
+    const medalsCount = (state.medals || []).length;
 
     const unlockedList = gallery.filter((art) => state.unlockedArt.includes(art.id));
     const lockedList = gallery.filter((art) => !state.unlockedArt.includes(art.id));
@@ -2908,66 +2958,82 @@
       : unlockedList.concat(lockedList.slice(0, targetLocked));
 
     return `
-      <section class="profile-hero-card ${bannerArt ? "has-banner" : ""}">
-        ${bannerArt ? `<div class="profile-banner-bg" style="background-image:url('${bannerArt.img}');"></div>` : ""}
-        <button type="button" class="profile-gear-btn" id="btnProfileSettings" aria-label="Настройки">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="3"></circle>
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-          </svg>
-        </button>
-        <div class="profile-hero-overlay">
-          <div class="profile-head-row">
-            <div class="profile-avatar">
+      <section class="profile-hero ${bannerArt ? "has-banner" : ""}">
+        <div class="profile-banner-layer ${bannerArt ? "art-img-wrap is-loading" : "is-empty"}">
+          ${bannerArt ? `<img class="profile-banner-img art-fade-img" src="${bannerArt.img}" alt="${escapeHtml(bannerArt.title)}" decoding="async" fetchpriority="high" />` : ""}
+          <div class="profile-banner-fade" aria-hidden="true"></div>
+          <div class="profile-banner-actions">
+            <button type="button" class="profile-glass-btn" id="btnSelectBanner" aria-label="${bannerArt ? "Сменить баннер" : "Выбрать баннер"}" title="${bannerArt ? "Сменить баннер" : "Выбрать баннер"}">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="3"></rect>
+                <circle cx="8.8" cy="9.5" r="1.6"></circle>
+                <path d="M21 15l-4.5-4.5L7 20"></path>
+              </svg>
+            </button>
+            <button type="button" class="profile-glass-btn" id="btnProfileSettings" aria-label="Настройки" title="Настройки">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="profile-id-panel">
+          <div class="profile-id-top">
+            <div class="profile-avatar-v2">
               ${user.photoUrl
                 ? `<img class="profile-avatar-img" src="${escapeHtml(user.photoUrl)}" alt="${escapeHtml(user.name)}" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='grid';" /><span class="profile-avatar-fallback" style="display:none;">${escapeHtml(user.initial)}</span>`
                 : `<span class="profile-avatar-fallback">${escapeHtml(user.initial)}</span>`}
             </div>
-            <div class="profile-id-meta">
-              <div class="profile-name">${escapeHtml(user.name)}</div>
-              <div class="profile-sub-line">
-                <span class="profile-lvl-pill">УРОВЕНЬ ${ov.level}</span>
-                ${(state.medals && state.medals.length > 0) ? `
-                  <button type="button" class="profile-medal-chip" id="btnProfileMedals">
-                    <span class="pmc-dot" aria-hidden="true"></span>
-                    ${state.medals.length} ${pluralRu(state.medals.length, "медаль", "медали", "медалей")}
+            <div class="profile-id-info">
+              <div class="profile-name-row">
+                <span class="profile-name-v2">${escapeHtml(user.name)}</span>
+                <span class="profile-lvl-pill">УР. ${ov.level}</span>
+                ${medalsCount > 0 ? `
+                  <button type="button" class="profile-medal-chip" id="btnProfileMedals" aria-label="Открыть медали">
+                    <span class="pmc-dot" aria-hidden="true"></span>${medalsCount}
                   </button>
                 ` : ""}
-                ${user.handle && user.handle !== user.name ? `<span>${escapeHtml(user.handle)}</span>` : ""}
               </div>
+              <div class="profile-sub-banner">${bannerArt ? escapeHtml(bannerArt.title) : "Без баннера"}</div>
             </div>
           </div>
 
-          <div class="profile-xp-wrap">
-            <div class="xp-bar-row" style="margin:0;">
-              <div class="xp-track"><div class="xp-fill" style="width:${ov.pct}%;"></div></div>
-              <span class="xp-text" style="color:#E7E9EF;">${ov.cur}/${ov.need} XP</span>
-            </div>
+          <div class="profile-xp-v2">
+            <div class="profile-xp-track"><div class="profile-xp-fill" style="width:${ov.pct}%;"></div></div>
+            <span class="profile-xp-num">${ov.cur} / ${ov.need} XP</span>
           </div>
 
-          <div class="profile-banner-foot">
-            <span class="profile-banner-lbl">${bannerArt ? `Баннер: ${bannerArt.title}` : "Баннер не выбран"}</span>
-            <button type="button" class="profile-3d-btn" id="btnSelectBanner">${bannerArt ? "Сменить баннер" : "Выбрать баннер"}</button>
+          <div class="profile-status-strip">
+            <div class="pss-cell">
+              <span class="pss-val" style="color:var(--ok);">${unlockedCount}/${gallery.length}</span>
+              <span class="pss-lbl">Картин</span>
+            </div>
+            <div class="pss-sep" aria-hidden="true"></div>
+            <div class="pss-cell">
+              <span class="pss-val" style="color:var(--gold);">${state.campaign.perfect.length}</span>
+              <span class="pss-lbl">Идеально 👑</span>
+            </div>
+            <div class="pss-sep" aria-hidden="true"></div>
+            <button type="button" class="pss-cell pss-btn" id="btnProfileMedalsStrip">
+              <span class="pss-val" style="color:var(--gold);">${medalsCount}</span>
+              <span class="pss-lbl">Медалей</span>
+            </button>
           </div>
         </div>
       </section>
 
-      <div class="profile-stats-4">
-        <div class="kpi-cell"><div class="kpi-val" style="color:var(--accent);">${state.streak}</div><div class="kpi-lbl">Серия 🔥</div></div>
-        <div class="kpi-cell"><div class="kpi-val" style="color:var(--ok);">${unlockedCount}/${gallery.length}</div><div class="kpi-lbl">Картин</div></div>
-        <div class="kpi-cell"><div class="kpi-val" style="color:var(--gold);">${state.campaign.perfect.length}</div><div class="kpi-lbl">100% 👑</div></div>
-        <div class="kpi-cell"><div class="kpi-val" style="color:var(--ice);">${bestPvt}</div><div class="kpi-lbl">Лучший PVT</div></div>
-      </div>
-
       <section class="card">
-        <div class="section-head" style="margin-top:0;margin-bottom:${unlockedCount < gallery.length ? "6px" : "10px"};">
-          <h3 class="section-title">Галерея коллекции</h3>
+        <div class="section-head gallery-head-row">
+          <div class="gallery-title-group">
+            <h3 class="section-title">Галерея коллекции</h3>
+            <button type="button" class="gallery-help-btn ${galleryHelpOpen ? "active" : ""}" id="btnGalleryHelp" aria-label="Как открывать картины" aria-expanded="${galleryHelpOpen}">?</button>
+          </div>
           <span class="section-meta">${unlockedCount} / ${gallery.length}</span>
         </div>
-        ${unlockedCount < gallery.length ? `
-          <p style="font-size:12px;color:var(--text-2);margin:0 0 10px;line-height:1.4;">
-            Картины 1–8 открываются в главах «Трассы», 9–${gallery.length} — в «Арене» после 8-й главы. Любую можно открыть досрочно за Искры ✦.
-          </p>
+        ${galleryHelpOpen ? `
+          <p class="gallery-help-note">Картины открываются в сундуках глав, в Сундуке дня за 3/3 квестов или досрочно за Искры ✦.</p>
         ` : ""}
         <div class="gallery-grid">
           ${visibleGallery.map((art) => {
@@ -2986,8 +3052,8 @@
               `;
             }
             return `
-              <button type="button" class="art-tile ${isEquipped ? "equipped" : ""}" data-art="${art.id}">
-                <img src="${art.img}" alt="${art.title}" loading="lazy" />
+              <button type="button" class="art-tile art-img-wrap is-loading ${isEquipped ? "equipped" : ""}" data-art="${art.id}">
+                <img class="art-fade-img" src="${artThumbUrl(art)}" data-fallback-src="${art.img}" alt="${escapeHtml(art.title)}" loading="lazy" decoding="async" />
                 ${isEquipped ? `<span class="art-equipped-badge">БАННЕР</span>` : ""}
                 <span class="art-tile-cap">${art.title}</span>
               </button>
@@ -3449,12 +3515,41 @@
     }
 
     document.querySelectorAll("[data-art]").forEach((tile) => {
+      const id = tile.getAttribute("data-art");
+      const art = (DATA.artGallery || []).find((a) => a.id === id);
+      tile.addEventListener("pointerdown", () => {
+        if (art) preloadArtImage(art.img);
+      }, { passive: true });
       tile.onclick = () => {
-        const id = tile.getAttribute("data-art");
-        const art = (DATA.artGallery || []).find((a) => a.id === id);
         if (art) { sfx("tap"); haptic("light"); openArtModal(art); }
       };
     });
+
+    const galleryHelpBtn = document.getElementById("btnGalleryHelp");
+    if (galleryHelpBtn) {
+      galleryHelpBtn.onclick = () => {
+        sfx("tap");
+        haptic("light");
+        galleryHelpOpen = !galleryHelpOpen;
+        render();
+      };
+    }
+
+    const profMedalsStrip = document.getElementById("btnProfileMedalsStrip");
+    if (profMedalsStrip) {
+      profMedalsStrip.onclick = () => {
+        sfx("tap");
+        haptic("light");
+        currentTab = "quests";
+        questsSubTab = "medals";
+        if (state.unseenMedal) {
+          state.unseenMedal = "";
+          saveState();
+        }
+        shouldScrollActive = false;
+        render();
+      };
+    }
 
     document.querySelectorAll("[data-locked-art]").forEach((tile) => {
       tile.onclick = () => {
@@ -6171,7 +6266,7 @@
           <div class="cover-picker-row">
             ${availableCovers.map((a) => `
               <button type="button" class="cover-thumb-btn ${!draft.customImg && draft.artId === a.id ? "active" : ""}" data-art-pick="${a.id}" title="${escapeHtml(a.title)}">
-                <img src="${a.img}" alt="${escapeHtml(a.title)}" />
+                <img src="${artThumbUrl(a)}" data-fallback-src="${a.img}" onerror="if(this.dataset.fallbackSrc&&this.src!==this.dataset.fallbackSrc){this.src=this.dataset.fallbackSrc;}" alt="${escapeHtml(a.title)}" loading="lazy" decoding="async" />
               </button>
             `).join("")}
           </div>
@@ -7170,6 +7265,20 @@
       return;
     }
 
+    // Preload expected reward artwork immediately while chest is still closed
+    const _galPre = DATA.artGallery || [];
+    const _lockedPre = _galPre.filter((a) => !state.unlockedArt.includes(a.id));
+    let _rewardPre = null;
+    if (isDaily) {
+      _rewardPre = _lockedPre[0] || null;
+    } else if (chNum <= _galPre.length) {
+      const targetPre = _galPre[chNum - 1];
+      _rewardPre = (targetPre && !state.unlockedArt.includes(targetPre.id)) ? targetPre : (_lockedPre[0] || null);
+    } else {
+      _rewardPre = _lockedPre[0] || null;
+    }
+    if (_rewardPre) preloadArtImage(_rewardPre.img);
+
     const stagePane = setModalScene(`
       <div class="chest-stage">
         <div class="hero-tag">${isDaily ? "КВЕСТЫ ДНЯ · 3 / 3" : `ГЛАВА ${chNum} ПРОЙДЕНА`}</div>
@@ -7279,9 +7388,9 @@
               </div>
               ${unlockedNow ? `
                 <div class="card art-reveal-card" id="chestArtPreview" style="padding:0;overflow:hidden;cursor:pointer;">
-                  <div class="chapter-media" style="position:relative;">
+                  <div class="chapter-media art-img-wrap is-loading" style="position:relative;">
                     <div class="chapter-bg" style="background-image:url('${unlockedNow.img}');"></div>
-                    <img class="chapter-img" src="${unlockedNow.img}" alt="${unlockedNow.title}" />
+                    <img class="chapter-img art-fade-img" src="${unlockedNow.img}" alt="${unlockedNow.title}" decoding="async" fetchpriority="high" />
                     <span class="art-flip-chip">↻ 3D</span>
                   </div>
                   <div style="padding:13px 14px;">
@@ -7304,6 +7413,7 @@
             openArtModal(unlockedNow);
           };
           const previewEl = rev.querySelector("#chestArtPreview");
+          bindArtImageLoaders(rev);
           const sparksCounterEl = rev.querySelector("#chestSparksAnim");
           if (sparksCounterEl && !reducedMotion()) {
             const cStart = performance.now();
@@ -7356,8 +7466,8 @@
         ${unlocked.map((art) => {
           const isEquipped = state.equippedBanner === art.id;
           return `
-            <button type="button" class="art-tile ${isEquipped ? "equipped" : ""}" data-pick-banner="${art.id}">
-              <img src="${art.img}" alt="${art.title}" loading="lazy" />
+            <button type="button" class="art-tile art-img-wrap is-loading ${isEquipped ? "equipped" : ""}" data-pick-banner="${art.id}">
+              <img class="art-fade-img" src="${artThumbUrl(art)}" data-fallback-src="${art.img}" alt="${escapeHtml(art.title)}" loading="lazy" decoding="async" />
               ${isEquipped ? `<span class="art-equipped-badge">БАННЕР</span>` : ""}
               <span class="art-tile-cap">${art.title}</span>
             </button>
@@ -7367,6 +7477,7 @@
       ${state.equippedBanner ? `<button class="btn-secondary" id="btnClearBanner" type="button">Убрать баннер</button>` : ""}
     `, false);
 
+    bindArtImageLoaders(pane);
     pane.querySelectorAll("[data-pick-banner]").forEach((btn) => {
       btn.onclick = () => {
         const id = btn.getAttribute("data-pick-banner");
@@ -7439,8 +7550,8 @@
       <div class="art-3d-stage" id="artTiltStage">
         <div class="art-3d-tilt" id="artTiltWrap">
           <div class="art-3d-flipper" id="artFlipCard">
-            <div class="art-face art-face-front">
-              <img class="art-full-img" src="${art.img}" alt="${art.title}" draggable="false" />
+            <div class="art-face art-face-front art-img-wrap is-loading">
+              <img class="art-full-img art-fade-img" src="${art.img}" alt="${escapeHtml(art.title)}" draggable="false" decoding="async" fetchpriority="high" />
               <span class="art-flip-chip">↻ Оборот</span>
             </div>
             <div class="art-face art-face-back">
@@ -7457,6 +7568,7 @@
     `, false);
 
     const stage = pane.querySelector("#artTiltStage");
+    bindArtImageLoaders(pane);
     const tiltWrap = pane.querySelector("#artTiltWrap");
     const flipCard = pane.querySelector("#artFlipCard");
     if (!stage || !tiltWrap || !flipCard) return;
@@ -7621,6 +7733,7 @@
       state = JSON.parse(JSON.stringify(DEFAULT_STATE));
       seenIds = [];
       galleryExpanded = false;
+      galleryHelpOpen = false;
       currentTab = "today";
       questsSubTab = "quests";
       shouldScrollActive = false;
