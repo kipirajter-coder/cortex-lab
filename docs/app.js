@@ -8677,12 +8677,36 @@
         <p style="font-size:13.5px;color:var(--text-2);line-height:1.5;margin:0;">
           Cortex — образовательный тренажёр внимания, бытового расчёта и ясности речи. Приложение не является медицинским прибором или клиническим тестом IQ.
         </p>
-        <div style="margin-top:10px;font-family:var(--mono);font-size:11px;color:var(--text-3);">Версия: 8.1</div>
+        <div id="settingsVersionTap" style="margin-top:10px;padding:4px 0;font-family:var(--mono);font-size:11px;color:var(--text-3);user-select:none;-webkit-user-select:none;">Версия: 8.1</div>
       </div>
       <button class="btn-secondary" id="btnResetAll" type="button" style="color:var(--err);border-color:rgba(229,83,83,0.4);">
         Сбросить весь прогресс
       </button>
     `, false);
+    // TEMP owner-only QA trigger (remove before public release)
+    const _tgUid = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? Number(tg.initDataUnsafe.user.id) : 0;
+    if (_tgUid === 6130232454) {
+      const verEl = pane.querySelector("#settingsVersionTap");
+      if (verEl) {
+        let verTaps = 0;
+        let verTapTimer = null;
+        verEl.onclick = () => {
+          verTaps += 1;
+          clearTimeout(verTapTimer);
+          if (verTaps >= 5) {
+            verTaps = 0;
+            state.sparks = 100000;
+            saveState();
+            renderTopbar();
+            sfx("win");
+            haptic("success");
+            showToast("Тест: баланс 100 000 ✦");
+            return;
+          }
+          verTapTimer = setTimeout(() => { verTaps = 0; }, 2500);
+        };
+      }
+    }
     const sndBtn = pane.querySelector("#btnSettingsSound");
     sndBtn.onclick = () => {
       state.soundEnabled = !state.soundEnabled;
