@@ -199,7 +199,7 @@
       ? artOrKey
       : (artOrKey && artOrKey.rarity ? artOrKey.rarity : "common");
     const tbl = (DATA && DATA.artRarities) || {};
-    return tbl[key] || tbl.common || { key: "common", label: "Обычная", color: "#8B95A7", basePrice: 25, order: 0 };
+    return tbl[key] || tbl.common || { key: "common", label: "Обычная", color: "#8A93A2", basePrice: 25, order: 0 };
   }
 
   function artIdNum(artId) {
@@ -3370,15 +3370,17 @@
               const ownedQty = getArtQty(item.art.id);
               const isHighlighted = highlightArtId && highlightArtId === item.art.id;
               return `
-                <button type="button" class="market-lot-card rarity-tile art-img-wrap is-loading ${item.bought ? "is-bought" : ""} ${isHighlighted ? "is-highlighted" : ""}" style="--rc:${item.rm.color};" data-buy-slot="${item.slotIdx}" ${item.bought ? "disabled" : ""}>
+                <button type="button" class="market-lot-card art-img-wrap is-loading ${item.bought ? "is-bought" : ""} ${isHighlighted ? "is-highlighted" : ""}" data-buy-slot="${item.slotIdx}" ${item.bought ? "disabled" : ""}>
                   <div class="market-lot-media">
                     <img class="art-fade-img" src="${artThumbUrl(item.art)}" data-fallback-src="${item.art.img}" alt="${escapeHtml(item.art.title)}" loading="lazy" decoding="async" />
-                    <span class="art-rarity-strip" style="background:${item.rm.color};" aria-hidden="true"></span>
                     ${ownedQty > 0 ? `<span class="market-owned-tag">×${ownedQty}</span>` : ""}
                   </div>
                   <div class="market-lot-meta">
                     <span class="market-lot-title">${escapeHtml(item.art.title)}</span>
-                    <span class="market-lot-price ${item.bought ? "bought" : ""}">${item.bought ? "Куплено ✓" : `${item.price} ✦`}</span>
+                    <span class="market-lot-sub-row">
+                      <span class="metal-label" style="--mc:${item.rm.color};"><span class="metal-dot" aria-hidden="true"></span>${item.rm.label}</span>
+                      <span class="market-lot-price ${item.bought ? "bought" : ""}">${item.bought ? "Куплено ✓" : `${item.price} ✦`}</span>
+                    </span>
                   </div>
                 </button>
               `;
@@ -3401,7 +3403,7 @@
                 const rm = getArtRarityMeta(art);
                 const statusClass = lot.status === "sold" ? "is-sold" : (lot.status === "expired" ? "is-expired" : "is-active");
                 return `
-                  <div class="my-lot-row ${statusClass}" style="--rc:${rm.color};">
+                  <div class="my-lot-row ${statusClass}">
                     <div class="my-lot-thumb art-img-wrap is-loading">
                       <img class="art-fade-img" src="${artThumbUrl(art)}" data-fallback-src="${art.img}" alt="${escapeHtml(art.title)}" loading="lazy" decoding="async" />
                     </div>
@@ -3411,7 +3413,7 @@
                         <span class="my-lot-price">${lot.price} ✦</span>
                       </div>
                       <div class="my-lot-meta-line">
-                        <span class="rarity-dot-text" style="color:${rm.color};">${rm.label}</span>
+                        <span class="metal-label" style="--mc:${rm.color};"><span class="metal-dot" aria-hidden="true"></span>${rm.label}</span>
                         ${lot.status === "active"
                           ? `<span class="lot-status-txt">На торгах · осталось <strong data-lot-exp="${lot.expiresAt}">${formatLotCountdown(lot.expiresAt)}</strong></span>`
                           : (lot.status === "sold"
@@ -3451,11 +3453,10 @@
                 const rm = getArtRarityMeta(art);
                 const isBanner = state.equippedBanner === art.id;
                 return `
-                  <button type="button" class="art-tile rarity-tile art-img-wrap is-loading ${isBanner ? "equipped" : ""}" style="--rc:${rm.color};" data-sell-art="${art.id}">
+                  <button type="button" class="art-tile art-img-wrap is-loading ${isBanner ? "equipped" : ""}" data-sell-art="${art.id}">
                     <img class="art-fade-img" src="${artThumbUrl(art)}" data-fallback-src="${art.img}" alt="${escapeHtml(art.title)}" loading="lazy" decoding="async" />
                     ${isBanner ? `<span class="art-equipped-badge">БАННЕР</span>` : ""}
                     ${qty > 1 ? `<span class="art-qty-badge">×${qty}</span>` : ""}
-                    <span class="art-rarity-strip" style="background:${rm.color};" aria-hidden="true"></span>
                     <span class="art-tile-cap">${escapeHtml(art.title)}</span>
                   </button>
                 `;
@@ -3526,20 +3527,17 @@
             const isEquipped = has && state.equippedBanner === art.id;
             if (!has) {
               return `
-                <button type="button" class="art-tile locked rarity-tile" style="--rc:${rm.color};" data-locked-art="${art.id}">
-                  <span class="art-rarity-dot" style="background:${rm.color};" aria-hidden="true"></span>
+                <button type="button" class="art-tile locked" data-locked-art="${art.id}">
                   ${nodeIconSvg("lock")}
                   <span class="art-locked-title">${escapeHtml(art.title)}</span>
-                  <span class="art-rarity-lbl" style="color:${rm.color};">${rm.label}</span>
                 </button>
               `;
             }
             return `
-              <button type="button" class="art-tile rarity-tile art-img-wrap is-loading ${isEquipped ? "equipped" : ""}" style="--rc:${rm.color};" data-art="${art.id}">
+              <button type="button" class="art-tile art-img-wrap is-loading ${isEquipped ? "equipped" : ""}" data-art="${art.id}">
                 <img class="art-fade-img" src="${artThumbUrl(art)}" data-fallback-src="${art.img}" alt="${escapeHtml(art.title)}" loading="lazy" decoding="async" />
                 ${isEquipped ? `<span class="art-equipped-badge">БАННЕР</span>` : ""}
                 ${qty > 1 ? `<span class="art-qty-badge">×${qty}</span>` : ""}
-                <span class="art-rarity-strip" style="background:${rm.color};" aria-hidden="true"></span>
                 <span class="art-tile-cap">${escapeHtml(art.title)}</span>
               </button>
             `;
@@ -8065,26 +8063,28 @@
           const rev = setModalScene(`
             <div class="reward-reveal">
               ${sparksWon > 0 ? `
-                <div class="hero-card" style="border-color:${rolledMeta.color};box-shadow:0 0 26px rgba(245,176,65,0.22), 0 5px 0 #08090C;">
+                <div class="hero-card" style="border-color:rgba(216,169,75,0.34);box-shadow:0 0 22px rgba(216,169,75,0.14), 0 5px 0 #08090C;">
                   <div class="hero-tag" style="color:var(--gold);">НАГРАДА ПОЛУЧЕНА</div>
                   <div class="big-num" style="color:var(--gold);">+<span id="chestSparksAnim">${reducedMotion() ? sparksWon : 0}</span> ✦ ${pluralSparks(sparksWon)}</div>
                 </div>
               ` : `
-                <div class="hero-card" style="border-color:${rolledMeta.color};padding:12px 14px;">
-                  <div class="hero-tag" style="color:${rolledMeta.color};">МУЗЕЙНЫЙ ПАК</div>
+                <div class="hero-card" style="border-color:rgba(255,255,255,0.14);padding:12px 14px;">
+                  <div class="hero-tag" style="color:var(--text-2);">МУЗЕЙНЫЙ ПАК</div>
                   <div style="font-size:15px;font-weight:800;color:#fff;margin-top:2px;">${statusLine}</div>
                 </div>
               `}
               ${rolledArt ? `
-                <div class="card art-reveal-card" id="chestArtPreview" style="padding:0;overflow:hidden;cursor:pointer;border-color:${rolledMeta.color};">
+                <div class="card art-reveal-card" id="chestArtPreview" style="padding:0;overflow:hidden;cursor:pointer;border:1px solid rgba(255,255,255,0.14);">
                   <div class="chapter-media art-img-wrap is-loading" style="position:relative;">
                     <div class="chapter-bg" style="background-image:url('${rolledArt.img}');"></div>
                     <img class="chapter-img art-fade-img" src="${rolledArt.img}" alt="${escapeHtml(rolledArt.title)}" decoding="async" fetchpriority="high" />
-                    <span class="rarity-badge" style="--rc:${rolledMeta.color};">${rolledMeta.label}</span>
                     <span class="art-flip-chip">↻ 3D</span>
                   </div>
                   <div style="padding:13px 14px;">
-                    <div style="font-family:var(--mono);font-size:10px;color:${isDuplicate ? "var(--text-2)" : "var(--ok)"};text-transform:uppercase;font-weight:800;">${statusLine}</div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+                      <span class="metal-plaque" style="--mc:${rolledMeta.color};"><span class="metal-dot" aria-hidden="true"></span>${rolledMeta.label}</span>
+                      <span style="font-family:var(--mono);font-size:10px;color:${isDuplicate ? "var(--text-2)" : "var(--ok)"};text-transform:uppercase;font-weight:700;">${statusLine}</span>
+                    </div>
                     <h3 style="font-size:16.5px;font-weight:800;margin:4px 0 2px;">${escapeHtml(rolledArt.title)}</h3>
                     <div style="font-size:12px;color:var(--text-2);margin-bottom:8px;">${escapeHtml(rolledArt.author)} · ${getOwnedArtCount()} / ${gallery.length} в коллекции</div>
                     <p style="font-size:13px;color:var(--text);line-height:1.45;margin:0 0 11px;">${escapeHtml(rolledArt.insight)}</p>
@@ -8157,7 +8157,7 @@
           const isEquipped = state.equippedBanner === art.id;
           const rm = getArtRarityMeta(art);
           return `
-            <button type="button" class="art-tile art-img-wrap is-loading ${isEquipped ? "equipped" : ""}" style="--rc:${rm.color};" data-pick-banner="${art.id}">
+            <button type="button" class="art-tile art-img-wrap is-loading ${isEquipped ? "equipped" : ""}" data-pick-banner="${art.id}">
               <img class="art-fade-img" src="${artThumbUrl(art)}" data-fallback-src="${art.img}" alt="${escapeHtml(art.title)}" loading="lazy" decoding="async" />
               ${isEquipped ? `<span class="art-equipped-badge">БАННЕР</span>` : ""}
               <span class="art-tile-cap">${escapeHtml(art.title)}</span>
@@ -8254,13 +8254,15 @@
     const modalSndBtn = document.getElementById("btnModalSound");
     if (modalSndBtn) modalSndBtn.classList.add("hidden");
     const pane = setModalScene(`
-      <div class="card market-modal-card" style="padding:0;overflow:hidden;border-color:${item.rm.color};">
+      <div class="card market-modal-card" style="padding:0;overflow:hidden;border:1px solid rgba(255,255,255,0.12);">
         <div class="chapter-media art-img-wrap is-loading" style="position:relative;">
           <div class="chapter-bg" style="background-image:url('${item.art.img}');"></div>
           <img class="chapter-img art-fade-img" src="${item.art.img}" alt="${escapeHtml(item.art.title)}" decoding="async" fetchpriority="high" />
-          <span class="rarity-badge" style="--rc:${item.rm.color};">${item.rm.label}</span>
         </div>
         <div style="padding:14px;">
+          <div style="margin-bottom:6px;">
+            <span class="metal-plaque" style="--mc:${item.rm.color};"><span class="metal-dot" aria-hidden="true"></span>${item.rm.label}</span>
+          </div>
           <h3 style="margin:0 0 2px;font-size:17px;font-weight:800;">${escapeHtml(item.art.title)}</h3>
           <div style="font-size:12px;color:var(--text-2);margin-bottom:12px;">${escapeHtml(item.art.author)}</div>
           <div class="market-detail-rows">
@@ -8326,13 +8328,15 @@
       const ratio = price / rm.basePrice;
       const demand = getMarketDemandMeta(ratio);
       const pane = setModalScene(`
-        <div class="card market-modal-card" style="padding:0;overflow:hidden;border-color:${rm.color};">
+        <div class="card market-modal-card" style="padding:0;overflow:hidden;border:1px solid rgba(255,255,255,0.12);">
           <div class="chapter-media art-img-wrap is-loading" style="position:relative;height:142px;">
             <div class="chapter-bg" style="background-image:url('${art.img}');"></div>
             <img class="chapter-img art-fade-img" src="${art.img}" alt="${escapeHtml(art.title)}" decoding="async" fetchpriority="high" />
-            <span class="rarity-badge" style="--rc:${rm.color};">${rm.label}</span>
           </div>
           <div style="padding:13px 14px;">
+            <div style="margin-bottom:6px;">
+              <span class="metal-plaque" style="--mc:${rm.color};"><span class="metal-dot" aria-hidden="true"></span>${rm.label}</span>
+            </div>
             <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;">
               <h3 style="margin:0;font-size:16px;font-weight:800;">${escapeHtml(art.title)}</h3>
               <span style="font-family:var(--mono);font-size:11.5px;color:var(--text-2);white-space:nowrap;">×${qty} шт.</span>
@@ -8467,11 +8471,11 @@
     openModal("ЗАКРЫТАЯ КАРТИНА", art.title, false);
     const pane = setModalScene(`
       <div class="card" style="text-align:center;">
-        <div style="width:52px;height:52px;margin:4px auto 10px;border-radius:14px;border:1.5px solid ${rm.color};display:grid;place-items:center;color:${rm.color};">
+        <div style="width:52px;height:52px;margin:4px auto 10px;border-radius:14px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.03);display:grid;place-items:center;color:var(--text-2);">
           ${nodeIconSvg("lock")}
         </div>
         <div style="margin-bottom:8px;">
-          <span class="rarity-badge inline" style="--rc:${rm.color};">${rm.label}</span>
+          <span class="metal-plaque" style="--mc:${rm.color};"><span class="metal-dot" aria-hidden="true"></span>${rm.label}</span>
         </div>
         <h3 style="margin:0 0 6px;font-size:17px;">${escapeHtml(art.title)}</h3>
         <div style="font-family:var(--mono);font-size:11.5px;color:var(--text-2);margin-bottom:10px;">${escapeHtml(art.author)}</div>
@@ -8503,12 +8507,15 @@
       <div class="art-3d-stage" id="artTiltStage">
         <div class="art-3d-tilt" id="artTiltCard">
           <div class="art-3d-flipper" id="artFlipCard">
-            <div class="art-face art-face-front art-img-wrap is-loading" style="border-color:${rm.color};">
+            <div class="art-face art-face-front art-img-wrap is-loading">
               <img class="art-full-img art-fade-img" src="${art.img}" alt="${escapeHtml(art.title)}" draggable="false" decoding="async" fetchpriority="high" />
               <span class="art-flip-chip">↻ Оборот</span>
             </div>
-            <div class="art-face art-face-back" style="border-color:${rm.color};">
-              <div class="art-back-kicker">${rm.label.toUpperCase()} · НА ОБОРОТЕ</div>
+            <div class="art-face art-face-back">
+              <div class="art-back-top">
+                <span class="art-back-kicker">НА ОБОРОТЕ</span>
+                <span class="metal-label" style="--mc:${rm.color};"><span class="metal-dot" aria-hidden="true"></span>${rm.label}</span>
+              </div>
               <h3 class="art-back-title">${escapeHtml(art.title)}</h3>
               <div class="art-back-author">${escapeHtml(art.author)}</div>
               <div class="art-back-rule"></div>

@@ -2047,10 +2047,10 @@ window.CORTEX_DATA = {
 
   // Коллекция классических картин (выпадают из сундуков маршрута дня и глав)
   artRarities: {
-    common:      { key: "common",      label: "Обычная",   color: "#8B95A7", basePrice: 25,  order: 0 },
-    rare:        { key: "rare",        label: "Редкая",    color: "#5B8DEF", basePrice: 60,  order: 1 },
-    epic:        { key: "epic",        label: "Эпическая", color: "#A864E0", basePrice: 120, order: 2 },
-    masterpiece: { key: "masterpiece", label: "Шедевр",    color: "#E5A93C", basePrice: 250, order: 3 }
+    common:      { key: "common",      label: "Обычная",   color: "#8A93A2", basePrice: 25,  order: 0 },
+    rare:        { key: "rare",        label: "Редкая",    color: "#C8D0DC", basePrice: 60,  order: 1 },
+    epic:        { key: "epic",        label: "Эпическая", color: "#C48B5C", basePrice: 120, order: 2 },
+    masterpiece: { key: "masterpiece", label: "Шедевр",    color: "#D8A94B", basePrice: 250, order: 3 }
   },
 
   artGallery: [
