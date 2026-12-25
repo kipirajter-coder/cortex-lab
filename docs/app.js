@@ -76,6 +76,7 @@
   }
 
   const DEFAULT_STATE = {
+    updatedAt: 0,
     onboarded: false,
     activeModule: 1,
     unlockedModule: 1,
@@ -181,6 +182,7 @@
     { id: "frame-30", minLevel: 30, label: "Обсидиан и золото" }
   ];
 
+  let localDirtyAfterBoot = false;
   let state = loadLocalState();
   let seenIds = loadSeenIds();
   let currentTab = "today";
@@ -444,7 +446,7 @@
     return lots.some((l) => l.status === "sold" || l.status === "expired");
   }
 
-  function syncMarketLots() {
+  function syncMarketLots(isBootCheck) {
     if (!state.market || !Array.isArray(state.market.lots)) return false;
     const now = Date.now();
     let changed = false;
@@ -458,7 +460,7 @@
         changed = true;
       }
     });
-    if (changed) saveState();
+    if (changed) saveState(!!isBootCheck, !!isBootCheck);
     return changed;
   }
 
@@ -507,11 +509,14 @@
   }
   let activeTimers = [];
   let activeIntervals = [];
+  let activeRafs = [];
+  let activeCleanups = [];
   let confettiRaf = null;
   let shouldScrollActive = true;
   let lastRenderedTab = "";
   let audioCtx = null;
   let questCountdownInterval = null;
+  let bgMarketInterval = null;
 
   const MODULE_META = [
     { num: 1, title: "Старт", sub: "Базовые числа, первые графики и короткие фразы", chapters: [1, 2], color: "#E8A838" },
@@ -1069,6 +1074,7 @@
       : [];
 
     return {
+      updatedAt: Math.max(0, Number(p.updatedAt) || 0),
       onboarded: !!p.onboarded,
       activeModule: Math.max(1, Math.min(4, Number(p.activeModule) || 1)),
       unlockedModule: Math.max(1, Math.min(4, Number(p.unlockedModule) || 1)),
@@ -1248,8 +1254,12 @@
     }
   }
 
-  function saveState(skipCloud) {
+  function saveState(skipCloud, preserveTimestamp) {
     try {
+      if (!preserveTimestamp) {
+        state.updatedAt = Date.now();
+        localDirtyAfterBoot = true;
+      }
       syncLegacyDailyQuestAlias();
       const mainCopy = stripForMainStorage(state);
       const mainStr = JSON.stringify(mainCopy);
@@ -1294,12 +1304,14 @@
   }
 
   function syncCloud() {
-    if (!hasCloudStorage()) return;
+    if (!hasCloudStorage() || localDirtyAfterBoot) return;
     try {
       tg.CloudStorage.getItem(STORAGE_KEY, (err, val) => {
-        if (err || !val) return;
+        if (err || !val || localDirtyAfterBoot) return;
         tg.CloudStorage.getItem(CAMP_KEY, (campErr, campVal) => {
+          if (localDirtyAfterBoot) return;
           tg.CloudStorage.getItem(LAB_KEY, (labErr, labVal) => {
+            if (localDirtyAfterBoot) return;
             try {
               const rawMain = JSON.parse(val);
               if (!campErr && campVal) {
@@ -1327,6 +1339,8 @@
                 }
               }
               const cloud = mergeState(rawMain);
+              const localTs = Number(state.updatedAt) || 0;
+              const cloudTs = Number(cloud.updatedAt) || 0;
               const cloudBetter =
                 cloud.pvtHistory.length > state.pvtHistory.length ||
                 totalXp(cloud) > totalXp(state) ||
@@ -1336,10 +1350,12 @@
                 getTotalArtCopiesFrom(cloud.artInv) > getTotalArtCopiesFrom(state.artInv) ||
                 (cloud.programs && cloud.programs.length > (state.programs ? state.programs.length : 0)) ||
                 (!state.onboarded && cloud.onboarded);
-              if (cloudBetter) {
+              const shouldAdopt = (cloudTs > 0 && localTs > 0) ? (cloudTs > localTs) : cloudBetter;
+              if (shouldAdopt) {
                 state = cloud;
-                syncStreakOnLoad();
-                saveState();
+                const streakChanged = syncStreakOnLoad(false);
+                const marketChanged = syncMarketLots(false);
+                if (!streakChanged && !marketChanged) saveState(true, true);
                 render();
               }
             } catch (_) {}
@@ -1386,8 +1402,26 @@
   }
 
   function getApiBase() {
-    const apiParam = new URLSearchParams(window.location.search).get("api");
-    return apiParam ? apiParam.replace(/\/$/, "") : "";
+    try {
+      const apiParam = new URLSearchParams(window.location.search).get("api");
+      if (!apiParam) return "";
+      const parsed = new URL(apiParam, window.location.origin);
+      const isHttps = parsed.protocol === "https:";
+      const isLocalHttp = parsed.protocol === "http:" && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1");
+      if (!isHttps && !isLocalHttp) return "";
+      return `${parsed.origin}${parsed.pathname}`.replace(/\/$/, "");
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function safeCssUrl(src) {
+    const s = String(src || "").trim();
+    if (!s || /['"()\r\n\\]/.test(s)) return "";
+    if (/^(assets\/|\.\/assets\/|data:image\/(?:jpeg|jpg|png|webp|gif);base64,|https:\/\/)/i.test(s)) {
+      return s;
+    }
+    return "";
   }
 
   function getTelegramUserProfile() {
@@ -1402,7 +1436,7 @@
     return { id: u && u.id ? u.id : null, name, handle, photoUrl, initial };
   }
 
-  function syncStreakOnLoad() {
+  function syncStreakOnLoad(isBootCheck) {
     if (!state.streak || !state.lastDailyDate) return false;
     const diff = daysBetween(state.lastDailyDate, todayKey());
     if (diff <= 1) return false;
@@ -1411,7 +1445,7 @@
       state.freezes -= 1;
       state.lastDailyDate = yKey;
       state.frozenDates = normalizeDateArray((state.frozenDates || []).concat([yKey]), 7);
-      saveState();
+      saveState(!!isBootCheck, !!isBootCheck);
       return "froze";
     }
     state.streak = 0;
@@ -1419,7 +1453,7 @@
     if (state.streakContract && state.streakContract.status === "active") {
       state.streakContract.status = "failed";
     }
-    saveState();
+    saveState(!!isBootCheck, !!isBootCheck);
     return "reset";
   }
 
@@ -1616,9 +1650,9 @@
 
   function trackEvent(eventName, payload) {
     try {
-      const apiBase = new URLSearchParams(window.location.search).get("api");
+      const apiBase = getApiBase();
       if (!apiBase || !tg || !tg.initData) return;
-      fetch(`${apiBase.replace(/\/$/, "")}/api/event`, {
+      fetch(`${apiBase}/api/event`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1705,7 +1739,16 @@
 
   function compressUploadedPhoto(file, callback) {
     if (!file) return;
+    if (!file.type || !file.type.startsWith("image/")) {
+      showToast("Выбери файл изображения (JPG, PNG, WebP)");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      showToast("Фото слишком большое (максимум 10 МБ)");
+      return;
+    }
     const reader = new FileReader();
+    reader.onerror = () => showToast("Не удалось прочитать фото");
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
@@ -1729,9 +1772,21 @@
 
   // --- Timers, Particles & Micro-Physics ---
   function regTimeout(fn, ms) {
-    const id = setTimeout(fn, ms);
+    let id = 0;
+    id = setTimeout(() => {
+      const idx = activeTimers.indexOf(id);
+      if (idx >= 0) activeTimers.splice(idx, 1);
+      fn();
+    }, ms);
     activeTimers.push(id);
     return id;
+  }
+
+  function cancelRegTimeout(id) {
+    if (!id) return;
+    clearTimeout(id);
+    const idx = activeTimers.indexOf(id);
+    if (idx >= 0) activeTimers.splice(idx, 1);
   }
 
   function regInterval(fn, ms) {
@@ -1740,11 +1795,25 @@
     return id;
   }
 
+  function cancelRegInterval(id) {
+    if (!id) return;
+    clearInterval(id);
+    const idx = activeIntervals.indexOf(id);
+    if (idx >= 0) activeIntervals.splice(idx, 1);
+  }
+
   function clearActiveTimers() {
     activeTimers.forEach((id) => clearTimeout(id));
     activeTimers = [];
     activeIntervals.forEach((id) => clearInterval(id));
     activeIntervals = [];
+    activeRafs.forEach((id) => cancelAnimationFrame(id));
+    activeRafs = [];
+    const cleanups = activeCleanups;
+    activeCleanups = [];
+    cleanups.forEach((fn) => {
+      try { fn(); } catch (_) {}
+    });
     stopConfetti();
   }
 
@@ -1763,20 +1832,28 @@
   }
 
   function animateNumber(el, target, prefix, suffix) {
-    if (!el) return;
+    if (!el || !el.isConnected) return;
     if (reducedMotion()) {
       el.textContent = `${prefix}${target}${suffix}`;
       return;
     }
     const start = performance.now();
     const dur = 440;
+    let rafId = 0;
     function tick(now) {
+      const idx = activeRafs.indexOf(rafId);
+      if (idx >= 0) activeRafs.splice(idx, 1);
+      if (!el.isConnected) return;
       const p = Math.min(1, (now - start) / dur);
       const eased = 1 - Math.pow(1 - p, 3);
       el.textContent = `${prefix}${Math.round(target * eased)}${suffix}`;
-      if (p < 1) requestAnimationFrame(tick);
+      if (p < 1) {
+        rafId = requestAnimationFrame(tick);
+        activeRafs.push(rafId);
+      }
     }
-    requestAnimationFrame(tick);
+    rafId = requestAnimationFrame(tick);
+    activeRafs.push(rafId);
   }
 
   function stopConfetti() {
@@ -1992,7 +2069,7 @@
 
     return `
       <div class="vis-box" style="padding:9px 9px 5px;">
-        <div style="font-family:var(--mono);font-size:10px;color:var(--text-2);margin-bottom:4px;">${chart.title} (старт оси: ${min})</div>
+        <div style="font-family:var(--mono);font-size:10px;color:var(--text-2);margin-bottom:4px;">${escapeHtml(chart.title)} (старт оси: ${min})</div>
         <svg viewBox="0 0 ${w} ${h}" width="100%" height="110" style="display:block;">
           <defs>
             <linearGradient id="barHotGrad" x1="0" y1="0" x2="0" y2="1">
@@ -2534,6 +2611,7 @@
       const timerEl = document.getElementById("questTimerVal");
       if (timerEl) {
         questCountdownInterval = setInterval(() => {
+          if (document.hidden) return;
           const el = document.getElementById("questTimerVal");
           if (!el) {
             clearInterval(questCountdownInterval);
@@ -2545,6 +2623,7 @@
       }
     } else if (currentTab === "profile" && profileSubTab === "market" && state.onboarded) {
       questCountdownInterval = setInterval(() => {
+        if (document.hidden) return;
         const sEl = document.getElementById("marketTimerVal");
         if (sEl) sEl.textContent = formatMarketSlotCountdown();
         document.querySelectorAll("[data-lot-exp]").forEach((el) => {
@@ -2720,12 +2799,12 @@
           <section class="chapter-section ch-theme-${themeIdx}" id="chapter-${meta.num}" data-ch-color="${meta.color}">
             <div class="chapter-banner">
               <div class="chapter-media">
-                <div class="chapter-bg" style="background-image:url('${art.img}');"></div>
-                <img class="chapter-img" src="${art.img}" alt="${art.title}" ${chIdx === 0 ? 'decoding="async" fetchpriority="high"' : 'loading="lazy" decoding="async"'} />
+                <div class="chapter-bg" style="background-image:url('${safeCssUrl(art.img)}');"></div>
+                <img class="chapter-img" src="${escapeHtml(art.img)}" alt="${escapeHtml(art.title)}" ${chIdx === 0 ? 'decoding="async" fetchpriority="high"' : 'loading="lazy" decoding="async"'} />
               </div>
               <div class="chapter-meta">
                 <div>
-                  <div class="chapter-kicker">ГЛАВА ${meta.num} · ${art.title}</div>
+                  <div class="chapter-kicker">ГЛАВА ${meta.num} · ${escapeHtml(art.title)}</div>
                   <h2 class="chapter-title">${meta.title}</h2>
                   <div class="chapter-sub">${meta.sub}</div>
                 </div>
@@ -2816,7 +2895,7 @@
       ${progs.length ? `
         <div class="prog-list">
           ${progs.map((p) => {
-            const coverSrc = getProgramCoverSrc(p);
+            const coverSrc = safeCssUrl(getProgramCoverSrc(p));
             const blockLabels = (p.blocks || []).map((bid) => {
               const found = PROGRAM_BLOCKS.find((b) => b.id === bid);
               return found ? found.label : bid;
@@ -3030,7 +3109,7 @@
   function renderBannerArtMini(artId) {
     const art = artId ? (DATA.artGallery || []).find((a) => a.id === artId) : null;
     if (!art) return `<div class="duel-mini-art empty">Без баннера</div>`;
-    return `<div class="duel-mini-art" style="background-image:url('${art.img}');"><span>${art.title}</span></div>`;
+    return `<div class="duel-mini-art" style="background-image:url('${safeCssUrl(art.img)}');"><span>${escapeHtml(art.title)}</span></div>`;
   }
 
   function renderMedalSvg(ym, unlocked, size) {
@@ -5446,8 +5525,8 @@
       const pane = setModalScene(`
         <div class="prompt-context">${r.label}</div>
         <div class="prompt-card">
-          <p class="prompt-main">${item.prompt}</p>
-          ${item.question ? `<p style="font-size:13.5px;color:var(--accent);font-weight:700;margin:10px 0 0;">${item.question}</p>` : ""}
+          <p class="prompt-main">${escapeHtml(item.prompt)}</p>
+          ${item.question ? `<p style="font-size:13.5px;color:var(--accent);font-weight:700;margin:10px 0 0;">${escapeHtml(item.question)}</p>` : ""}
           ${renderFactChart(item.chart)}
           ${!item.chart ? renderVisual(item.visual) : ""}
         </div>
@@ -5860,9 +5939,26 @@
 
   // --- 5. Pure PVT Reaction Test ---
   function launchPVT(trialsTotal) {
-    let trial = 0, phase = "wait", goAt = 0, waitTimer = null;
+    let trial = 0, phase = "wait", goAt = 0, waitTimer = null, interrupted = false;
     const times = [];
     openModal("ЗАМЕР СОСТОЯНИЯ", "Скорость реакции (PVT)", true);
+
+    const onVisChange = () => {
+      if (document.hidden) {
+        if (phase === "wait" || phase === "go") {
+          cancelRegTimeout(waitTimer);
+          waitTimer = null;
+          phase = "paused";
+          interrupted = true;
+        }
+      } else if (interrupted && phase === "paused") {
+        interrupted = false;
+        showToast("Замер прерван — повтор попытки");
+        nextTrial();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisChange);
+    activeCleanups.push(() => document.removeEventListener("visibilitychange", onVisChange));
 
     function drawIntro() {
       const pane = setModalScene(`
@@ -5892,7 +5988,8 @@
       pad.addEventListener("pointerdown", () => {
         if (phase === "wait") {
           phase = "early";
-          clearTimeout(waitTimer);
+          cancelRegTimeout(waitTimer);
+          waitTimer = null;
           sfx("err");
           haptic("error");
           pad.className = "pvt-pad early";
@@ -5901,6 +5998,15 @@
           regTimeout(nextTrial, 750);
         } else if (phase === "go") {
           const rt = Math.round(performance.now() - goAt);
+          if (rt > 5000) {
+            phase = "pause";
+            sfx("err");
+            haptic("error");
+            pad.className = "pvt-pad early";
+            pad.innerHTML = `<div style="font-size:17px;font-weight:800;">Слишком долго (&gt;5 с) — повтор</div>`;
+            regTimeout(nextTrial, 750);
+            return;
+          }
           times.push(rt);
           trial++;
           phase = "pause";
@@ -5913,6 +6019,8 @@
       });
 
       waitTimer = regTimeout(() => {
+        waitTimer = null;
+        if (phase !== "wait") return;
         phase = "go";
         goAt = performance.now();
         pad.className = "pvt-pad go";
@@ -6748,7 +6856,7 @@
                 </div>
                 <div class="duel-side">
                   ${renderBannerArtMini(opp.bannerId)}
-                  <div class="duel-side-meta">${escapeHtml(opp.name)}${opp.level ? ` (Ур. ${opp.level})` : ""}: <strong>${opp.score}/5</strong> (${opp.sec} с)</div>
+                  <div class="duel-side-meta">${escapeHtml(opp.name)}${opp.level ? ` (Ур. ${escapeHtml(opp.level)})` : ""}: <strong>${escapeHtml(opp.score)}/5</strong> (${escapeHtml(opp.sec)} с)</div>
                 </div>
               </div>
             </div>
@@ -6813,7 +6921,7 @@
         </div>
         <div class="hero-card" style="padding:13px 15px;">
           <div class="hero-tag" style="margin-bottom:4px;">ЦЕЛЬ БАТТЛА</div>
-          <div style="font-size:15px;font-weight:800;">Нужно набрать лучше <strong>${opp.score}/5</strong> (быстрее <strong>${opp.sec} с</strong>)</div>
+          <div style="font-size:15px;font-weight:800;">Нужно набрать лучше <strong>${escapeHtml(opp.score)}/5</strong> (быстрее <strong>${escapeHtml(opp.sec)} с</strong>)</div>
         </div>
         <button class="btn-primary" id="btnStartDuelRounds" type="button">Принять баттл →</button>
       `, false);
@@ -6939,7 +7047,7 @@
     function renderBuilder() {
       const modalBody = document.getElementById("modalBody");
       const prevScroll = modalBody ? modalBody.scrollTop : 0;
-      const coverSrc = getProgramCoverSrc(draft, draft.customImg);
+      const coverSrc = safeCssUrl(getProgramCoverSrc(draft, draft.customImg));
       const roundsCount = draft.tempo === "dense" ? draft.blocks.length * 2 : draft.blocks.length;
       const pane = setModalScene(`
         <div class="prog-card" style="margin-bottom:4px;">
@@ -7103,8 +7211,13 @@
           while (usedLower.has(`${baseTitle} ${num}`.toLowerCase())) num++;
           cleanTitle = `${baseTitle} ${num}`.slice(0, 32);
         }
+        let hasCustomCover = !!draft.customImg;
         if (draft.customImg) {
-          saveCustomCover(draft.id, draft.customImg);
+          const savedCover = saveCustomCover(draft.id, draft.customImg);
+          if (!savedCover) {
+            hasCustomCover = false;
+            showToast("Обложка не сохранилась (мало памяти) — выбрана картина");
+          }
         } else {
           removeCustomCover(draft.id);
         }
@@ -7112,7 +7225,7 @@
           id: draft.id,
           title: cleanTitle,
           artId: draft.artId,
-          hasCustomCover: !!draft.customImg,
+          hasCustomCover,
           color: draft.color,
           tempo: draft.tempo,
           blocks: draft.blocks.slice(0, 5)
@@ -7200,12 +7313,19 @@
     ];
     const totalSteps = 12 + N;
     const seq = [];
+    let hasPosTarget = false;
     for (let i = 0; i < totalSteps; i++) {
       let pos = Math.floor(Math.random() * 9);
       let tokIdx = Math.floor(Math.random() * tokens.length);
-      if (i >= N && Math.random() < 0.34) pos = seq[i - N].pos;
+      if (i >= N && Math.random() < 0.34) {
+        pos = seq[i - N].pos;
+        hasPosTarget = true;
+      }
       if (i >= N && Math.random() < 0.34) tokIdx = seq[i - N].tokIdx;
       seq.push({ pos, tokIdx });
+    }
+    if (!hasPosTarget && totalSteps > N) {
+      seq[totalSteps - 1].pos = seq[totalSteps - 1 - N].pos;
     }
 
     let step = 0, posHits = 0, posErr = 0, audHits = 0, audErr = 0, pickedPos = false, pickedAud = false;
@@ -7355,8 +7475,8 @@
   }
 
   // --- 8. Corsi Block-Tapping ("Светлячок": Прямой / Обратный) ---
-  function launchCorsi() {
-    let reverseMode = false;
+  function launchCorsi(initReverse) {
+    let reverseMode = !!initReverse;
     let len = 3;
     let bestCleared = 0;
     let chancesLeft = 2;
@@ -7426,7 +7546,7 @@
       `, true);
       if (passed) bindFinaleQuestButtons(fin);
       fin.querySelector("#corsiDone").onclick = () => { sfx("tap"); closeModal(); };
-      fin.querySelector("#corsiRetry").onclick = () => { sfx("tap"); launchCorsi(); };
+      fin.querySelector("#corsiRetry").onclick = () => { sfx("tap"); launchCorsi(reverseMode); };
     }
 
     function startSequence() {
@@ -7523,13 +7643,11 @@
     let nextSwitchIn = 3 + Math.floor(Math.random() * 3);
     const switchRts = [];
     const repeatRts = [];
-    let activeBarIv = null;
     let activeTimeout = null;
     openModal("КОНТРОЛЬ · TASK SWITCHING", "Струп-переключатель", true);
 
     function clearStepTimers() {
-      if (activeBarIv) { clearInterval(activeBarIv); activeBarIv = null; }
-      if (activeTimeout) { clearTimeout(activeTimeout); activeTimeout = null; }
+      if (activeTimeout) { cancelRegTimeout(activeTimeout); activeTimeout = null; }
     }
 
     const intro = setModalScene(`
@@ -7622,15 +7740,31 @@
 
       let locked = false;
       const barEl = pane.querySelector("#stTimerBar");
-      activeBarIv = regInterval(() => {
-        const left = Math.max(0, limitMs - (performance.now() - t0));
-        if (barEl) barEl.style.width = `${Math.round((left / limitMs) * 100)}%`;
-      }, 45);
+      if (barEl) {
+        barEl.style.transition = "none";
+        barEl.style.width = "100%";
+        if (reducedMotion()) {
+          barEl.style.width = "0%";
+        } else {
+          const rafId = requestAnimationFrame(() => {
+            const idx = activeRafs.indexOf(rafId);
+            if (idx >= 0) activeRafs.splice(idx, 1);
+            if (locked || !barEl.isConnected) return;
+            barEl.style.transition = `width ${limitMs}ms linear`;
+            barEl.style.width = "0%";
+          });
+          activeRafs.push(rafId);
+        }
+      }
 
       function resolveStep(ok, btn) {
         if (locked) return;
         locked = true;
         clearStepTimers();
+        if (barEl && barEl.isConnected) {
+          barEl.style.width = getComputedStyle(barEl).width;
+          barEl.style.transition = "none";
+        }
         const rt = Math.round(performance.now() - t0);
         if (ok) {
           hits += 1;
@@ -7663,14 +7797,14 @@
   }
 
   // --- 10. Schulte / Gorbov Peripheral Scan ("Шульте / Горбов") ---
-  function launchSchulte() {
-    let mode = "5"; // "4" | "5" | "gorbov"
+  function launchSchulte(initMode) {
+    let mode = initMode === "4" || initMode === "gorbov" ? initMode : "5"; // "4" | "5" | "gorbov"
     let dimDone = false;
     let clockIv = null;
     openModal("ПЕРИФЕРИЙНЫЙ СКАН", "Таблица Шульте", false);
 
     function stopClock() {
-      if (clockIv) { clearInterval(clockIv); clockIv = null; }
+      if (clockIv) { cancelRegInterval(clockIv); clockIv = null; }
     }
 
     function fmtRec(ms) { return ms ? `${(ms / 1000).toFixed(1)} с` : "пока нет"; }
@@ -7827,7 +7961,7 @@
               `, true);
               bindFinaleQuestButtons(fin);
               fin.querySelector("#scDone").onclick = () => { sfx("tap"); closeModal(); };
-              fin.querySelector("#scRetry").onclick = () => { sfx("tap"); launchSchulte(); };
+              fin.querySelector("#scRetry").onclick = () => { sfx("tap"); launchSchulte(mode); };
             } else {
               updateTarget();
             }
@@ -8586,18 +8720,35 @@
     let downX = 0;
     let downY = 0;
 
-    const animTick = () => {
-      if (!tiltWrap.isConnected) return;
-      curRx += (targetRx - curRx) * 0.14;
-      curRy += (targetRy - curRy) * 0.14;
-      if (Math.abs(curRx) > 0.02 || Math.abs(curRy) > 0.02 || targetRx !== 0 || targetRy !== 0) {
-        tiltWrap.style.transform = `rotateX(${curRx.toFixed(2)}deg) rotateY(${curRy.toFixed(2)}deg)`;
-      } else {
-        tiltWrap.style.transform = "rotateX(0deg) rotateY(0deg)";
+    let animRaf = null;
+    const stopAnim = () => {
+      if (animRaf) {
+        cancelAnimationFrame(animRaf);
+        animRaf = null;
       }
-      requestAnimationFrame(animTick);
     };
-    if (!reducedMotion()) requestAnimationFrame(animTick);
+    const animTick = () => {
+      animRaf = null;
+      if (!tiltWrap.isConnected) return;
+      const dx = targetRx - curRx;
+      const dy = targetRy - curRy;
+      if (Math.abs(dx) > 0.02 || Math.abs(dy) > 0.02) {
+        curRx += dx * 0.14;
+        curRy += dy * 0.14;
+        tiltWrap.style.transform = `rotateX(${curRx.toFixed(2)}deg) rotateY(${curRy.toFixed(2)}deg)`;
+        animRaf = requestAnimationFrame(animTick);
+      } else {
+        curRx = targetRx;
+        curRy = targetRy;
+        tiltWrap.style.transform = `rotateX(${curRx.toFixed(2)}deg) rotateY(${curRy.toFixed(2)}deg)`;
+      }
+    };
+    const ensureAnim = () => {
+      if (reducedMotion() || animRaf || !tiltWrap.isConnected) return;
+      if (Math.abs(targetRx - curRx) <= 0.02 && Math.abs(targetRy - curRy) <= 0.02) return;
+      animRaf = requestAnimationFrame(animTick);
+    };
+    activeCleanups.push(stopAnim);
 
     const setTiltTarget = (clientX, clientY) => {
       if (reducedMotion()) return;
@@ -8607,12 +8758,14 @@
       const py = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
       targetRy = (px - 0.5) * 24;
       targetRx = (0.5 - py) * 20;
+      ensureAnim();
     };
 
     const resetTiltTarget = () => {
       pointerDown = false;
       targetRx = 0;
       targetRy = 0;
+      ensureAnim();
     };
 
     stage.addEventListener("pointerdown", (e) => {
@@ -8756,6 +8909,15 @@
         }, 4000);
         return;
       }
+      localDirtyAfterBoot = true;
+      if (questCountdownInterval) {
+        clearInterval(questCountdownInterval);
+        questCountdownInterval = null;
+      }
+      if (bgMarketInterval) {
+        clearInterval(bgMarketInterval);
+        bgMarketInterval = null;
+      }
       state = JSON.parse(JSON.stringify(DEFAULT_STATE));
       seenIds = [];
       galleryExpanded = false;
@@ -8896,9 +9058,12 @@
       }, holdMs);
     }
 
-    const streakSyncRes = syncStreakOnLoad();
-    syncMarketLots();
-    setInterval(() => {
+    const isBootCloud = hasCloudStorage();
+    const streakSyncRes = syncStreakOnLoad(isBootCloud);
+    syncMarketLots(isBootCloud);
+    if (bgMarketInterval) clearInterval(bgMarketInterval);
+    bgMarketInterval = setInterval(() => {
+      if (document.hidden || (currentTab === "profile" && profileSubTab === "market")) return;
       if (syncMarketLots()) {
         renderTopbar();
         if (currentTab === "profile" && profileSubTab === "market") render();

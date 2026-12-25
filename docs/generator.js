@@ -37,6 +37,22 @@
     return copy;
   }
 
+  function buildDotGrid(realBad, realFp, badLbl, fpLbl) {
+    const totalAlerts = realBad + realFp;
+    const scaled = totalAlerts > 64;
+    const gridTotal = scaled ? 64 : totalAlerts;
+    const badDots = scaled ? Math.max(1, Math.round((realBad / totalAlerts) * gridTotal)) : realBad;
+    const fpDots = Math.max(0, Math.min(gridTotal - badDots, scaled ? Math.round((realFp / totalAlerts) * gridTotal) : realFp));
+    return {
+      type: "dot-grid",
+      total: gridTotal,
+      bad: badDots,
+      fp: fpDots,
+      badLbl,
+      fpLbl: scaled ? `${fpLbl} (масштаб)` : fpLbl
+    };
+  }
+
   function formatRub(n) {
     return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " ₽";
   }
@@ -558,7 +574,7 @@
       correct,
       passLine: "Учёл долю редких событий без паники.",
       explain: `Проблемных ${realBad}, а ложных срабатываний среди ~${total - realBad} нормальных — около ${fpCount}. Итог: ${realBad} из ${realBad + fpCount}, около ${chance}%.`,
-      visual: { type: "dot-grid", total: Math.min(64, realBad + fpCount), bad: realBad, fp: fpCount, badLbl: `${realBad} сбой`, fpLbl: `~${fpCount} ложных` }
+      visual: buildDotGrid(realBad, fpCount, `${realBad} сбой`, `~${fpCount} ложных`)
     };
   }
 
@@ -707,7 +723,7 @@
       answer: ans,
       tolerance: 5,
       explain: `Из 1000 деталей брак всего 1, а ложный сигнал дадут ~${falseAlarms} целых деталей. Реальный шанс: 1 из ${1 + falseAlarms}, около ${ans}%.`,
-      visual: { type: "dot-grid", total: Math.min(64, 1 + falseAlarms), bad: 1, fp: falseAlarms, badLbl: "1 брак", fpLbl: `~${falseAlarms} ложных` }
+      visual: buildDotGrid(1, falseAlarms, "1 брак", `~${falseAlarms} ложных`)
     };
   }
 
@@ -717,19 +733,22 @@
 
     if (kind === 0) {
       const up = pick(rng, [25, 60, 100]);
-      const equivalentDown = Math.round((up / (100 + up)) * 100);
+      const exactDown = (up / (100 + up)) * 100;
+      const downStr = Number.isInteger(exactDown)
+        ? String(exactDown)
+        : exactDown.toFixed(1).replace(/\.0$/, "").replace(".", ",");
       const isTrap = rng() > 0.5;
-      const claimedDown = isTrap ? up : equivalentDown;
-      const isTruth = claimedDown === equivalentDown;
+      const claimedStr = isTrap ? String(up) : downStr;
+      const isTruth = !isTrap;
       return {
         id: "gtf-" + Math.floor(rng() * 1e6),
         tag: "БЫСТРЫЙ РАСЧЁТ",
-        statement: `Если цена выросла на ${up}%, то скидка −${claimedDown}% вернёт её ровно к прежней сумме.`,
+        statement: `Если цена выросла на ${up}%, то скидка −${claimedStr}% вернёт её ровно к прежней сумме.`,
         isTruth,
         explain: isTruth
-          ? `После +${up}% цена стала ${100 + up}. Скидка ${claimedDown}% забирает ровно ${up} — возврат к 100.`
-          : `После +${up}% цена стала ${100 + up}. Чтобы вернуться к 100, нужна скидка ровно ${equivalentDown}%, а −${claimedDown}% опустит ниже старта.`,
-        visual: { type: "flow", steps: [{ val: "100", sub: "Старт" }, { val: `${100 + up}`, sub: `+${up}%` }, { val: "100?", sub: `−${claimedDown}%`, accent: true }] }
+          ? `После +${up}% цена стала ${100 + up}. Скидка ${claimedStr}% забирает ровно ${up} — возврат к 100.`
+          : `После +${up}% цена стала ${100 + up}. Чтобы вернуться к 100, нужна скидка ровно ${downStr}%, а −${claimedStr}% опустит ниже старта.`,
+        visual: { type: "flow", steps: [{ val: "100", sub: "Старт" }, { val: `${100 + up}`, sub: `+${up}%` }, { val: "100?", sub: `−${claimedStr}%`, accent: true }] }
       };
     }
 
@@ -805,14 +824,14 @@
       ["Ложная развилка", "Навязано 2 крайности без 3-й"]
     ];
 
-    const pool = t <= 2 && rng() < 0.55
+    const useCalc = t <= 2 && rng() < 0.55;
+    const pool = useCalc
       ? shuffle(rng, calcPairs)
       : shuffle(rng, logicSpeechPairs);
     const pairs = pool.slice(0, 4);
-    const isMath = pool[0][0].includes("%") || pool[0][0].includes("мес") || pool[0][0].includes("60");
     return {
       id: "gpm-" + Math.floor(rng() * 1e6),
-      tag: isMath ? "СВЕЖИЕ ПАРЫ · РАСЧЁТ" : "СВЕЖИЕ ПАРЫ · ЯСНОСТЬ",
+      tag: useCalc ? "СВЕЖИЕ ПАРЫ · РАСЧЁТ" : "СВЕЖИЕ ПАРЫ · ЯСНОСТЬ",
       prompt: "Соедини левую ситуацию с точным смыслом:",
       pairs,
       explain: "Быстрое сопоставление закрепляет распознавание уловок и процентов без долгого счёта в уме."
