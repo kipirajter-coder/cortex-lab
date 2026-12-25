@@ -10,7 +10,7 @@
   const COVERS_KEY = "cortex_v3_prog_covers";
   const DAILY_LESSON_GOAL = 1;
   const SLEEP_BUCKETS = ["<6", "6-7", "7-8", "8+"];
-  const SCREEN_BUCKETS = ["<1", "1-2", "2-4", "4+"];
+  const SCREEN_BUCKETS = ["<1", "1-2", "2-4", "4+", "3+"];
   const CONTRACT_STATUS_CODES = { active: "a", completed: "c", failed: "f" };
   const CONTRACT_CODE_TO_STATUS = { a: "active", c: "completed", f: "failed" };
   const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
@@ -1178,6 +1178,15 @@
         }
 
         // Read split LAB_KEY if present; otherwise migrate from legacy STORAGE_KEY
+        const hadLegacyMainLab =
+          Array.isArray(parsed.programs) ||
+          Array.isArray(parsed.pvtHistory) ||
+          Array.isArray(parsed.mistakeBank) ||
+          !!parsed.dailyQuest ||
+          !!parsed.dailyQuests ||
+          !!parsed.streakContract;
+        if (hadLegacyMainLab) needMigrate = true;
+
         const rawLabStr = localStorage.getItem(LAB_KEY);
         if (rawLabStr) {
           try {
@@ -1195,19 +1204,6 @@
               if (labData.unseenMedal !== undefined) parsed.unseenMedal = labData.unseenMedal;
             }
           } catch (_) {}
-        } else if (
-          Array.isArray(parsed.programs) ||
-          Array.isArray(parsed.pvtHistory) ||
-          Array.isArray(parsed.mistakeBank) ||
-          parsed.dailyQuest ||
-          parsed.dailyQuests ||
-          parsed.streakContract
-        ) {
-          needMigrate = true;
-        }
-
-        if (Array.isArray(parsed.programs) || Array.isArray(parsed.pvtHistory) || parsed.dailyQuest || parsed.dailyQuests) {
-          needMigrate = true;
         }
 
         const merged = mergeState(parsed);
@@ -1284,7 +1280,10 @@
           (state.weekActivity && state.weekActivity.length) ||
           (state.frozenDates && state.frozenDates.length) ||
           !!state.streakContract ||
-          (state.dailyQuests && (state.dailyQuests.sessionsToday > 0 || state.dailyQuests.xpToday > 0 || state.dailyQuests.chestClaimed || state.dailyQuests.q2Claimed || state.dailyQuests.q3Claimed));
+          (state.monthlyQuests && state.monthlyQuests.count > 0) ||
+          (state.medals && state.medals.length > 0) ||
+          !!state.unseenMedal ||
+          (state.dailyQuests && (state.dailyQuests.sessionsToday > 0 || state.dailyQuests.xpToday > 0 || state.dailyQuests.chestClaimed || state.dailyQuests.q1Counted || state.dailyQuests.q2Counted || state.dailyQuests.q3Counted));
         if (hasLabData) {
           tg.CloudStorage.setItem(LAB_KEY, labStr);
         } else if (tg.CloudStorage.removeItem) {
@@ -3271,6 +3270,8 @@
     return state.market;
   }
 
+  let _renderedShowcase = null;
+
   function buildMarketShowcaseLots() {
     const mk = ensureMarketShowcase();
     const rngObj = { s: mk.showcaseSeed || 1 };
@@ -3287,6 +3288,8 @@
       const rawPrice = rm.basePrice * mult;
       const price = Math.max(10, Math.round(rawPrice / 5) * 5);
       out.push({
+        slot: mk.showcaseSlot,
+        seed: mk.showcaseSeed,
         slotIdx: i,
         art,
         rm,
@@ -3344,6 +3347,7 @@
     let bodyHtml = "";
     if (marketSubTab === "showcase") {
       const showcase = buildMarketShowcaseLots();
+      _renderedShowcase = { slot: mk.showcaseSlot, seed: mk.showcaseSeed, items: showcase };
       bodyHtml = `
         <section class="market-pack-card">
           <div class="market-pack-info">
@@ -4170,9 +4174,6 @@
           showToast(`Не хватает ${MUSEUM_PACK_COST - (state.sparks || 0)} ✦`);
           return;
         }
-        state.sparks -= MUSEUM_PACK_COST;
-        saveState();
-        renderTopbar();
         sfx("tap");
         haptic("medium");
         launchChestModal("pack", 0);
@@ -4203,9 +4204,14 @@
     document.querySelectorAll("[data-buy-slot]").forEach((card) => {
       card.onclick = () => {
         const slotIdx = Number(card.getAttribute("data-buy-slot"));
-        const list = buildMarketShowcaseLots();
-        const item = list.find((x) => x.slotIdx === slotIdx);
-        if (item && !item.bought) {
+        const mk = ensureMarketShowcase();
+        if (!_renderedShowcase || _renderedShowcase.slot !== mk.showcaseSlot || _renderedShowcase.seed !== mk.showcaseSeed) {
+          showToast("Витрина обновилась — смотри новые лоты");
+          render();
+          return;
+        }
+        const item = _renderedShowcase.items.find((x) => x.slotIdx === slotIdx);
+        if (item && !item.bought && !mk.showcaseBought.includes(slotIdx)) {
           sfx("tap");
           haptic("light");
           openMarketBuyModal(item);
@@ -4949,7 +4955,7 @@
           : "";
         const retryFn = completeMeta && typeof completeMeta.retryFn === "function"
           ? completeMeta.retryFn
-          : (!passed ? () => runMixedSession(kicker, title, rounds, onComplete) : null);
+          : (!passed ? () => runMixedSession(kicker, title, rounds, onComplete, sessionOpts) : null);
         const extraHtml = completeMeta && completeMeta.extraHtml ? completeMeta.extraHtml : "";
       const shareIconSvg = `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:5px;" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><circle cx="7.2" cy="8.2" r="1.4" fill="currentColor" stroke="none"/><path d="M4.5 14l3.5-3.4 2.7 2.4 2.3-2 2.5 3"/></svg>`;
         const shareBtnHtml = completeMeta && completeMeta.shareText
@@ -8002,7 +8008,37 @@
     let opening = false;
     stagePane.querySelector("#btnOpenChest").onclick = () => {
       if (opening) return;
+      if (isPack && (state.sparks || 0) < MUSEUM_PACK_COST) {
+        showToast(`Не хватает ${MUSEUM_PACK_COST - (state.sparks || 0)} ✦`);
+        closeModal();
+        return;
+      }
       opening = true;
+
+      // Commit reward atomically on lid tap so closing mid-animation never loses Sparks or painting
+      const gallery = DATA.artGallery || [];
+      const hadAnyBefore = getOwnedArtCount() > 0;
+      const sparksWon = isPack
+        ? 0
+        : (isDaily ? (15 + Math.floor(Math.random() * 11)) : (25 + Math.floor(Math.random() * 11)));
+      if (isPack) state.sparks -= MUSEUM_PACK_COST;
+      const prevQty = rolledArt ? getArtQty(rolledArt.id) : 0;
+      const newQty = rolledArt ? addArtToInv(rolledArt.id, 1) : 0;
+      const isDuplicate = prevQty >= 1;
+      if (sparksWon > 0) state.sparks = (state.sparks || 0) + sparksWon;
+      if (rolledArt && !state.equippedBanner && !hadAnyBefore) {
+        state.equippedBanner = rolledArt.id;
+      }
+      if (isDaily) {
+        ensureDailyQuest();
+        state.dailyQuests.chestClaimed = true;
+        syncLegacyDailyQuestAlias();
+      } else if (!isPack && !state.campaign.claimedChests.includes(chestKey)) {
+        state.campaign.claimedChests.push(chestKey);
+      }
+      saveState();
+      renderTopbar();
+
       const btn = stagePane.querySelector("#btnOpenChest");
       const rig = stagePane.querySelector("#chestRigWrap");
       const hint = stagePane.querySelector("#chestTapHint");
@@ -8033,29 +8069,6 @@
         regTimeout(() => haptic("light"), 120);
 
         regTimeout(() => {
-          const gallery = DATA.artGallery || [];
-          const hadAnyBefore = getOwnedArtCount() > 0;
-          const sparksWon = isPack
-            ? 0
-            : (isDaily ? (15 + Math.floor(Math.random() * 11)) : (25 + Math.floor(Math.random() * 11)));
-          const prevQty = rolledArt ? getArtQty(rolledArt.id) : 0;
-          const newQty = rolledArt ? addArtToInv(rolledArt.id, 1) : 0;
-          const isDuplicate = prevQty >= 1;
-          if (sparksWon > 0) state.sparks = (state.sparks || 0) + sparksWon;
-          if (rolledArt && !state.equippedBanner && !hadAnyBefore) {
-            state.equippedBanner = rolledArt.id;
-          }
-
-          if (isDaily) {
-            ensureDailyQuest();
-            state.dailyQuests.chestClaimed = true;
-            syncLegacyDailyQuestAlias();
-          } else if (!isPack && !state.campaign.claimedChests.includes(chestKey)) {
-            state.campaign.claimedChests.push(chestKey);
-          }
-
-          saveState();
-
           const statusLine = isDuplicate
             ? `Дубликат · теперь ×${newQty} (можно продать на Рынке)`
             : "Новая в коллекции!";
@@ -8292,6 +8305,11 @@
     if (buyBtn && canBuy) {
       buyBtn.onclick = () => {
         const mk = ensureMarketShowcase();
+        if (mk.showcaseSlot !== item.slot || mk.showcaseSeed !== item.seed) {
+          showToast("Витрина обновилась — смотри новые лоты");
+          closeModal();
+          return;
+        }
         if (mk.showcaseBought.includes(item.slotIdx) || (state.sparks || 0) < item.price) return;
         state.sparks -= item.price;
         const newQty = addArtToInv(item.art.id, 1);
