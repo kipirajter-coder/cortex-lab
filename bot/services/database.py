@@ -1,4 +1,5 @@
 import json
+import random
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -15,8 +16,9 @@ class BotDatabase:
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self.db_path)
+        conn = sqlite3.connect(self.db_path, timeout=5.0)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout=5000")
         try:
             yield conn
             conn.commit()
@@ -25,6 +27,8 @@ class BotDatabase:
 
     def _init_schema(self) -> None:
         with self._connect() as conn:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA synchronous=NORMAL")
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS users (
@@ -77,6 +81,18 @@ class BotDatabase:
                     created_at TEXT NOT NULL
                 )
                 """
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_users_reminders ON users(notify_enabled, notify_hour, last_active_date, last_reminded_date)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_events_user_created ON events(user_id, created_at)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_duel_runs_level_id ON duel_runs(level, id DESC)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_duel_runs_user_seed ON duel_runs(user_id, seed)"
             )
 
     @staticmethod
@@ -243,29 +259,39 @@ class BotDatabase:
         seed: str,
         score: int,
         sec: int,
-    ) -> None:
+    ) -> bool:
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         clean_seed = "".join(ch for ch in seed if ch.isalnum())[:12]
         if not clean_seed:
-            return
+            return False
         clean_banner = banner_id[:16]
+        clean_name = (first_name or "Игрок")[:40]
+        clean_lvl = max(1, min(99, int(level)))
+        clean_score = max(0, min(5, int(score)))
+        clean_sec = max(1, min(999, int(sec)))
         with self._connect() as conn:
-            conn.execute(
-                """
-                INSERT INTO duel_runs (user_id, first_name, level, banner_id, seed, score, sec, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    user_id,
-                    (first_name or "Игрок")[:40],
-                    max(1, min(99, int(level))),
-                    clean_banner,
-                    clean_seed,
-                    max(0, min(5, int(score))),
-                    max(1, min(999, int(sec))),
-                    now,
-                ),
-            )
+            existing = conn.execute(
+                "SELECT id FROM duel_runs WHERE user_id = ? AND seed = ? LIMIT 1",
+                (user_id, clean_seed),
+            ).fetchone()
+            if existing:
+                conn.execute(
+                    """
+                    UPDATE duel_runs
+                    SET first_name = ?, level = ?, banner_id = ?, score = ?, sec = ?, created_at = ?
+                    WHERE id = ?
+                    """,
+                    (clean_name, clean_lvl, clean_banner, clean_score, clean_sec, now, int(existing["id"])),
+                )
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO duel_runs (user_id, first_name, level, banner_id, seed, score, sec, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (user_id, clean_name, clean_lvl, clean_banner, clean_seed, clean_score, clean_sec, now),
+                )
+        return True
 
     def find_duel_opponent(
         self,
@@ -276,7 +302,7 @@ class BotDatabase:
         with self._connect() as conn:
             rows = conn.execute(
                 """
-                SELECT user_id, first_name, level, banner_id, seed, score, sec, created_at
+                SELECT first_name, level, banner_id, seed, score, sec, created_at
                 FROM duel_runs
                 WHERE (? IS NULL OR user_id != ?)
                 ORDER BY
@@ -289,12 +315,10 @@ class BotDatabase:
             ).fetchall()
             if not rows:
                 return None
-            import random
             near = [r for r in rows if abs(int(r["level"]) - lvl) <= 2]
             pool = near[:6] if near else rows[:3]
             row = random.choice(pool)
             return {
-                "user_id": int(row["user_id"]),
                 "first_name": str(row["first_name"] or "Игрок"),
                 "level": int(row["level"]),
                 "banner_id": str(row["banner_id"] or ""),

@@ -1,3 +1,4 @@
+import html
 import secrets
 from aiogram import F, Router
 from aiogram.filters import Command, CommandObject, CommandStart
@@ -60,19 +61,45 @@ async def cmd_start(
     )
 
 
+async def _send_duel_created(
+    target_msg: Message,
+    bot_username: str,
+    intro_line: str,
+) -> None:
+    webapp_url = load_webapp_url()
+    uname = bot_username
+    if not uname:
+        me = await target_msg.bot.get_me()
+        uname = me.username or ""
+    seed = secrets.token_hex(4)
+    safe_seed = html.escape(seed)
+    duel_link = f"https://t.me/{uname}?start=duel_{seed}"
+    await target_msg.answer(
+        f"⚔️ <b>Дуэль создана</b> (код <code>{safe_seed}</code>)\n\n"
+        f"{intro_line}\n{html.escape(duel_link)}",
+        reply_markup=get_duel_share_keyboard(uname, seed, webapp_url),
+        parse_mode="HTML",
+    )
+
+
+async def _send_notify_menu(target_msg: Message, db: BotDatabase, user_id: int, text: str) -> None:
+    info = db.get_user(user_id)
+    enabled, hour = info if info else (1, 20)
+    await target_msg.answer(
+        text,
+        reply_markup=get_notify_keyboard(bool(enabled), hour),
+        parse_mode="HTML",
+    )
+
+
 @router.message(Command("duel"))
-async def cmd_duel(message: Message, db: BotDatabase) -> None:
+async def cmd_duel(message: Message, db: BotDatabase, bot_username: str = "") -> None:
     if message.from_user:
         db.upsert_user(message.from_user.id, message.from_user.first_name or "")
-    webapp_url = load_webapp_url()
-    me = await message.bot.get_me()
-    seed = secrets.token_hex(4)
-    duel_link = f"https://t.me/{me.username}?start=duel_{seed}"
-    await message.answer(
-        f"⚔️ <b>Дуэль создана</b> (код <code>{seed}</code>)\n\n"
-        f"Отправь ссылку другу — вы пройдёте <b>одинаковые</b> 5 раундов:\n{duel_link}",
-        reply_markup=get_duel_share_keyboard(me.username or "", seed, webapp_url),
-        parse_mode="HTML",
+    await _send_duel_created(
+        message,
+        bot_username,
+        "Отправь ссылку другу — вы пройдёте <b>одинаковые</b> 5 раундов:",
     )
 
 
@@ -81,28 +108,26 @@ async def cmd_notify(message: Message, db: BotDatabase) -> None:
     if not message.from_user:
         return
     db.upsert_user(message.from_user.id, message.from_user.first_name or "")
-    info = db.get_user(message.from_user.id)
-    enabled, hour = info if info else (1, 20)
-    await message.answer(
+    await _send_notify_menu(
+        message,
+        db,
+        message.from_user.id,
         "🔔 <b>Ежедневные напоминания</b>\n\n"
-        "Присылаю 1 короткий пинг в день (по МСК), чтобы не сгорела серия 🔥. Выбери удобный час:",
-        reply_markup=get_notify_keyboard(bool(enabled), hour),
-        parse_mode="HTML",
+        "Присылаю 1 короткий пинг в день (по времени сервера), чтобы не сгорела серия 🔥. Выбери удобный час:",
     )
 
 
 @router.callback_query(F.data == "notify_menu")
 async def cb_notify_menu(callback: CallbackQuery, db: BotDatabase) -> None:
     await callback.answer()
-    if not callback.from_user:
+    if not callback.from_user or not callback.message:
         return
     db.upsert_user(callback.from_user.id, callback.from_user.first_name or "")
-    info = db.get_user(callback.from_user.id)
-    enabled, hour = info if info else (1, 20)
-    await callback.message.answer(
-        "🔔 <b>Напоминания о серии</b>\nВыбери час (по МСК) или отключи:",
-        reply_markup=get_notify_keyboard(bool(enabled), hour),
-        parse_mode="HTML",
+    await _send_notify_menu(
+        callback.message,
+        db,
+        callback.from_user.id,
+        "🔔 <b>Напоминания о серии</b>\nВыбери час или отключи:",
     )
 
 
@@ -117,30 +142,35 @@ async def cb_set_notify(callback: CallbackQuery, db: BotDatabase) -> None:
         await callback.answer("Напоминания отключены")
         enabled, hour = False, 20
     else:
-        hour = int(val)
+        try:
+            hour = int(val)
+        except ValueError:
+            await callback.answer("Некорректный час", show_alert=True)
+            return
+        if not (0 <= hour <= 23):
+            await callback.answer("Некорректный час", show_alert=True)
+            return
         db.set_notify(callback.from_user.id, True, hour)
-        await callback.answer(f"Поставил на {hour:02d}:00 МСК")
+        await callback.answer(f"Поставил на {hour:02d}:00")
         enabled = True
     try:
-        await callback.message.edit_reply_markup(reply_markup=get_notify_keyboard(enabled, hour))
+        if callback.message:
+            await callback.message.edit_reply_markup(reply_markup=get_notify_keyboard(enabled, hour))
     except Exception:
         pass
 
 
 @router.callback_query(F.data == "create_duel")
-async def cb_create_duel(callback: CallbackQuery, db: BotDatabase) -> None:
+async def cb_create_duel(callback: CallbackQuery, db: BotDatabase, bot_username: str = "") -> None:
     await callback.answer()
     if callback.from_user:
         db.upsert_user(callback.from_user.id, callback.from_user.first_name or "")
-    webapp_url = load_webapp_url()
-    me = await callback.bot.get_me()
-    seed = secrets.token_hex(4)
-    duel_link = f"https://t.me/{me.username}?start=duel_{seed}"
-    await callback.message.answer(
-        f"⚔️ <b>Дуэль создана</b> (код <code>{seed}</code>)\n\n"
-        f"Перешли ссылку другу — у вас будут одинаковые матрицы и задачи:\n{duel_link}",
-        reply_markup=get_duel_share_keyboard(me.username or "", seed, webapp_url),
-        parse_mode="HTML",
+    if not callback.message:
+        return
+    await _send_duel_created(
+        callback.message,
+        bot_username,
+        "Перешли ссылку другу — у вас будут одинаковые матрицы и задачи:",
     )
 
 
@@ -163,7 +193,7 @@ async def cmd_stats(message: Message, db: BotDatabase) -> None:
     conv = round((s["lesson_users"] / total) * 100) if total else 0
 
     src_lines = [
-        f"• <code>{src}</code>: <b>{cnt}</b>"
+        f"• <code>{html.escape(str(src))}</code>: <b>{cnt}</b>"
         for src, cnt in (s["sources"] or [])[:8]
     ] or ["• Пока нет данных"]
 
@@ -174,7 +204,7 @@ async def cmd_stats(message: Message, db: BotDatabase) -> None:
         "focus": "Реакция и фокус",
     }
     goal_lines = [
-        f"• {goal_names.get(g, g)}: <b>{cnt}</b>"
+        f"• {html.escape(goal_names.get(g, str(g)))}: <b>{cnt}</b>"
         for g, cnt in (s["goals"] or [])
     ] or ["• Анкеты ещё не отправлялись (нужен серверный API)"]
 

@@ -8,9 +8,10 @@ from aiogram.exceptions import TelegramForbiddenError, TelegramRetryAfter
 from aiohttp import web
 
 from bot.config import (
-    ROOT_DIR,
     load_api_port,
     load_bot_token,
+    load_cors_origins,
+    load_db_path,
     load_tz_offset,
     load_webapp_url,
 )
@@ -36,20 +37,30 @@ async def reminder_loop(
             hour = now_local.hour
             due_users = db.get_due_reminders(today_str, hour)
             for uid in due_users:
-                try:
-                    await bot.send_message(
-                        chat_id=uid,
-                        text="🔥 <b>Cortex ждёт 1 урок сегодня</b>\n\nПройди короткий раунд на трассе, чтобы продлить серию и забрать награду.",
-                        reply_markup=get_reminder_keyboard(webapp_url, bot_username=bot_username),
-                        parse_mode="HTML",
-                    )
-                    db.mark_reminded(uid, today_str)
-                except TelegramForbiddenError:
-                    db.set_notify(uid, False)
-                except TelegramRetryAfter as e:
-                    await asyncio.sleep(e.retry_after)
-                except Exception as exc:
-                    logging.warning("Reminder failed for %s: %s", uid, exc)
+                sent = False
+                for attempt in range(2):
+                    try:
+                        await bot.send_message(
+                            chat_id=uid,
+                            text="🔥 <b>Cortex ждёт 1 урок сегодня</b>\n\nПройди короткий раунд на трассе, чтобы продлить серию и забрать награду.",
+                            reply_markup=get_reminder_keyboard(webapp_url, bot_username=bot_username),
+                            parse_mode="HTML",
+                        )
+                        sent = True
+                        break
+                    except TelegramForbiddenError:
+                        db.set_notify(uid, False)
+                        break
+                    except TelegramRetryAfter as e:
+                        await asyncio.sleep(min(float(e.retry_after), 30.0))
+                    except Exception as exc:
+                        logging.warning("Reminder failed for %s: %s", uid, exc)
+                        break
+                if sent:
+                    try:
+                        db.mark_reminded(uid, today_str)
+                    except Exception as exc:
+                        logging.error("Failed to mark_reminded for %s: %s", uid, exc)
                 await asyncio.sleep(0.05)
         except asyncio.CancelledError:
             raise
@@ -68,13 +79,15 @@ async def main() -> None:
     webapp_url = load_webapp_url()
     tz_offset = load_tz_offset()
     api_port = load_api_port()
-    db = BotDatabase(ROOT_DIR / "bot" / "cortex_bot.db")
+    db = BotDatabase(load_db_path())
 
     bot = Bot(token=token)
     dp = Dispatcher()
     dp["db"] = db
 
-    dp.message.middleware(ThrottlingMiddleware(0.7))
+    throttle = ThrottlingMiddleware(0.7)
+    dp.message.middleware(throttle)
+    dp.callback_query.middleware(throttle)
     dp.include_router(start.router)
     dp.include_router(miniapp.router)
 
@@ -92,7 +105,9 @@ async def main() -> None:
     except Exception as exc:
         logging.warning("Menu button setup skipped: %s", exc)
 
-    api_runner = web.AppRunner(create_api_app(db, token, tz_offset))
+    api_runner = web.AppRunner(
+        create_api_app(db, token, tz_offset, allowed_origins=load_cors_origins(webapp_url))
+    )
     await api_runner.setup()
     api_site = web.TCPSite(api_runner, "0.0.0.0", api_port)
     await api_site.start()
@@ -108,6 +123,7 @@ async def main() -> None:
         with suppress(asyncio.CancelledError):
             await reminder_task
         await api_runner.cleanup()
+        await bot.session.close()
 
 
 if __name__ == "__main__":

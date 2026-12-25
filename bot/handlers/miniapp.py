@@ -21,8 +21,16 @@ async def handle_web_app_data(message: Message, db: BotDatabase) -> None:
         await message.answer("Прогресс синхронизирован.")
         return
 
-    streak = payload.get("streak", 1)
-    xp = payload.get("totalXp", 0)
+    try:
+        raw_streak = int(payload.get("streak", 1))
+    except (TypeError, ValueError):
+        raw_streak = 1
+    try:
+        raw_xp = int(payload.get("totalXp", 0))
+    except (TypeError, ValueError):
+        raw_xp = 0
+    streak = max(0, min(9999, raw_streak))
+    xp = max(0, min(10_000_000, raw_xp))
     await message.answer(
         f"✅ <b>Синхронизировано</b>\n"
         f"Серия: <b>{streak} дн. 🔥</b> · Опыт: <b>{xp} XP</b>",

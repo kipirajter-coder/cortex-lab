@@ -6,15 +6,13 @@ DEFAULT_WEBAPP_URL = "https://kipirajter-coder.github.io/cortex-lab/"
 
 
 def load_bot_token() -> str:
-    env_token = os.getenv("BOT_TOKEN", "").strip()
+    env_token = _load_env_setting("BOT_TOKEN", "")
     if env_token:
         return env_token
 
-    for filename in (".env", "token.txt"):
-        candidate = ROOT_DIR / filename
-        if not candidate.exists():
-            continue
-        raw = candidate.read_text(encoding="utf-8-sig").strip()
+    token_file = ROOT_DIR / "token.txt"
+    if token_file.exists():
+        raw = token_file.read_text(encoding="utf-8-sig").strip()
         for line in raw.splitlines():
             line = line.strip()
             if not line or line.startswith("#"):
@@ -68,9 +66,30 @@ def load_admin_ids() -> set[int]:
     ids: set[int] = set()
     for part in raw.replace(";", ",").split(","):
         part = part.strip()
-        if part.isdigit():
+        if part.isascii() and part.isdigit():
             ids.add(int(part))
     return ids
+
+
+def load_db_path() -> Path:
+    raw = _load_env_setting("BOT_DB_PATH", "")
+    if raw:
+        p = Path(raw)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        return p
+    return ROOT_DIR / "bot" / "cortex_bot.db"
+
+
+def load_cors_origins(webapp_url: str = DEFAULT_WEBAPP_URL) -> set[str]:
+    from urllib.parse import urlparse
+
+    raw = _load_env_setting("CORS_ORIGINS", "")
+    if raw:
+        return {part.strip().rstrip("/") for part in raw.split(",") if part.strip()}
+    parsed = urlparse(webapp_url)
+    if parsed.scheme and parsed.netloc:
+        return {f"{parsed.scheme}://{parsed.netloc}"}
+    return set()
 
 
 def load_tz_offset() -> int:
