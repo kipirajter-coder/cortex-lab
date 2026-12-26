@@ -1103,10 +1103,6 @@
     return 5 + (state.extraProgSlots || 0);
   }
 
-  function getArtUnlockCost(idx) {
-    return idx < 8 ? 45 : 65;
-  }
-
   function trackEvent(eventName, payload) {
     try {
       const apiBase = getApiBase();

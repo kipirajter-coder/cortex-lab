@@ -175,8 +175,8 @@
               const ownedQty = getArtQty(item.art.id);
               const isHighlighted = getHighlightArtId() && getHighlightArtId() === item.art.id;
               return `
-                <button type="button" class="market-lot-card art-img-wrap is-loading ${item.bought ? "is-bought" : ""} ${isHighlighted ? "is-highlighted" : ""}" data-buy-slot="${item.slotIdx}" ${item.bought ? "disabled" : ""}>
-                  <div class="market-lot-media">
+                <button type="button" class="market-lot-card ${item.bought ? "is-bought" : ""} ${isHighlighted ? "is-highlighted" : ""}" data-buy-slot="${item.slotIdx}" ${item.bought ? "disabled" : ""}>
+                  <div class="market-lot-media art-img-wrap is-loading">
                     <img class="art-fade-img" src="${artThumbUrl(item.art)}" data-fallback-src="${item.art.img}" alt="${escapeHtml(item.art.title)}" loading="lazy" decoding="async" />
                     ${ownedQty > 0 ? `<span class="market-owned-tag">×${ownedQty}</span>` : ""}
                   </div>

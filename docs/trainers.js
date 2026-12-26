@@ -929,7 +929,6 @@
     let stepsSinceSwitch = 0;
     let nextSwitchIn = 3 + Math.floor(Math.random() * 3);
     const switchRts = [];
-    const repeatRts = [];
     let activeTimeout = null;
     openModal("КОНТРОЛЬ · TASK SWITCHING", "Струп-переключатель", true);
 
@@ -1046,7 +1045,7 @@
           combo += 1;
           const speedBonus = Math.max(0, Math.round((limitMs - rt) / 30));
           score += 100 + speedBonus + Math.min(combo, 6) * 15;
-          if (switched) switchRts.push(rt); else repeatRts.push(rt);
+          if (switched) switchRts.push(rt);
           if (btn) { btn.classList.add("flash-ok"); triggerPop(btn); }
           sfx("ok", combo);
           haptic("light");

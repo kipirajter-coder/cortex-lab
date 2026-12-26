@@ -86,9 +86,11 @@
   --surface-top: #1E222A;
   --surface-2: #242933;
   --border: #2D323E;
+  --border-hi: #424958;
   --bevel: rgba(255, 255, 255, 0.08);
   --text: #F4F2ED;
   --text-2: #A0A3AD;
+  --text-3: #8A909E;
   --muted: #6C707B;
   --accent: #EB6A42;
   --accent-shade: #B24423;
@@ -327,49 +329,6 @@ html, body {
 .hero-lead { font-size: 13.5px; line-height: 1.52; color: var(--text-2); margin: 0; }
 
 /* === Daily Goal Strip === */
-.daily-goal-card {
-  background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface) 100%);
-  border: 2px solid var(--border);
-  border-radius: 17px;
-  padding: 12px 14px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  box-shadow: inset 0 1px 0 var(--bevel), 0 5px 0 #08090C;
-}
-.daily-goal-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
-.daily-goal-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
-.daily-goal-title { font-size: 13px; font-weight: 800; color: var(--text); }
-.daily-goal-xp { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 11px; color: var(--accent); font-weight: 700; }
-
-.daily-chest-mini {
-  width: 48px;
-  height: 46px;
-  border-radius: 13px;
-  border: 2px solid var(--border);
-  background: linear-gradient(180deg, #272B35 0%, #1D2028 100%);
-  color: var(--text-2);
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  cursor: pointer;
-  box-shadow: inset 0 1px 0 var(--bevel), 0 4px 0 #08090C;
-  transition: transform 0.12s ease, box-shadow 0.08s ease;
-}
-.daily-chest-mini:disabled { opacity: 0.5; cursor: default; }
-.daily-chest-mini.ready {
-  background: linear-gradient(180deg, #FAC15C 0%, var(--gold) 100%);
-  border-color: var(--gold-shade);
-  color: #111214;
-  box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.4), 0 4px 0 var(--gold-shade), 0 0 18px rgba(245,176,65,0.35);
-  animation: nodePulse 1.6s ease-in-out infinite;
-}
-.daily-chest-mini.done {
-  background: var(--ok-dim);
-  border-color: var(--ok);
-  color: var(--ok);
-  box-shadow: none;
-}
 
 /* === Campaign Chapters & Uncropped Gallery Frames === */
 .chapter-section { display: flex; flex-direction: column; gap: 16px; }
@@ -720,7 +679,7 @@ html, body {
 .art-tile:not(.locked):active { transform: scale(0.97); }
 .art-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .art-tile.locked {
-  cursor: default;
+  cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -947,15 +906,6 @@ html, body {
   width: 100%;
 }
 .scene-pane.enter-right { animation: sceneInRight 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-.scene-pane.exit-left {
-  position: absolute;
-  top: 12px;
-  left: 16px;
-  right: 16px;
-  width: auto;
-  pointer-events: none;
-  animation: sceneOutLeft 0.19s ease forwards;
-}
 
 @keyframes sceneInRight {
   from { opacity: 0; transform: translateX(34px) scale(0.98); }
@@ -1385,6 +1335,7 @@ html, body {
 }
 
 .reward-reveal {
+  width: 100%;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1404,7 +1355,6 @@ html, body {
   50% { opacity: 1; transform: translateY(-2px); }
 }
 
-.reward-reveal { width: 100%; display: flex; flex-direction: column; gap: 12px; }
 .art-reveal-card {
   position: relative;
   overflow: hidden;
@@ -2271,65 +2221,6 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26p
 .schulte-cell.done-cell { opacity: 0.24; box-shadow: none; transform: scale(0.95); cursor: default; }
 
 /* === Cortex 7.0: Profile, Banner, 30-Art 3D Tilt & VS Duels === */
-.profile-hero-card {
-  position: relative;
-  border-radius: 20px;
-  border: 2px solid var(--border);
-  background: linear-gradient(155deg, #1E2330 0%, #111319 100%);
-  overflow: hidden;
-  min-height: 186px;
-  display: flex;
-  flex-direction: column;
-  box-shadow: inset 0 1px 0 var(--bevel), 0 6px 0 #08090C;
-}
-.profile-hero-card.has-banner { border-color: rgba(235, 106, 66, 0.55); }
-.profile-gear-btn {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  z-index: 3;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(11, 13, 17, 0.68);
-  color: #E7E9EF;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-}
-.profile-gear-btn:active { transform: scale(0.95); }
-.profile-banner-bg {
-  position: absolute;
-  inset: 0;
-  background-size: cover;
-  background-position: center 35%;
-  transform: scale(1.03);
-}
-.profile-hero-overlay {
-  position: relative;
-  z-index: 1;
-  flex: 1;
-  justify-content: flex-end;
-  background: linear-gradient(180deg, rgba(11,12,16,0) 0%, rgba(11,12,16,0.44) 48%, rgba(11,12,16,0.94) 100%);
-  padding: 28px 14px 13px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.profile-head-row { display: flex; align-items: center; gap: 12px; }
-.profile-avatar {
-  width: 54px;
-  height: 54px;
-  border-radius: 16px;
-  border: 2px solid rgba(255,255,255,0.28);
-  background: linear-gradient(145deg, var(--accent), #A64728);
-  overflow: hidden;
-  flex-shrink: 0;
-  box-shadow: 0 4px 14px rgba(0,0,0,0.55);
-  display: grid;
-  place-items: center;
-}
 .profile-avatar-img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .profile-avatar-fallback {
   width: 100%;
@@ -2340,24 +2231,6 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26p
   font-weight: 800;
   color: #FFF;
 }
-.profile-id-meta { min-width: 0; flex: 1; }
-.profile-name {
-  font-size: 18px;
-  font-weight: 800;
-  color: #FFFFFF;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-shadow: 0 1px 6px rgba(0,0,0,0.7);
-}
-.profile-sub-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 3px;
-  font-size: 12px;
-  color: var(--text-2);
-}
 .profile-lvl-pill {
   font-family: var(--mono);
   font-size: 10.5px;
@@ -2367,30 +2240,6 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26p
   border: 1px solid rgba(242, 184, 75, 0.45);
   border-radius: 999px;
   padding: 2px 8px;
-}
-.profile-banner-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 11.5px;
-  color: var(--text-2);
-}
-.profile-banner-lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.profile-3d-btn {
-  min-height: 40px;
-  padding: 8px 14px;
-  display: inline-flex;
-  align-items: center;
-  border-radius: 999px;
-  border: 1px solid rgba(255,255,255,0.22);
-  background: rgba(255,255,255,0.1);
-  color: #FFFFFF;
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 800;
-  cursor: pointer;
-  flex-shrink: 0;
 }
 
 .duel-code-form { display: flex; gap: 8px; align-items: stretch; margin-top: 10px; }
@@ -2432,7 +2281,6 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26p
   margin-top: 10px;
   cursor: pointer;
 }
-.schulte-hint-row input { width: 18px; height: 18px; accent-color: var(--accent); }
 
 .share-card-wrap {
   width: 100%;
@@ -2473,17 +2321,7 @@ img:not(.share-card-img) {
   color: var(--text-3);
 }
 
-.profile-stats-4 {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 7px;
-}
-.profile-stats-4 .kpi-cell { padding: 9px 4px; }
-.profile-stats-4 .kpi-val { font-size: 15px; }
-.profile-stats-4 .kpi-lbl { font-size: 10px; }
-
 .art-tile.equipped { border-color: rgba(216, 169, 75, 0.42); box-shadow: none; }
-.art-tile.locked { cursor: pointer; }
 .art-unlock-cost {
   font-family: var(--mono);
   font-size: 10.5px;
@@ -2708,26 +2546,11 @@ img:not(.share-card-img) {
 }
 
 /* === Cortex 8.0 Stage 1: Daily Quests, Weekly Strip & Streak Contract === */
-.daily-quests-card {
-  background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface) 100%);
-  border: 2px solid var(--border);
-  border-radius: 17px;
-  padding: 11px 12px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  box-shadow: inset 0 1px 0 var(--bevel), 0 5px 0 #08090C;
-}
 .dq-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-}
-.dq-head-left {
-  display: flex;
-  align-items: center;
-  gap: 7px;
 }
 .dq-title {
   font-family: var(--mono);
@@ -2736,114 +2559,11 @@ img:not(.share-card-img) {
   letter-spacing: 0.08em;
   color: var(--text);
 }
-.dq-count {
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 10.5px;
-  font-weight: 800;
-  color: var(--accent);
-  background: var(--accent-dim);
-  border: 1px solid rgba(235,106,66,0.4);
-  padding: 1px 6px;
-  border-radius: 999px;
-}
 .dq-timer {
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
   font-size: 10.5px;
   color: var(--text-3);
-  white-space: nowrap;
-}
-.dq-list {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-.quest-row {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 8px 9px;
-  border-radius: 12px;
-  border: 1.5px solid var(--border);
-  background: rgba(11, 13, 17, 0.55);
-}
-.quest-row.is-ready {
-  border-color: rgba(245, 176, 65, 0.55);
-  background: rgba(245, 176, 65, 0.06);
-}
-.quest-row.is-claimed {
-  opacity: 0.72;
-}
-.quest-row-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.quest-row-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 6px;
-}
-.quest-row-title {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--text);
-  line-height: 1.25;
-}
-.quest-row-prog {
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--text-2);
-  flex-shrink: 0;
-}
-.quest-track {
-  height: 5px;
-  border-radius: 999px;
-  background: #232732;
-  overflow: hidden;
-}
-.quest-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: var(--accent);
-  transition: width 0.28s ease;
-}
-.quest-fill.done {
-  background: var(--ok);
-}
-.quest-row-act {
-  flex-shrink: 0;
-}
-.quest-reward-chip {
-  display: inline-flex;
-  align-items: center;
-  font-family: var(--mono);
-  font-size: 10.5px;
-  font-weight: 800;
-  color: var(--gold);
-  background: rgba(245, 176, 65, 0.1);
-  border: 1px solid rgba(245, 176, 65, 0.3);
-  border-radius: 9px;
-  padding: 5px 8px;
-  white-space: nowrap;
-}
-.quest-done-chip {
-  display: inline-flex;
-  align-items: center;
-  font-family: var(--mono);
-  font-size: 10px;
-  font-weight: 800;
-  color: var(--ok);
-  background: var(--ok-dim);
-  border: 1px solid rgba(54, 179, 126, 0.35);
-  border-radius: 9px;
-  padding: 5px 7px;
   white-space: nowrap;
 }
 .quest-claim-btn {
@@ -2936,16 +2656,6 @@ img:not(.share-card-img) {
   flex-direction: column;
   gap: 7px;
 }
-.finale-quest-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  border: 1.5px solid rgba(245, 176, 65, 0.45);
-  background: rgba(245, 176, 65, 0.07);
-}
 .finale-quest-meta {
   display: flex;
   flex-direction: column;
@@ -2965,97 +2675,6 @@ img:not(.share-card-img) {
   color: var(--text);
   line-height: 1.3;
 }
-
-.contract-box {
-  margin-top: 12px;
-  padding: 12px;
-  border-radius: 14px;
-  border: 1.5px solid var(--border);
-  background: rgba(11, 13, 17, 0.52);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.contract-box.active { border-color: rgba(245, 176, 65, 0.45); }
-.contract-box.completed { border-color: var(--gold); background: rgba(245, 176, 65, 0.08); }
-.contract-box.failed { border-color: rgba(229, 83, 83, 0.5); background: rgba(229, 83, 83, 0.07); }
-.contract-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-}
-.contract-title {
-  font-size: 13px;
-  font-weight: 800;
-  color: var(--text);
-}
-.contract-badge {
-  font-family: var(--mono);
-  font-size: 10.5px;
-  font-weight: 800;
-  color: var(--text-2);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 2px 8px;
-  white-space: nowrap;
-}
-.contract-badge.gold {
-  color: var(--gold);
-  border-color: rgba(245, 176, 65, 0.45);
-  background: rgba(245, 176, 65, 0.12);
-}
-.contract-badge.err {
-  color: var(--err);
-  border-color: rgba(229, 83, 83, 0.45);
-  background: rgba(229, 83, 83, 0.12);
-}
-.contract-prog-row {
-  display: flex;
-  justify-content: space-between;
-  font-family: var(--mono);
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--text);
-}
-.contract-note {
-  margin: 0;
-  font-size: 11.5px;
-  color: var(--text-2);
-  line-height: 1.4;
-}
-.contract-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-}
-.contract-opt-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  padding: 10px 10px;
-  border-radius: 12px;
-  border: 1.5px solid var(--border);
-  background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface) 100%);
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-  box-shadow: 0 3px 0 #08090C;
-}
-.contract-opt-btn:disabled {
-  opacity: 0.55;
-  cursor: default;
-  box-shadow: none;
-}
-.contract-opt-btn:not(:disabled):active {
-  transform: translateY(1px);
-}
-.co-days { font-size: 12.5px; font-weight: 800; color: var(--text); }
-.co-stake { font-family: var(--mono); font-size: 10.5px; color: var(--text-2); }
-.co-stake strong { color: var(--gold); }
-.co-lack { font-family: var(--mono); font-size: 10px; color: var(--err); margin-top: 1px; }
 
 /* === Cortex 8.0 Stage 2: Mistake Bank & Weakest Axis Buttons === */
 .radar-svg {
@@ -3563,8 +3182,6 @@ button,
 .goal-card,
 .chat-bubble,
 .order-item,
-.profile-3d-btn,
-.profile-gear-btn,
 .profile-medal-chip,
 .q-seg-btn,
 .pvt-mode-btn {
@@ -4078,36 +3695,6 @@ button,
   margin-top: 2px;
 }
 
-.rarity-badge {
-  position: absolute;
-  top: 9px;
-  left: 9px;
-  z-index: 3;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: var(--rc, #8A93A2);
-  font-family: var(--mono);
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-}
-.rarity-badge.inline {
-  position: static;
-  display: inline-block;
-  backdrop-filter: none;
-}
-
-.rarity-tile {
-  border-color: rgba(255, 255, 255, 0.11);
-}
-.rarity-tile.equipped {
-  border-color: rgba(216, 169, 75, 0.42);
-  box-shadow: none;
-}
 .art-rarity-strip {
   position: absolute;
   left: 0;
@@ -4387,8 +3974,8 @@ button,
   line-height: 1.35;
   margin-top: 2px;
 }
-.market-pack-btn {
-  width: auto !important;
+.market-pack-card .market-pack-btn {
+  width: auto;
   flex-shrink: 0;
   min-height: 38px;
   padding: 7px 12px;
@@ -4594,9 +4181,6 @@ button,
   gap: 2px;
   align-items: flex-start;
 }
-.rarity-dot-text {
-  font-weight: 800;
-}
 .lot-sold-txt {
   color: var(--gold);
   font-weight: 700;
@@ -4604,11 +4188,11 @@ button,
 .lot-exp-txt {
   color: var(--text-3);
 }
-.lot-action-btn {
+.my-lot-info .lot-action-btn {
   margin-top: 5px;
-  min-height: 36px !important;
-  padding: 6px 10px !important;
-  font-size: 12px !important;
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 12px;
 }
 .market-empty-note {
   margin: 0;
