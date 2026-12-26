@@ -109,10 +109,6 @@
   let state = loadLocalState();
   let seenIds = loadSeenIds();
   let currentTab = "today";
-  let questsSubTab = "quests";
-  let profileSubTab = "collection";
-  let marketSubTab = "showcase";
-  let highlightArtId = "";
   let scienceFilter = "all";
   let pvtChartMode = "all";
   let galleryExpanded = false;
@@ -139,15 +135,20 @@
       Object.keys(rawInv).forEach((id) => {
         if (validIds.size && !validIds.has(id)) return;
         const qty = Math.floor(Number(rawInv[id]) || 0);
-        if (qty >= 1) out[id] = qty;
+        if (qty >= 1) out[id] = 1;
       });
     } else if (Array.isArray(rawInv)) {
-      rawInv.forEach((pair) => {
-        if (!Array.isArray(pair) || pair.length < 2) return;
-        const id = `art-${Number(pair[0]) || 0}`;
-        if (validIds.size && !validIds.has(id)) return;
-        const qty = Math.floor(Number(pair[1]) || 0);
-        if (qty >= 1) out[id] = (out[id] || 0) + qty;
+      rawInv.forEach((entry) => {
+        if (Array.isArray(entry)) {
+          if (entry.length < 2) return;
+          const id = `art-${Number(entry[0]) || 0}`;
+          if (validIds.size && !validIds.has(id)) return;
+          if (Math.floor(Number(entry[1]) || 0) >= 1) out[id] = 1;
+        } else {
+          const id = `art-${Number(entry) || 0}`;
+          if (validIds.size && !validIds.has(id)) return;
+          if (Number(entry) > 0) out[id] = 1;
+        }
       });
     }
     if (!Object.keys(out).length && Array.isArray(legacyArr) && legacyArr.length) {
@@ -203,6 +204,14 @@
   function seededRand(seedObj) {
     seedObj.s = (Math.imul(1664525, seedObj.s) + 1013904223) >>> 0;
     return seedObj.s / 4294967296;
+  }
+
+  function rollNextLockedArt(rngFn) {
+    const gallery = (DATA && DATA.artGallery) || [];
+    const locked = gallery.filter((a) => !hasArt(a.id));
+    if (!locked.length) return null;
+    const rng = rngFn || Math.random;
+    return locked[Math.floor(rng() * locked.length)] || locked[0];
   }
 
   function rollArtByWeights(poolName, excludeIdsSet, rngFn) {
@@ -300,35 +309,30 @@
 
   function packCampPayload(st) {
     const invObj = st && st.artInv && typeof st.artInv === "object" ? st.artInv : {};
-    const packedInv = Object.keys(invObj)
-      .map((id) => [artIdNum(id), Math.max(0, Math.floor(Number(invObj[id]) || 0))])
-      .filter((pair) => pair[0] > 0 && pair[1] >= 1)
-      .sort((a, b) => a[0] - b[0]);
-    const mk = normalizeMarketState(st && st.market);
-    const packedLots = mk.lots.map((l) => [
-      artIdNum(l.artId),
-      l.price,
-      l.durationHrs,
-      Math.floor(l.createdAt / 1000),
-      Math.floor(l.expiresAt / 1000),
-      l.buyoutAt ? Math.floor(l.buyoutAt / 1000) : 0,
-      l.status === "sold" ? 1 : (l.status === "expired" ? 2 : 0)
-    ]);
+    const validIds = new Set(((DATA && DATA.artGallery) || []).map((a) => a.id));
+    const packedArts = Array.from(new Set(
+      Object.keys(invObj)
+        .filter((id) => (!validIds.size || validIds.has(id)) && Math.floor(Number(invObj[id]) || 0) >= 1)
+        .map((id) => artIdNum(id))
+        .filter((num) => num > 0)
+    )).sort((a, b) => a - b);
     return JSON.stringify({
-      v: 2,
-      i: packedInv,
+      v: 3,
+      a: packedArts,
       campaign: st.campaign || { completed: [], perfect: [], claimedChests: [] },
-      mk: {
-        l: packedLots,
-        s: [mk.showcaseSlot, mk.showcaseSeed, mk.lastFreeRefresh, mk.showcaseBought]
-      }
+      al: Math.max(1, Math.floor(Number(st && st.arenaLevel) || 1)),
+      as: Math.max(0, Math.min(3, Math.floor(Number(st && st.arenaStep) || 0))),
+      dw: Math.max(0, Math.floor(Number(st && st.duelWins) || 0)),
+      ld: String((st && st.lastDuelToken) || "").slice(0, 32)
     });
   }
 
   function unpackCampPayload(rawCamp) {
     if (!rawCamp || typeof rawCamp !== "object") return null;
     const out = {};
-    if (Array.isArray(rawCamp.i)) {
+    if (Array.isArray(rawCamp.a)) {
+      out.artInv = normalizeArtInv(rawCamp.a, null);
+    } else if (Array.isArray(rawCamp.i)) {
       out.artInv = normalizeArtInv(rawCamp.i, null);
     } else if (rawCamp.artInv && typeof rawCamp.artInv === "object") {
       out.artInv = normalizeArtInv(rawCamp.artInv, null);
@@ -336,31 +340,10 @@
       out.unlockedArt = rawCamp.unlockedArt;
     }
     if (rawCamp.campaign) out.campaign = rawCamp.campaign;
-    if (rawCamp.mk && typeof rawCamp.mk === "object") {
-      const sArr = Array.isArray(rawCamp.mk.s) ? rawCamp.mk.s : [];
-      const lots = Array.isArray(rawCamp.mk.l) ? rawCamp.mk.l.map((a, idx) => {
-        if (!Array.isArray(a) || a.length < 7) return null;
-        return {
-          id: `lot-${a[3]}-${idx}`,
-          artId: `art-${Number(a[0]) || 0}`,
-          price: Number(a[1]) || 25,
-          durationHrs: Number(a[2]) === 3 ? 3 : 1,
-          createdAt: (Number(a[3]) || 0) * 1000,
-          expiresAt: (Number(a[4]) || 0) * 1000,
-          buyoutAt: Number(a[5]) > 0 ? Number(a[5]) * 1000 : null,
-          status: a[6] === 1 ? "sold" : (a[6] === 2 ? "expired" : "active")
-        };
-      }).filter(Boolean) : [];
-      out.market = normalizeMarketState({
-        lots,
-        showcaseSlot: Number(sArr[0]) || 0,
-        showcaseSeed: Number(sArr[1]) || 0,
-        lastFreeRefresh: String(sArr[2] || ""),
-        showcaseBought: Array.isArray(sArr[3]) ? sArr[3] : []
-      });
-    } else if (rawCamp.market) {
-      out.market = normalizeMarketState(rawCamp.market);
-    }
+    if (rawCamp.al !== undefined) out.arenaLevel = Math.max(1, Math.floor(Number(rawCamp.al) || 1));
+    if (rawCamp.as !== undefined) out.arenaStep = Math.max(0, Math.min(3, Math.floor(Number(rawCamp.as) || 0)));
+    if (rawCamp.dw !== undefined) out.duelWins = Math.max(0, Math.floor(Number(rawCamp.dw) || 0));
+    if (rawCamp.ld !== undefined) out.lastDuelToken = String(rawCamp.ld || "").slice(0, 32);
     return out;
   }
 
@@ -438,7 +421,6 @@
   let shouldScrollActive = true;
   let lastRenderedTab = "";
   let questCountdownInterval = null;
-  let bgMarketInterval = null;
 
   const MODULE_META = [
     { num: 1, title: "Старт", sub: "Базовые числа, первые графики и короткие фразы", chapters: [1, 2], color: "#E8A838" },
@@ -602,7 +584,11 @@
         }
         return null;
       })(),
-      avatarFrame: AVATAR_FRAMES.some((f) => f.id === p.avatarFrame) ? p.avatarFrame : "frame-1",
+      arenaLevel: Math.max(1, Math.floor(Number(p.arenaLevel) || 1)),
+      arenaStep: Math.max(0, Math.min(3, Math.floor(Number(p.arenaStep) || 0))),
+      duelWins: Math.max(0, Math.floor(Number(p.duelWins) || 0)),
+      lastDuelToken: typeof p.lastDuelToken === "string" ? p.lastDuelToken.slice(0, 32) : "",
+      avatarFrame: "frame-1",
       market: normalizeMarketState(p.market),
       dailyQuest: {
         date: dqNorm.date,
@@ -660,9 +646,12 @@
                 needMigrate = true;
               }
               if (campData.campaign) parsed.campaign = campData.campaign;
-              if (campData.market) parsed.market = campData.market;
+              if (campData.arenaLevel !== undefined) parsed.arenaLevel = campData.arenaLevel;
+              if (campData.arenaStep !== undefined) parsed.arenaStep = campData.arenaStep;
+              if (campData.duelWins !== undefined) parsed.duelWins = campData.duelWins;
+              if (campData.lastDuelToken !== undefined) parsed.lastDuelToken = campData.lastDuelToken;
             }
-            if (rawCamp && rawCamp.v !== 2) needMigrate = true;
+            if (rawCamp && rawCamp.v !== 3) needMigrate = true;
           } catch (_) {}
         } else if (Array.isArray(parsed.unlockedArt) || parsed.artInv || parsed.campaign) {
           needMigrate = true;
@@ -760,8 +749,10 @@
         const camp = state.campaign || { completed: [], perfect: [], claimedChests: [] };
         const hasCampData =
           getOwnedArtCount() > 0 ||
-          (state.market && state.market.lots && state.market.lots.length > 0) ||
-          (state.market && state.market.showcaseSlot > 0) ||
+          (state.arenaLevel || 1) > 1 ||
+          (state.arenaStep || 0) > 0 ||
+          (state.duelWins || 0) > 0 ||
+          !!state.lastDuelToken ||
           camp.completed.length || camp.perfect.length || camp.claimedChests.length;
         if (hasCampData) {
           tg.CloudStorage.setItem(CAMP_KEY, campStr);
@@ -805,7 +796,10 @@
                   if (campData.artInv) rawMain.artInv = campData.artInv;
                   if (Array.isArray(campData.unlockedArt)) rawMain.unlockedArt = campData.unlockedArt;
                   if (campData.campaign) rawMain.campaign = campData.campaign;
-                  if (campData.market) rawMain.market = campData.market;
+                  if (campData.arenaLevel !== undefined) rawMain.arenaLevel = campData.arenaLevel;
+                  if (campData.arenaStep !== undefined) rawMain.arenaStep = campData.arenaStep;
+                  if (campData.duelWins !== undefined) rawMain.duelWins = campData.duelWins;
+                  if (campData.lastDuelToken !== undefined) rawMain.lastDuelToken = campData.lastDuelToken;
                 }
               }
               if (!labErr && labVal) {
@@ -832,16 +826,15 @@
                 cloud.campaign.completed.length > state.campaign.completed.length ||
                 cloud.streak > state.streak ||
                 getOwnedArtCountFrom(cloud.artInv) > getOwnedArtCount() ||
-                getTotalArtCopiesFrom(cloud.artInv) > getTotalArtCopiesFrom(state.artInv) ||
+                (cloud.arenaLevel || 1) > (state.arenaLevel || 1) ||
+                (cloud.duelWins || 0) > (state.duelWins || 0) ||
                 (cloud.programs && cloud.programs.length > (state.programs ? state.programs.length : 0)) ||
                 (!state.onboarded && cloud.onboarded);
               const shouldAdopt = (cloudTs > 0 && localTs > 0) ? (cloudTs > localTs) : cloudBetter;
               if (shouldAdopt) {
                 state = cloud;
                 const streakChanged = syncStreakOnLoad(false);
-                const marketChanged = syncMarketLots(false);
-                const showChanged = syncMarketShowcaseChanged(false);
-                if (!streakChanged && !marketChanged && !showChanged) saveState(true, true);
+                if (!streakChanged) saveState(true, true);
                 render();
               }
             } catch (_) {}
@@ -928,9 +921,6 @@
     }
     state.streak = 0;
     state.lastDailyDate = "";
-    if (state.streakContract && state.streakContract.status === "active") {
-      state.streakContract.status = "failed";
-    }
     saveState(!!isBootCheck, !!isBootCheck);
     return "reset";
   }
@@ -954,9 +944,6 @@
         showToast("Заморозка спасла серию дней!");
       } else {
         state.streak = 1;
-        if (state.streakContract && state.streakContract.status === "active") {
-          state.streakContract.status = "failed";
-        }
       }
     }
     state.lastDailyDate = today;
@@ -1021,15 +1008,7 @@
       extended = true;
     }
 
-    let contractCompleted = null;
-    if (state.streakContract && state.streakContract.status === "active" && state.streakContract.lastCountedDate !== today) {
-      state.streakContract.progressDays = Math.min(state.streakContract.targetDays, (state.streakContract.progressDays || 0) + 1);
-      state.streakContract.lastCountedDate = today;
-      if (state.streakContract.progressDays >= state.streakContract.targetDays) {
-        state.streakContract.status = "completed";
-        contractCompleted = { reward: state.streakContract.reward, targetDays: state.streakContract.targetDays };
-      }
-    }
+    const contractCompleted = null;
 
     const medalUnlocked = syncQuestProgressToMonth();
     const nextSummary = getDailyQuestsSummary();
@@ -1412,12 +1391,7 @@
     } else if (typeof streakRes.questsDone === "number" && streakRes.questsDone > (streakRes.prevQuestsDone || 0) && streakRes.questsDone < 3) {
       parts.push(`<div class="finale-quest-pill">Квесты дня: <strong>${streakRes.questsDone} / 3</strong></div>`);
     }
-    if (streakRes.medalUnlocked) {
-      parts.push(`<div class="finale-quest-pill gold">Новая медаль месяца получена!</div>`);
-    }
-    if (streakRes.contractCompleted) {
-      parts.push(`<div class="finale-quest-pill gold">Пари выполнено · забери +${streakRes.contractCompleted.reward} ✦ в «Заданиях»</div>`);
-    }
+
     return parts.length ? `<div class="finale-quests-box">${parts.join("")}</div>` : "";
   }
 
@@ -1644,14 +1618,7 @@
       streakPill.classList.toggle("idle", !savedToday);
     }
 
-    const qDot = document.getElementById("navQuestsDot");
-    if (qDot) {
-      qDot.classList.toggle("hidden", !hasQuestsBadgeAlert());
-    }
-    const pDot = document.getElementById("navProfileDot");
-    if (pDot) {
-      pDot.classList.toggle("hidden", !hasMarketBadgeAlert());
-    }
+
 
     const modalSound = document.getElementById("btnModalSound");
     if (modalSound) {
@@ -1737,7 +1704,7 @@
 
     return [
       ...lessons.map((l) => Object.assign({}, l, { chNum })),
-      { id: `ch${chNum}`, chNum, off: "off-c", icon: "chest", label: chNum <= 8 ? `Сундук Главы ${chNum}` : `Сундук Арены #${chNum - 8}`, sub: chNum <= 30 ? "Картина + 25–35 ✦" : "Награда + 25–35 ✦", kind: "chest" }
+      { id: `ch${chNum}`, chNum, off: "off-c", icon: "chest", label: `Сундук Главы ${chNum}`, sub: getOwnedArtCount() < ((DATA.artGallery || []).length) ? "Картина + 25–35 ✦" : "+40 ✦ + 25–35 ✦", kind: "chest" }
     ];
   }
 
@@ -1973,7 +1940,9 @@
         { kind: "truth-trap", track: "calc", label: "5/5 · ФИНАЛЬНЫЙ ТЕЗИС", item: one(DATA.truthTrapTasks, "tf-24", 0) }
       ];
     }
-    const tier = Math.min(4, Math.ceil(chNum / 2));
+    const tier = String(lessonId || "").startsWith("arena-")
+      ? Math.min(4, 2 + Math.floor((state.arenaLevel || 1) / 2))
+      : Math.min(4, Math.ceil(chNum / 2));
     const arenaCt = rng() > 0.45 ? GEN.generateChatTrap("act-" + lessonId, tier) : pick(DATA.chatTrapTasks, 1)[0];
     const arenaOc = pick(DATA.orderChainTasks, 1)[0];
     return [
@@ -2004,9 +1973,9 @@
       lastRenderedTab = currentTab;
     }
 
+    if (currentTab === "quests") currentTab = "today";
     if (currentTab === "today") main.innerHTML = renderCampaignTab();
     else if (currentTab === "tracks") main.innerHTML = renderPolygonTab();
-    else if (currentTab === "quests") main.innerHTML = renderQuestsTab();
     else if (currentTab === "profile") main.innerHTML = renderProfileTab();
     else main.innerHTML = renderProgressTab();
 
@@ -2025,35 +1994,7 @@
       questCountdownInterval = null;
     }
 
-    if (currentTab === "quests" && state.onboarded) {
-      const timerEl = document.getElementById("questTimerVal");
-      if (timerEl) {
-        questCountdownInterval = setInterval(() => {
-          if (document.hidden) return;
-          const el = document.getElementById("questTimerVal");
-          if (!el) {
-            clearInterval(questCountdownInterval);
-            questCountdownInterval = null;
-            return;
-          }
-          el.textContent = formatMidnightCountdown();
-        }, 30000);
-      }
-    } else if (currentTab === "profile" && profileSubTab === "market" && state.onboarded) {
-      questCountdownInterval = setInterval(() => {
-        if (document.hidden) return;
-        const sEl = document.getElementById("marketTimerVal");
-        if (sEl) sEl.textContent = formatMarketSlotCountdown();
-        document.querySelectorAll("[data-lot-exp]").forEach((el) => {
-          const exp = Number(el.getAttribute("data-lot-exp")) || 0;
-          el.textContent = formatLotCountdown(exp);
-        });
-        if (syncMarketLots() || syncMarketShowcaseChanged()) {
-          renderTopbar();
-          render();
-        }
-      }, 30000);
-    }
+
 
     if (currentTab === "today" && state.onboarded) {
       requestAnimationFrame(() => {
@@ -2153,24 +2094,14 @@
     const modMeta = MODULE_META.find((m) => m.num === viewMod) || MODULE_META[0];
     const isModLocked = viewMod > (state.unlockedModule || 1);
 
-    let chaptersToShow = CHAPTER_META.filter((c) => modMeta.chapters.includes(c.num));
+    const chaptersToShow = CHAPTER_META.filter((c) => modMeta.chapters.includes(c.num));
     const claimed = state.campaign.claimedChests;
-    if (viewMod === 4 && !isModLocked) {
-      const gallery = DATA.artGallery || [];
-      let extraArenaNum = 9;
-      while (claimed.includes(`ch${extraArenaNum - 1}`)) {
-        const art = gallery[extraArenaNum - 1] || gallery[(extraArenaNum - 1) % gallery.length];
-        chaptersToShow.push({
-          num: extraArenaNum,
-          title: `Арена #${extraArenaNum - 8}`,
-          sub: "Арена · процедурные сеты",
-          artId: art.id,
-          color: CHAPTER_META[(extraArenaNum - 1) % CHAPTER_META.length].color
-        });
-        extraArenaNum++;
-        if (extraArenaNum > gallery.length) break;
-      }
-    }
+    const isCh8Done = ["8-1", "8-2", "8-3", "8-4"].every((id) => (state.campaign.completed || []).includes(id)) || claimed.includes("ch8");
+    const showArenaCard = viewMod === 4 && !isModLocked && isCh8Done;
+    const qSum = getDailyQuestsSummary();
+    const qStripCls = qSum.chestReady ? "is-ready" : (qSum.chestClaimed ? "is-done" : "");
+    const arenaLvl = Math.max(1, Number(state.arenaLevel) || 1);
+    const arenaStep = Math.max(0, Math.min(3, Number(state.arenaStep) || 0));
 
     const allChapters = chaptersToShow.map((meta) => ({ meta, nodes: buildChapterNodes(meta.num) }));
     let foundNext = isModLocked;
@@ -2191,6 +2122,18 @@
           `;
         }).join("")}
       </div>
+
+      <button type="button" class="daily-quests-strip ${qStripCls}" id="btnOpenDailyQuests" aria-label="Открыть квесты дня">
+        <div class="dqs-left">
+          <div class="dqs-title">Квесты дня <span class="dqs-count">${qSum.doneCount}/3</span></div>
+          <div class="dqs-segs" aria-hidden="true">
+            ${[0, 1, 2].map((i) => `<span class="dqs-seg ${i < qSum.doneCount ? "filled" : ""}"></span>`).join("")}
+          </div>
+        </div>
+        <div class="dqs-right">
+          <span class="dqs-chest" aria-hidden="true">${qSum.chestClaimed ? "✓" : "🎁"}</span>
+        </div>
+      </button>
 
       ${isModLocked ? `
         <section class="jump-card">
@@ -2278,6 +2221,27 @@
           </section>
         `;
       }).join("")}
+
+      ${showArenaCard ? `
+        <section class="arena-endgame-card" id="arenaCard">
+          <div class="arena-endgame-head">
+            <div>
+              <div class="arena-endgame-kicker">ЭНДГЕЙМ · АРЕНА</div>
+              <h2 class="arena-endgame-title">Арена · Ур. ${arenaLvl}</h2>
+              <div class="arena-endgame-sub">Случайные 6 раундов с растущим темпом · Сундук за каждый уровень</div>
+            </div>
+          </div>
+          <div class="arena-step-row">
+            <div class="arena-step-segs" aria-hidden="true">
+              ${[0, 1, 2].map((i) => `<span class="arena-step-seg ${i < arenaStep ? "done" : ""}"></span>`).join("")}
+            </div>
+            <span class="arena-step-lbl">${arenaStep}/3 до сундука</span>
+          </div>
+          ${arenaStep >= 3
+            ? `<button type="button" class="btn-primary" id="btnArenaChest">Открыть Сундук Арены · Ур. ${arenaLvl}</button>`
+            : `<button type="button" class="btn-primary" id="btnArenaPlay">Играть сет Арены (${arenaStep + 1}/3) →</button>`}
+        </section>
+      ` : ""}
     `;
   }
 
@@ -2530,284 +2494,74 @@
     return `<div class="duel-mini-art" style="background-image:url('${safeCssUrl(art.img)}');"><span>${escapeHtml(art.title)}</span></div>`;
   }
 
-  function renderMedalSvg(ym, unlocked, size) {
-    const meta = formatMedalMeta(ym);
-    const sz = size || 126;
-    const strokeMain = unlocked ? "#F5B041" : "#6B6F7A";
-    const strokeSoft = unlocked ? "rgba(245,176,65,0.45)" : "rgba(107,111,122,0.32)";
-    const fillCore = unlocked ? "url(#medalGoldBg)" : "#161922";
-    const textMain = unlocked ? "#FFF3D2" : "#8E93A1";
-    const textSub = unlocked ? "#F5B041" : "#6B6F7A";
-    const leafCol = unlocked ? "#E5A93C" : "#555A66";
-    const leaves = [-62, -44, -26, -8, 10, 28, 46].map((deg) => {
-      return `
-        <ellipse cx="22" cy="64" rx="5.2" ry="9.5" fill="${leafCol}" opacity="${unlocked ? "0.92" : "0.55"}" transform="rotate(${deg} 64 64) rotate(-28 22 64)"/>
-        <ellipse cx="106" cy="64" rx="5.2" ry="9.5" fill="${leafCol}" opacity="${unlocked ? "0.92" : "0.55"}" transform="rotate(${-deg} 64 64) rotate(28 106 64)"/>
-      `;
-    }).join("");
-    return `
-      <svg class="medal-svg ${unlocked ? "unlocked" : "locked"}" viewBox="0 0 128 128" width="${sz}" height="${sz}" aria-hidden="true">
-        <defs>
-          <radialGradient id="medalGoldBg" cx="50%" cy="35%" r="65%">
-            <stop offset="0%" stop-color="#3B2D14"/>
-            <stop offset="100%" stop-color="#19150E"/>
-          </radialGradient>
-        </defs>
-        ${leaves}
-        <circle cx="64" cy="64" r="39" fill="${fillCore}" stroke="${strokeMain}" stroke-width="2.6"/>
-        <circle cx="64" cy="64" r="33" fill="none" stroke="${strokeSoft}" stroke-width="1.2" stroke-dasharray="2.5 2.5"/>
-        <text x="64" y="61" text-anchor="middle" fill="${textMain}" font-family="Georgia, serif" font-size="22" font-weight="700" letter-spacing="1">${meta.roman}</text>
-        <text x="64" y="79" text-anchor="middle" fill="${textSub}" font-family="monospace" font-size="10.5" font-weight="800" letter-spacing="1.4">${meta.year}</text>
-      </svg>
-    `;
-  }
-
-  function renderQuestsTab() {
+  function openDailyQuestsSheet() {
     ensureDailyQuest();
-    ensureMonthlyQuests();
     const sum = getDailyQuestsSummary();
-    const c = state.streakContract;
-    const todayDone = state.lastDailyDate === todayKey();
-    const galleryLen = (DATA.artGallery || []).length;
-    const allArtUnlocked = getOwnedArtCount() >= galleryLen;
-
-    const ym = currentMonthKey();
-    const monthMeta = formatMedalMeta(ym);
-    const monthCount = state.monthlyQuests && state.monthlyQuests.ym === ym ? (state.monthlyQuests.count || 0) : 0;
-    const hasCurrentMedal = (state.medals || []).includes(ym);
-    const monthPct = Math.min(100, Math.round((monthCount / MEDAL_TARGET) * 100));
-    const daysLeft = daysLeftInMonth();
-
-    const segHtml = [0, 1, 2].map((i) => `<span class="chest-seg ${i < sum.doneCount ? "filled" : ""}"></span>`).join("");
-
-    const wagerBody = (() => {
-      if (c && c.status === "failed") {
-        return `
-          <div class="wager-status-block failed">
-            <div class="wager-status-title">Пари сорвано · ставка сгорела</div>
-            <p class="wager-sub">Серия оборвалась на ${c.progressDays} из ${c.targetDays} дн. (−${c.stake} ✦).</p>
-            <button class="btn-secondary" id="btnContractDismiss" type="button" style="min-height:42px;">Понятно</button>
-          </div>
-        `;
-      }
-      if (c && c.status === "completed") {
-        return `
-          <div class="wager-status-block completed">
-            <div class="wager-status-title">Пари выполнено · ${c.targetDays} / ${c.targetDays} дн.</div>
-            <p class="wager-sub">Дисциплина сработала — забирай выигрыш.</p>
-            <button class="btn-primary ok-btn" id="btnContractClaim" type="button">Забрать +${c.reward} ✦</button>
-          </div>
-        `;
-      }
-      if (c && c.status === "active") {
-        const nextDayNum = Math.min(c.targetDays, c.progressDays + 1);
-        const countedToday = c.lastCountedDate === todayKey();
-        const segs = Array.from({ length: c.targetDays }, (_, i) => {
-          const dayNum = i + 1;
-          const isDone = dayNum <= c.progressDays;
-          const isNext = !countedToday && dayNum === nextDayNum;
-          return `<span class="wager-seg ${isDone ? "done" : isNext ? "next" : ""}">${isDone ? "✓" : dayNum}</span>`;
-        }).join("");
-        return `
-          <div class="wager-active-head">
-            <span>Ставка <strong>${c.stake} ✦</strong> → Награда <strong class="gold">${c.reward} ✦</strong></span>
-            <span class="wager-active-cnt">${c.progressDays} / ${c.targetDays}</span>
-          </div>
-          <div class="wager-segments ${c.targetDays === 14 ? "is-14" : "is-7"}" aria-label="Прогресс пари ${c.progressDays} из ${c.targetDays} дней">${segs}</div>
-          <div class="wager-foot-note">
-            ${countedToday
-              ? `День ${c.progressDays} из ${c.targetDays} засчитан ✓ · Продолжай завтра`
-              : `Закрой 1 зачётный урок сегодня, чтобы засчитать день ${nextDayNum}`}
-          </div>
-        `;
-      }
-      return `
-        <div class="wager-grid">
-          <div class="wager-opt">
-            <div class="wager-opt-days">7 дней</div>
-            <div class="wager-opt-meta">Ставка 30 ✦ → <strong>90 ✦</strong></div>
-            <button type="button" class="wager-opt-btn" id="btnStartContract7" ${state.sparks >= 30 ? "" : "disabled"}>
-              ${state.sparks >= 30 ? "Поставить 30 ✦" : `Нужно ещё ${30 - state.sparks} ✦`}
-            </button>
-          </div>
-          <div class="wager-opt">
-            <div class="wager-opt-days">14 дней</div>
-            <div class="wager-opt-meta">Ставка 50 ✦ → <strong>180 ✦</strong></div>
-            <button type="button" class="wager-opt-btn" id="btnStartContract14" ${state.sparks >= 50 ? "" : "disabled"}>
-              ${state.sparks >= 50 ? "Поставить 50 ✦" : `Нужно ещё ${50 - state.sparks} ✦`}
-            </button>
-          </div>
-        </div>
-        ${todayDone ? `<div class="wager-foot-note">Сегодняшний день уже закрыт — сразу засчитается как&nbsp;1&#8209;й.</div>` : ""}
-      `;
-    })();
-
-    const questsPaneHtml = `
-      <section class="card q-section-card">
-        <div class="dq-header">
-          <span class="dq-title">КВЕСТЫ ДНЯ</span>
-          <span class="dq-timer">до 00:00 · <span id="questTimerVal">${formatMidnightCountdown()}</span></span>
-        </div>
-
-        <div class="chest-progress-row">
-          <div class="chest-progress-left">
-            <div class="chest-seg-track" aria-label="Выполнено ${sum.doneCount} из 3 квестов">${segHtml}</div>
-            <div class="chest-seg-caption">
-              ${sum.chestClaimed
-                ? "✓ Сундук дня открыт · возвращайся завтра"
-                : allArtUnlocked
-                  ? "Выполни все 3 задания — получишь +40 ✦ за полную коллекцию"
-                  : "Выполни все 3 задания, чтобы открыть Сундук дня (картина + 15–25 ✦)"}
-            </div>
-          </div>
-          <div class="chest-track-icon ${sum.chestReady ? "ready" : sum.chestClaimed ? "claimed" : ""}" aria-hidden="true">
-            ${nodeIconSvg(sum.chestClaimed ? "check" : "chest")}
-          </div>
-        </div>
-
-        <div class="dq-clean-list">
-          ${sum.items.map((q) => {
-            const pct = Math.min(100, Math.round((q.cur / Math.max(1, q.target)) * 100));
-            return `
-              <div class="dq-clean-row ${q.done ? "is-done" : ""}">
-                <div class="dq-clean-main">
-                  <div class="dq-clean-title">${q.title}</div>
-                  <div class="dq-clean-bar"><div class="dq-clean-fill ${q.done ? "done" : ""}" style="width:${pct}%;"></div></div>
-                </div>
-                <div class="dq-clean-side">
-                  ${q.done ? `<span class="dq-check-mark" aria-label="Выполнено">✓</span>` : `<span class="dq-clean-cnt">${q.cur}/${q.target}</span>`}
-                </div>
-              </div>
-            `;
-          }).join("")}
-        </div>
-
-        ${sum.chestReady ? `
-          <button type="button" class="btn-primary chest-open-cta" id="btnDailyChest">Открыть Сундук дня</button>
-        ` : ""}
-      </section>
-
-      <section class="card q-section-card">
-        <div class="dq-header">
-          <span class="dq-title">ПАРИ НА СЕРИЮ</span>
-          ${(!c || c.status !== "active") ? `<span class="wager-bal-chip">✦ ${state.sparks}</span>` : ""}
-        </div>
-        <p class="wager-sub">Поставь Искры на свою дисциплину. Выдержи серию — заберёшь ×3, сорвёшь — ставка сгорит.</p>
-        ${wagerBody}
-      </section>
-    `;
-
-    const medalsPaneHtml = `
-      <section class="card medal-hero-card">
-        <div class="medal-hero-kicker">${monthMeta.shortLabel}</div>
-        <div class="medal-hero-art">
-          ${renderMedalSvg(ym, hasCurrentMedal, 146)}
-        </div>
-        <h2 class="medal-hero-title">${monthMeta.title}</h2>
-        ${hasCurrentMedal
-          ? `<span class="medal-earned-badge">Получена ✓</span>`
-          : `
-            <div class="medal-prog-wrap">
-              <div class="medal-prog-top">
-                <span>Выполнено квестов</span>
-                <strong>${Math.min(MEDAL_TARGET, monthCount)} / ${MEDAL_TARGET}</strong>
-              </div>
-              <div class="xp-track"><div class="xp-fill" style="width:${monthPct}%;background:var(--gold);"></div></div>
-              <div class="medal-days-left">До конца месяца: ${daysLeft} ${pluralRu(daysLeft, "день", "дня", "дней")}</div>
-            </div>
-          `}
-      </section>
-
-      <section class="card">
-        <div class="section-head" style="margin-top:0;margin-bottom:10px;">
-          <h3 class="section-title">Коллекция медалей</h3>
-          <span class="section-meta">${(state.medals || []).length}</span>
-        </div>
-        ${(state.medals || []).length ? `
-          <div class="medal-shelf">
-            ${(state.medals || []).slice().reverse().map((mYm) => {
-              const mm = formatMedalMeta(mYm);
-              return `
-                <div class="medal-shelf-item">
-                  ${renderMedalSvg(mYm, true, 78)}
-                  <span class="medal-shelf-title">${mm.title}</span>
-                  <span class="medal-shelf-sub">${mm.shortLabel}</span>
-                </div>
-              `;
-            }).join("")}
-          </div>
-        ` : `
-          <p class="medal-empty-note">Здесь будут храниться твои медали по месяцам. Выполни 20 квестов в этом месяце, чтобы открыть первую.</p>
-        `}
-      </section>
-    `;
-
-    return `
-      <div class="q-seg-switch" role="tablist" aria-label="Раздел заданий">
-        <button type="button" class="q-seg-btn ${questsSubTab === "quests" ? "active" : ""}" data-qsub="quests" role="tab" aria-selected="${questsSubTab === "quests"}">Квесты</button>
-        <button type="button" class="q-seg-btn ${questsSubTab === "medals" ? "active" : ""}" data-qsub="medals" role="tab" aria-selected="${questsSubTab === "medals"}">
-          Медали${state.unseenMedal ? `<span class="q-seg-dot" aria-hidden="true"></span>` : ""}
-        </button>
+    openModal("КВЕСТЫ ДНЯ", `${sum.doneCount} / 3 выполнено`, false);
+    const modalSndBtn = document.getElementById("btnModalSound");
+    if (modalSndBtn) modalSndBtn.classList.add("hidden");
+    const pane = setModalScene(`
+      <div style="display:flex;justify-content:space-between;align-items:center;font-family:var(--mono);font-size:11px;color:var(--text-3);">
+        <span>Сброс в 00:00</span>
+        <strong id="dqSheetTimer">${formatMidnightCountdown()}</strong>
       </div>
-      ${questsSubTab === "medals" ? medalsPaneHtml : questsPaneHtml}
-    `;
+      <div style="display:flex;flex-direction:column;gap:9px;">
+        ${sum.items.map((q) => {
+          const pct = Math.min(100, Math.round((q.cur / Math.max(1, q.target)) * 100));
+          return `
+            <div class="dq-sheet-item ${q.done ? "done" : ""}">
+              <div class="dq-sheet-top">
+                <span class="dq-sheet-title">${q.done ? "✓ " : ""}${escapeHtml(q.title)}</span>
+                <span class="dq-sheet-val">${q.cur}/${q.target}</span>
+              </div>
+              <div class="dq-sheet-track"><div class="dq-sheet-fill" style="width:${pct}%;"></div></div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+      <div class="card" style="padding:12px 14px;">
+        <div style="font-size:13px;color:var(--text-2);line-height:1.42;">
+          ${sum.chestClaimed
+            ? "Сундук дня уже открыт сегодня. Новые задания появятся после полуночи."
+            : (getOwnedArtCount() < (DATA.artGallery || []).length
+                ? "Награда за 3/3: новая картина в коллекцию + 15–25 ✦."
+                : "Коллекция 42/42 собрана — награда за 3/3: 15–25 ✦ и бонус +40 ✦.")}
+        </div>
+      </div>
+      ${sum.chestReady
+        ? `<button type="button" class="btn-primary" id="btnSheetOpenDailyChest">Открыть Сундук дня</button>`
+        : `<button type="button" class="btn-secondary" id="btnSheetCloseDq">Закрыть</button>`}
+    `, false);
+    const tIv = regInterval(() => {
+      if (document.hidden) return;
+      const el = pane.querySelector("#dqSheetTimer");
+      if (!el || !el.isConnected) { cancelRegInterval(tIv); return; }
+      el.textContent = formatMidnightCountdown();
+    }, 30000);
+    const openBtn = pane.querySelector("#btnSheetOpenDailyChest");
+    if (openBtn) {
+      openBtn.onclick = () => {
+        sfx("tap");
+        haptic("medium");
+        launchChestModal("daily", null);
+      };
+    }
+    const closeBtn = pane.querySelector("#btnSheetCloseDq");
+    if (closeBtn) closeBtn.onclick = () => { sfx("tap"); closeModal(); };
   }
-
-  // --- Market Showcase & Modals (extracted to docs/market.js) ---
-  const marketApi = window.Cortex.market.create({
-    DATA,
-    getState: () => state,
-    getHighlightArtId: () => highlightArtId,
-    setHighlightArtId: (v) => { highlightArtId = v; },
-    getMarketSubTab: () => marketSubTab,
-    setMarketSubTab: (v) => { marketSubTab = v; },
-    setProfileSubTab: (v) => { profileSubTab = v; },
-    normalizeMarketState,
-    seededRand,
-    rollArtByWeights,
-    getArtRarityMeta,
-    getArtQty,
-    hasArt,
-    addArtToInv,
-    artThumbUrl,
-    bindArtImageLoaders,
-    hasMarketBadgeAlert,
-    saveState,
-    openModal,
-    closeModal,
-    setModalScene,
-    sfx,
-    haptic,
-    showToast
-  });
-  const syncMarketShowcaseChanged = marketApi.syncMarketShowcaseChanged;
-  const syncMarketShowcase = marketApi.syncMarketShowcase;
-  const formatMarketSlotCountdown = marketApi.formatMarketSlotCountdown;
-  const formatLotCountdown = marketApi.formatLotCountdown;
-  const renderMarketPaneHtml = marketApi.renderMarketPaneHtml;
-  const openMarketBuyModal = marketApi.openMarketBuyModal;
-  const openMarketSellModal = marketApi.openMarketSellModal;
-  const getRenderedShowcase = marketApi.getRenderedShowcase;
 
   function renderProfileTab() {
     const gallery = DATA.artGallery || [];
     const unlockedCount = getOwnedArtCount();
     const ov = getOverallLevelInfo();
     const user = getTelegramUserProfile();
-    const activeFrameId = getActiveAvatarFrameId(ov.level);
     const bannerArt = state.equippedBanner && hasArt(state.equippedBanner)
       ? gallery.find((a) => a.id === state.equippedBanner)
       : null;
-    const medalsCount = (state.medals || []).length;
-    const marketAlert = hasMarketBadgeAlert();
+    const duelWins = Math.max(0, Number(state.duelWins) || 0);
 
-    const rarityRank = (art) => getArtRarityMeta(art).order;
-    const unlockedList = gallery
-      .filter((art) => hasArt(art.id))
-      .sort((a, b) => rarityRank(b) - rarityRank(a));
-    const lockedList = gallery
-      .filter((art) => !hasArt(art.id))
-      .sort((a, b) => rarityRank(b) - rarityRank(a));
+    const unlockedList = gallery.filter((art) => hasArt(art.id));
+    const lockedList = gallery.filter((art) => !hasArt(art.id));
     const lockedAllCount = lockedList.length;
     const targetLocked = unlockedCount % 2 === 0 ? 4 : 3;
     const visibleGallery = galleryExpanded
@@ -2824,7 +2578,7 @@
           <span class="section-meta">${unlockedCount} / ${gallery.length}</span>
         </div>
         ${galleryHelpOpen ? `
-          <p class="gallery-help-note">Картины бывают 4 редкостей (Обычная, Редкая, Эпическая, Шедевр). Выпадают в сундуках, Музейном паке и продаются на Рынке. Дубликаты ×2+ можно выгодно продать.</p>
+          <p class="gallery-help-note">42 картины без дубликатов. Источники: 8 сундуков глав, Сундук дня (3/3 квеста), сундуки Арены и каждые 3 победы в Дуэлях. При 42/42 выдаётся +40 ✦.</p>
         ` : ""}
         <div class="gallery-grid">
           ${visibleGallery.map((art) => {
@@ -2844,7 +2598,6 @@
               <button type="button" class="art-tile art-img-wrap is-loading ${isEquipped ? "equipped" : ""}" data-art="${art.id}">
                 <img class="art-fade-img" src="${artThumbUrl(art)}" data-fallback-src="${art.img}" alt="${escapeHtml(art.title)}" loading="lazy" decoding="async" />
                 ${isEquipped ? `<span class="art-equipped-badge">БАННЕР</span>` : ""}
-                ${qty > 1 ? `<span class="art-qty-badge">×${qty}</span>` : ""}
                 <span class="art-tile-cap">${escapeHtml(art.title)}</span>
               </button>
             `;
@@ -2882,24 +2635,15 @@
 
         <div class="profile-id-panel">
           <div class="profile-id-top">
-            <button type="button" class="profile-avatar-v2 profile-avatar-btn ${activeFrameId}" id="btnAvatarFrame" aria-label="Сменить рамку профиля" title="Рамки профиля">
+            <div class="profile-avatar-v2 profile-avatar-static">
               ${user.photoUrl
                 ? `<img class="profile-avatar-img" src="${escapeHtml(user.photoUrl)}" alt="${escapeHtml(user.name)}" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='grid';" /><span class="profile-avatar-fallback" style="display:none;">${escapeHtml(user.initial)}</span>`
                 : `<span class="profile-avatar-fallback">${escapeHtml(user.initial)}</span>`}
-              ${renderAvatarFrameAccentHtml(activeFrameId)}
-              <span class="profile-avatar-hint" aria-hidden="true">
-                <svg viewBox="0 0 16 16" width="9" height="9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3"/></svg>
-              </span>
-            </button>
+            </div>
             <div class="profile-id-info">
               <div class="profile-name-row">
                 <span class="profile-name-v2">${escapeHtml(user.name)}</span>
                 <span class="profile-lvl-pill">УР. ${ov.level}</span>
-                ${medalsCount > 0 ? `
-                  <button type="button" class="profile-medal-chip" id="btnProfileMedals" aria-label="Открыть медали">
-                    <span class="pmc-dot" aria-hidden="true"></span>${medalsCount}
-                  </button>
-                ` : ""}
               </div>
               <div class="profile-sub-banner ${bannerArt ? "" : "is-muted"}">${bannerArt ? escapeHtml(bannerArt.title) : "Баннер не выбран"}</div>
             </div>
@@ -2921,22 +2665,15 @@
               <span class="pss-lbl">Идеально 👑</span>
             </div>
             <div class="pss-sep" aria-hidden="true"></div>
-            <button type="button" class="pss-cell pss-btn" id="btnProfileMedalsStrip">
-              <span class="pss-val" style="color:var(--gold);">${medalsCount}</span>
-              <span class="pss-lbl">Медалей</span>
-            </button>
+            <div class="pss-cell">
+              <span class="pss-val" style="color:var(--gold);">${duelWins}</span>
+              <span class="pss-lbl">Побед</span>
+            </div>
           </div>
         </div>
       </section>
 
-      <div class="q-seg-switch" role="tablist" aria-label="Раздел профиля">
-        <button type="button" class="q-seg-btn ${profileSubTab === "collection" ? "active" : ""}" data-psub="collection" role="tab" aria-selected="${profileSubTab === "collection"}">Коллекция</button>
-        <button type="button" class="q-seg-btn ${profileSubTab === "market" ? "active" : ""}" data-psub="market" role="tab" aria-selected="${profileSubTab === "market"}">
-          Рынок${marketAlert ? `<span class="q-seg-dot" aria-hidden="true"></span>` : ""}
-        </button>
-      </div>
-
-      ${profileSubTab === "market" ? renderMarketPaneHtml() : collectionPaneHtml}
+      ${collectionPaneHtml}
     `;
   }
 
@@ -3017,7 +2754,7 @@
           <span class="section-meta">✦ ${state.sparks} · ❄ ${state.freezes}/2</span>
         </div>
         <p style="font-size:12.5px;color:var(--text-2);margin:0 0 10px;line-height:1.42;">
-          Заморозка спасает серию при пропуске дня. А ещё за Искры можно расширить слоты программ или досрочно открыть любую картину в «Профиле».
+          Заморозка спасает серию при пропуске дня, а дополнительные слоты расширяют «Мои программы» в «Полигоне».
         </p>
         <div style="display:flex;flex-direction:column;gap:8px;">
           <button class="btn-secondary" id="btnBuyFreeze" type="button" ${canBuyFreeze ? "" : "disabled"}>
@@ -3093,28 +2830,6 @@
     const main = document.getElementById("mainContent");
     if (!main) return;
     _mainDelegationBound = true;
-
-    const startContract = (targetDays, stake, reward) => {
-      if (state.streakContract && state.streakContract.status === "active") return;
-      if (state.sparks < stake) return;
-      const today = todayKey();
-      const alreadyDoneToday = state.lastDailyDate === today;
-      state.sparks -= stake;
-      state.streakContract = {
-        targetDays,
-        stake,
-        reward,
-        startedDate: today,
-        progressDays: alreadyDoneToday ? 1 : 0,
-        lastCountedDate: alreadyDoneToday ? today : "",
-        status: "active"
-      };
-      saveState();
-      sfx("win");
-      haptic("success");
-      showToast(`Пари на ${targetDays} дн. запущено!`);
-      render();
-    };
 
     const addProgHandler = () => {
       sfx("tap");
@@ -3201,41 +2916,43 @@
       const editProgBtn = target.closest("[data-edit-prog]");
       if (editProgBtn) { sfx("tap"); haptic("light"); openProgramBuilder(editProgBtn.getAttribute("data-edit-prog")); return; }
 
-      if (target.closest("#btnDailyChest")) {
-        ensureDailyQuest();
-        if (!getDailyQuestsSummary().chestReady) return;
+      if (target.closest("#btnOpenDailyQuests")) {
+        sfx("tap");
+        haptic("light");
+        openDailyQuestsSheet();
+        return;
+      }
+
+      if (target.closest("#btnArenaChest")) {
+        if ((state.arenaStep || 0) < 3) return;
         sfx("tap");
         haptic("medium");
-        launchChestModal("daily", null);
+        launchChestModal("arena", Math.max(1, Number(state.arenaLevel) || 1));
         return;
       }
 
-      const qsubBtn = target.closest("[data-qsub]");
-      if (qsubBtn) {
-        const sub = qsubBtn.getAttribute("data-qsub");
-        if (!sub || sub === questsSubTab) return;
-        questsSubTab = sub;
-        if (sub === "medals" && state.unseenMedal) {
-          state.unseenMedal = "";
-          saveState();
-        }
+      if (target.closest("#btnArenaPlay")) {
+        const al = Math.max(1, Number(state.arenaLevel) || 1);
+        const as = Math.max(0, Math.min(2, Number(state.arenaStep) || 0));
         sfx("tap");
-        haptic("light");
-        render();
-        return;
-      }
-
-      if (target.closest("#btnProfileMedals, #btnProfileMedalsStrip")) {
-        sfx("tap");
-        haptic("light");
-        currentTab = "quests";
-        questsSubTab = "medals";
-        if (state.unseenMedal) {
-          state.unseenMedal = "";
-          saveState();
-        }
-        shouldScrollActive = false;
-        render();
+        haptic("medium");
+        const runArenaSet = () => {
+          const rounds = buildLessonRounds(8 + al, `arena-${al}-${as}`);
+          runMixedSession(`АРЕНА · УР. ${al}`, `Сет ${as + 1} из 3`, rounds, (stats) => {
+            if (stats.accPct < 60) {
+              return {
+                passed: false,
+                failTag: "НУЖНО ДОЖАТЬ",
+                failSub: "Для зачёта сета Арены нужно минимум 60% верных ответов.",
+                retryFn: runArenaSet
+              };
+            }
+            state.arenaStep = Math.min(3, (Number(state.arenaStep) || 0) + 1);
+            saveState();
+            return { passed: true };
+          });
+        };
+        runArenaSet();
         return;
       }
 
@@ -3350,29 +3067,7 @@
         render();
         return;
       }
-      if (target.closest("#btnStartContract7")) { startContract(7, 30, 90); return; }
-      if (target.closest("#btnStartContract14")) { startContract(14, 50, 180); return; }
-      if (target.closest("#btnContractClaim")) {
-        if (!state.streakContract || state.streakContract.status !== "completed") return;
-        const won = state.streakContract.reward;
-        state.sparks = (state.sparks || 0) + won;
-        state.streakContract = null;
-        saveState();
-        sfx("win");
-        launchConfetti();
-        haptic("success");
-        showToast(`Пари выполнено! +${won} ✦`);
-        render();
-        return;
-      }
-      if (target.closest("#btnContractDismiss")) {
-        state.streakContract = null;
-        saveState();
-        sfx("tap");
-        haptic("light");
-        render();
-        return;
-      }
+
 
       const artTile = target.closest("[data-art]");
       if (artTile) {
@@ -3396,135 +3091,6 @@
         if (art) { sfx("tap"); haptic("light"); openLockedArtUnlockModal(art); }
         return;
       }
-      if (target.closest("#btnAvatarFrame")) { sfx("tap"); haptic("light"); openAvatarFramesModal(); return; }
-
-      const psubBtn = target.closest("[data-psub]");
-      if (psubBtn) {
-        const sub = psubBtn.getAttribute("data-psub");
-        if (sub === "collection" || sub === "market") {
-          sfx("tap");
-          haptic("light");
-          profileSubTab = sub;
-          if (sub === "market") {
-            highlightArtId = "";
-            syncMarketLots();
-            syncMarketShowcase();
-          }
-          render();
-        }
-        return;
-      }
-
-      const msubBtn = target.closest("[data-msub]");
-      if (msubBtn) {
-        const sub = msubBtn.getAttribute("data-msub");
-        if (sub === "showcase" || sub === "lots" || sub === "sell") {
-          sfx("tap");
-          haptic("light");
-          marketSubTab = sub;
-          highlightArtId = "";
-          syncMarketLots();
-          if (sub === "showcase") syncMarketShowcase();
-          render();
-        }
-        return;
-      }
-
-      if (target.closest("#btnBuyMuseumPack")) {
-        if ((state.sparks || 0) < MUSEUM_PACK_COST) {
-          showToast(`Не хватает ${MUSEUM_PACK_COST - (state.sparks || 0)} ✦`);
-          return;
-        }
-        sfx("tap");
-        haptic("medium");
-        launchChestModal("pack", 0);
-        return;
-      }
-
-      if (target.closest("#btnMarketRefresh")) {
-        const mk = syncMarketShowcase();
-        const today = todayKey();
-        if (mk.lastFreeRefresh === today) {
-          showToast("Бесплатное обновление уже использовано сегодня");
-          return;
-        }
-        mk.lastFreeRefresh = today;
-        mk.showcaseSeed = ((mk.showcaseSeed * 1664525) + 1013904223 + (Date.now() & 0xffff)) >>> 0 || 7;
-        mk.showcaseBought = [];
-        highlightArtId = "";
-        saveState();
-        sfx("tap");
-        haptic("light");
-        showToast("Витрина обновлена!");
-        render();
-        return;
-      }
-
-      const buyCard = target.closest("[data-buy-slot]");
-      if (buyCard) {
-        const slotIdx = Number(buyCard.getAttribute("data-buy-slot"));
-        const mk = syncMarketShowcase();
-        const rs = getRenderedShowcase();
-        if (!rs || rs.slot !== mk.showcaseSlot || rs.seed !== mk.showcaseSeed) {
-          showToast("Витрина обновилась — смотри новые лоты");
-          render();
-          return;
-        }
-        const item = rs.items.find((x) => x.slotIdx === slotIdx);
-        if (item && !item.bought && !mk.showcaseBought.includes(slotIdx)) {
-          sfx("tap");
-          haptic("light");
-          openMarketBuyModal(item);
-        }
-        return;
-      }
-
-      const sellCard = target.closest("[data-sell-art]");
-      if (sellCard) {
-        const artId = sellCard.getAttribute("data-sell-art");
-        const art = (DATA.artGallery || []).find((a) => a.id === artId);
-        if (art && hasArt(art.id)) {
-          sfx("tap");
-          haptic("light");
-          openMarketSellModal(art);
-        }
-        return;
-      }
-
-      const claimBtn = target.closest("[data-claim-lot]");
-      if (claimBtn) {
-        const lotId = claimBtn.getAttribute("data-claim-lot");
-        const lots = (state.market && state.market.lots) || [];
-        const idx = lots.findIndex((l) => l.id === lotId && l.status === "sold");
-        if (idx < 0) return;
-        const lot = lots[idx];
-        state.sparks = (state.sparks || 0) + lot.payout;
-        lots.splice(idx, 1);
-        saveState();
-        sfx("win");
-        haptic("success");
-        showToast(`Получено +${lot.payout} ✦`);
-        render();
-        return;
-      }
-
-      const returnBtn = target.closest("[data-return-lot]");
-      if (returnBtn) {
-        const lotId = returnBtn.getAttribute("data-return-lot");
-        const lots = (state.market && state.market.lots) || [];
-        const idx = lots.findIndex((l) => l.id === lotId && l.status === "expired");
-        if (idx < 0) return;
-        const lot = lots[idx];
-        addArtToInv(lot.artId, 1);
-        lots.splice(idx, 1);
-        saveState();
-        sfx("tap");
-        haptic("light");
-        showToast("Картина возвращена в коллекцию");
-        render();
-        return;
-      }
-
       if (target.closest("#btnSelectBanner")) { sfx("tap"); haptic("light"); openBannerPickerModal(); return; }
       if (target.closest("#btnProfileSettings")) { sfx("tap"); haptic("light"); openSettingsModal(); return; }
       if (target.closest("#btnToggleGallery")) {
@@ -5545,26 +5111,27 @@
   function launchChestModal(mode, chNum) {
     ensureDailyQuest();
     const isDaily = mode === "daily";
-    const isPack = mode === "pack";
-    const chestKey = `ch${chNum}`;
-    const alreadyDone = isPack
-      ? false
-      : (isDaily ? state.dailyQuests.chestClaimed : state.campaign.claimedChests.includes(chestKey));
+    const isArena = mode === "arena";
+    const isDuel = mode === "duel";
+    const chestKey = isArena ? `arena-${chNum}` : (isDuel ? `duel-${chNum}` : `ch${chNum}`);
+    const alreadyDone = isDaily
+      ? state.dailyQuests.chestClaimed
+      : (isArena ? (Number(state.arenaStep) || 0) < 3 : state.campaign.claimedChests.includes(chestKey));
     if (isDaily && !alreadyDone && getDailyQuestsSummary().doneCount < 3) {
       showToast("Выполни все 3 квеста дня, чтобы открыть сундук");
       return;
     }
-    const title = isPack
-      ? "Музейный пак"
-      : (isDaily ? "Сундук дня" : (chNum <= 8 ? `Сундук Главы ${chNum}` : `Сундук Арены #${chNum - 8}`));
-    openModal(isPack ? "МУЗЕЙНЫЙ ПАК" : "НАГРАДА", title, false);
+    const title = isDaily
+      ? "Сундук дня"
+      : (isArena ? `Сундук Арены · Ур. ${chNum}` : (isDuel ? "Награда за 3 победы" : `Сундук Главы ${chNum}`));
+    openModal("НАГРАДА", title, false);
 
     if (alreadyDone) {
       const pane = setModalScene(`
         <div class="hero-card">
           <div class="hero-tag">СУНДУК УЖЕ ОТКРЫТ</div>
           <h3 class="hero-title">Награда уже в коллекции</h3>
-          <p class="hero-lead">Все открытые картины можно посмотреть в разделе «Профиль → Коллекция».</p>
+          <p class="hero-lead">Все открытые картины можно посмотреть в разделе «Профиль».</p>
         </div>
         <button class="btn-primary" id="chestBack" type="button">Понятно</button>
       `, false);
@@ -5572,26 +5139,20 @@
       return;
     }
 
-    // Roll reward immediately when closed chest opens so exact art is preloaded
-    const poolName = isPack ? "pack" : (!isDaily && chNum > 8 ? "arena" : "chapter");
-    const rolledArt = rollArtByWeights(poolName);
-    const rolledMeta = getArtRarityMeta(rolledArt);
-    const rarityGlowCls = rolledMeta.key === "masterpiece"
-      ? "rarity-masterpiece"
-      : (rolledMeta.key === "epic" ? "rarity-epic" : "");
+    const rolledArt = rollNextLockedArt();
+    const allCollected = !rolledArt;
     if (rolledArt) preloadArtImage(rolledArt.img);
 
-    const chestDesc = isPack
-      ? "Внутри: 1 случайная картина (Редкая 43% · Эпик 24% · Шедевр 8%)"
-      : (isDaily
-          ? "Внутри: 15–25 ✦ и случайная картина в коллекцию"
-          : (chNum > 8
-              ? "Внутри: 25–35 ✦ и повышенный шанс редкой картины"
-              : "Внутри: 25–35 ✦ и случайная картина в коллекцию"));
+    const chestDesc = allCollected
+      ? (isDaily ? "Вся коллекция 42/42 открыта · 15–25 ✦ и бонус +40 ✦" : "Вся коллекция 42/42 открыта · +40 ✦ вместо картины")
+      : (isDaily ? "Внутри: 15–25 ✦ и новая картина в коллекцию" : (isDuel ? "Внутри: новая картина в коллекцию" : "Внутри: 25–35 ✦ и новая картина в коллекцию"));
+    const kickerLabel = isDaily
+      ? "КВЕСТЫ ДНЯ · 3 / 3"
+      : (isArena ? `АРЕНА · УР. ${chNum}` : (isDuel ? "ДУЭЛЬ · 3 ПОБЕДЫ" : `ГЛАВА ${chNum} ПРОЙДЕНА`));
 
     const stagePane = setModalScene(`
       <div class="chest-stage">
-        <div class="hero-tag">${isPack ? "МУЗЕЙНЫЙ ПАК · ОТКРЫТИЕ" : (isDaily ? "КВЕСТЫ ДНЯ · 3 / 3" : `ГЛАВА ${chNum} ПРОЙДЕНА`)}</div>
+        <div class="hero-tag">${kickerLabel}</div>
         <div class="chest-rig-wrap" id="chestRigWrap">
           <div class="sunbeams"></div>
           <div class="chest-shockwave" aria-hidden="true"></div>
@@ -5600,7 +5161,7 @@
             ${chestSvgHtml()}
           </button>
         </div>
-        <p class="chest-tap-hint" id="chestTapHint">${isPack ? "Нажми, чтобы вскрыть пак" : "Нажми на сундук"}</p>
+        <p class="chest-tap-hint" id="chestTapHint">Нажми на сундук</p>
         <p style="font-size:12.5px;color:var(--text-2);margin:0;">${chestDesc}</p>
       </div>
     `, false);
@@ -5608,23 +5169,15 @@
     let opening = false;
     stagePane.querySelector("#btnOpenChest").onclick = () => {
       if (opening) return;
-      if (isPack && (state.sparks || 0) < MUSEUM_PACK_COST) {
-        showToast(`Не хватает ${MUSEUM_PACK_COST - (state.sparks || 0)} ✦`);
-        closeModal();
-        return;
-      }
       opening = true;
 
-      // Commit reward atomically on lid tap so closing mid-animation never loses Sparks or painting
       const gallery = DATA.artGallery || [];
       const hadAnyBefore = getOwnedArtCount() > 0;
-      const sparksWon = isPack
-        ? 0
-        : (isDaily ? (15 + Math.floor(Math.random() * 11)) : (25 + Math.floor(Math.random() * 11)));
-      if (isPack) state.sparks -= MUSEUM_PACK_COST;
-      const prevQty = rolledArt ? getArtQty(rolledArt.id) : 0;
-      const newQty = rolledArt ? addArtToInv(rolledArt.id, 1) : 0;
-      const isDuplicate = prevQty >= 1;
+      const baseSparks = isDuel ? 0 : (isDaily ? (15 + Math.floor(Math.random() * 11)) : (25 + Math.floor(Math.random() * 11)));
+      const collectionBonus = allCollected ? 40 : 0;
+      const sparksWon = baseSparks + collectionBonus;
+
+      if (rolledArt) addArtToInv(rolledArt.id, 1);
       if (sparksWon > 0) state.sparks = (state.sparks || 0) + sparksWon;
       if (rolledArt && !state.equippedBanner && !hadAnyBefore) {
         state.equippedBanner = rolledArt.id;
@@ -5633,7 +5186,10 @@
         ensureDailyQuest();
         state.dailyQuests.chestClaimed = true;
         syncLegacyDailyQuestAlias();
-      } else if (!isPack && !state.campaign.claimedChests.includes(chestKey)) {
+      } else if (isArena) {
+        state.arenaLevel = Math.max(1, Number(state.arenaLevel) || 1) + 1;
+        state.arenaStep = 0;
+      } else if (!state.campaign.claimedChests.includes(chestKey)) {
         state.campaign.claimedChests.push(chestKey);
       }
       saveState();
@@ -5643,10 +5199,7 @@
       const rig = stagePane.querySelector("#chestRigWrap");
       const hint = stagePane.querySelector("#chestTapHint");
       if (hint) hint.textContent = "Открываем...";
-      if (rig) {
-        rig.classList.add("is-charging");
-        if (rarityGlowCls) rig.classList.add(rarityGlowCls);
-      }
+      if (rig) rig.classList.add("is-charging");
       btn.classList.add("opening");
       sfx("tap");
       haptic("medium");
@@ -5658,7 +5211,6 @@
         if (rig) {
           rig.classList.remove("is-charging");
           rig.classList.add("is-burst");
-          if (rarityGlowCls) rig.classList.add(rarityGlowCls);
         }
         btn.classList.remove("opening");
         btn.classList.add("opened");
@@ -5669,23 +5221,15 @@
         regTimeout(() => haptic("light"), 120);
 
         regTimeout(() => {
-          const statusLine = isDuplicate
-            ? `Дубликат · теперь ×${newQty} (можно продать на Рынке)`
-            : "Новая в коллекции!";
-
           const rev = setModalScene(`
             <div class="reward-reveal">
               ${sparksWon > 0 ? `
                 <div class="hero-card" style="border-color:rgba(216,169,75,0.34);box-shadow:0 0 22px rgba(216,169,75,0.14), 0 5px 0 #08090C;">
-                  <div class="hero-tag" style="color:var(--gold);">НАГРАДА ПОЛУЧЕНА</div>
-                  <div class="big-num" style="color:var(--gold);">+<span id="chestSparksAnim">${reducedMotion() ? sparksWon : 0}</span> ✦ ${pluralSparks(sparksWon)}</div>
+                  <div class="hero-tag" style="color:var(--gold);">${allCollected ? "КОЛЛЕКЦИЯ 42/42 ОТКРЫТА" : "НАГРАДА ПОЛУЧЕНА"}</div>
+                  <div class="big-num" style="color:var(--gold);">+<span id="chestSparksAnim">${sparksWon}</span> ✦ ${pluralSparks(sparksWon)}</div>
+                  ${allCollected ? `<p class="hero-lead" style="margin-top:6px;">Вся коллекция ${gallery.length}/${gallery.length} открыта · бонус +40 ✦</p>` : ""}
                 </div>
-              ` : `
-                <div class="hero-card" style="border-color:rgba(255,255,255,0.14);padding:12px 14px;">
-                  <div class="hero-tag" style="color:var(--text-2);">МУЗЕЙНЫЙ ПАК</div>
-                  <div style="font-size:15px;font-weight:800;color:#fff;margin-top:2px;">${statusLine}</div>
-                </div>
-              `}
+              ` : ""}
               ${rolledArt ? `
                 <div class="card art-reveal-card" id="chestArtPreview" style="padding:0;overflow:hidden;cursor:pointer;border:1px solid rgba(255,255,255,0.14);">
                   <div class="chapter-media art-img-wrap is-loading" style="position:relative;">
@@ -5694,10 +5238,7 @@
                     <span class="art-flip-chip">↻ 3D</span>
                   </div>
                   <div style="padding:13px 14px;">
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-                      <span class="metal-plaque" style="--mc:${rolledMeta.color};"><span class="metal-dot" aria-hidden="true"></span>${rolledMeta.label}</span>
-                      <span style="font-family:var(--mono);font-size:10px;color:${isDuplicate ? "var(--text-2)" : "var(--ok)"};text-transform:uppercase;font-weight:700;">${statusLine}</span>
-                    </div>
+                    <div style="font-family:var(--mono);font-size:10px;color:var(--ok);text-transform:uppercase;font-weight:700;margin-bottom:4px;">Новая в коллекции!</div>
                     <h3 style="font-size:16.5px;font-weight:800;margin:4px 0 2px;">${escapeHtml(rolledArt.title)}</h3>
                     <div style="font-size:12px;color:var(--text-2);margin-bottom:8px;">${escapeHtml(rolledArt.author)} · ${getOwnedArtCount()} / ${gallery.length} в коллекции</div>
                     <p style="font-size:13px;color:var(--text);line-height:1.45;margin:0 0 11px;">${escapeHtml(rolledArt.insight)}</p>
@@ -5705,7 +5246,7 @@
                   </div>
                 </div>
               ` : ""}
-              <button class="btn-primary ok-btn" id="btnChestCollect" type="button">${isDuplicate ? "Отлично" : "Забрать в коллекцию"}</button>
+              <button class="btn-primary ok-btn" id="btnChestCollect" type="button">${allCollected ? "Отлично" : "Забрать в коллекцию"}</button>
             </div>
           `, true);
           const openChestArt = () => {
@@ -5717,19 +5258,6 @@
           };
           const previewEl = rev.querySelector("#chestArtPreview");
           bindArtImageLoaders(rev);
-          const sparksCounterEl = rev.querySelector("#chestSparksAnim");
-          if (sparksCounterEl && !reducedMotion()) {
-            const cStart = performance.now();
-            const cDur = 520;
-            const tickSparks = (now) => {
-              if (!sparksCounterEl.isConnected) return;
-              const p = Math.min(1, (now - cStart) / cDur);
-              const eased = 1 - Math.pow(1 - p, 3);
-              sparksCounterEl.textContent = String(Math.round(sparksWon * eased));
-              if (p < 1) requestAnimationFrame(tickSparks);
-            };
-            requestAnimationFrame(tickSparks);
-          }
           const inspectBtn = rev.querySelector("#btnChestInspect3d");
           if (previewEl) {
             previewEl.onclick = (e) => {
@@ -5758,7 +5286,7 @@
         <div class="card">
           <div class="section-title" style="margin-bottom:6px;">Коллекция пока закрыта</div>
           <p style="font-size:13.5px;color:var(--text-2);line-height:1.5;margin:0;">
-            Пройди любую главу на «Трассе», открой сундук или купи картину на Рынке — открытые полотна появятся здесь.
+            Пройди любую главу на «Трассе», закрой квесты дня или забери сундук Арены — открытые полотна появятся здесь.
           </p>
         </div>
       `, false);
@@ -5808,92 +5336,29 @@
     }
   }
 
-  function openAvatarFramesModal() {
-    const ov = getOverallLevelInfo();
-    const user = getTelegramUserProfile();
-    const activeFrame = getActiveAvatarFrameId(ov.level);
-    openModal("ПРОФИЛЬ", "Рамки профиля", false);
-    const modalSndBtn = document.getElementById("btnModalSound");
-    if (modalSndBtn) modalSndBtn.classList.add("hidden");
-
-    const draw = () => {
-      const curActive = getActiveAvatarFrameId(ov.level);
-      const pane = setModalScene(`
-        <div class="frames-grid">
-          ${AVATAR_FRAMES.map((f) => {
-            const unlocked = ov.level >= f.minLevel;
-            const equipped = curActive === f.id;
-            const statusText = equipped
-              ? "Надета ✓"
-              : (unlocked ? "Надеть" : `С уровня ${f.minLevel}`);
-            return `
-              <button type="button" class="frame-opt ${equipped ? "is-equipped" : ""} ${unlocked ? "" : "is-locked"}" data-pick-frame="${f.id}" ${unlocked ? "" : "disabled"}>
-                <span class="profile-avatar-v2 frame-preview ${f.id}">
-                  ${user.photoUrl
-                    ? `<img class="profile-avatar-img" src="${escapeHtml(user.photoUrl)}" alt="${escapeHtml(user.name)}" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='grid';" /><span class="profile-avatar-fallback" style="display:none;">${escapeHtml(user.initial)}</span>`
-                    : `<span class="profile-avatar-fallback">${escapeHtml(user.initial)}</span>`}
-                  ${renderAvatarFrameAccentHtml(f.id)}
-                </span>
-                <span class="frame-opt-name">${f.label}</span>
-                <span class="frame-opt-status ${equipped ? "ok" : ""}">${statusText}</span>
-              </button>
-            `;
-          }).join("")}
-        </div>
-        <button class="btn-secondary" id="btnFramesClose" type="button">Закрыть</button>
-      `, false);
-      pane.querySelectorAll("[data-pick-frame]").forEach((btn) => {
-        btn.onclick = () => {
-          const fid = btn.getAttribute("data-pick-frame");
-          const meta = AVATAR_FRAMES.find((x) => x.id === fid);
-          if (!meta || ov.level < meta.minLevel) return;
-          state.avatarFrame = fid;
-          saveState();
-          sfx("win");
-          haptic("success");
-          showToast(`Рамка «${meta.label}» надета`);
-          draw();
-        };
-      });
-      pane.querySelector("#btnFramesClose").onclick = () => { sfx("tap"); closeModal(); };
-    };
-    draw();
-  }
-
   function openLockedArtUnlockModal(art) {
-    const rm = getArtRarityMeta(art);
     openModal("ЗАКРЫТАЯ КАРТИНА", art.title, false);
     const pane = setModalScene(`
       <div class="card" style="text-align:center;">
         <div style="width:52px;height:52px;margin:4px auto 10px;border-radius:14px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.03);display:grid;place-items:center;color:var(--text-2);">
           ${nodeIconSvg("lock")}
         </div>
-        <div style="margin-bottom:8px;">
-          <span class="metal-plaque" style="--mc:${rm.color};"><span class="metal-dot" aria-hidden="true"></span>${rm.label}</span>
-        </div>
         <h3 style="margin:0 0 6px;font-size:17px;">${escapeHtml(art.title)}</h3>
         <div style="font-family:var(--mono);font-size:11.5px;color:var(--text-2);margin-bottom:10px;">${escapeHtml(art.author)}</div>
-        <p style="font-size:13px;color:var(--text-2);line-height:1.45;margin:0;">
-          Выпадает в сундуках, Музейном паке или появляется на Рынке.
+        <p style="font-size:13px;color:var(--text-2);line-height:1.5;margin:0;text-align:left;">
+          Открывается без дубликатов из 4 источников:<br/>
+          • 8 сундуков глав на «Трассе»<br/>
+          • Сундук дня (за 3/3 квеста)<br/>
+          • Сундуки Арены после Главы 8<br/>
+          • Каждые 3 победы в Дуэлях
         </p>
       </div>
-      <button class="btn-primary" id="btnFindOnMarket" type="button">Искать на Рынке →</button>
-      <button class="btn-secondary" id="btnCancelBuyArt" type="button">Закрыть</button>
+      <button class="btn-primary" id="btnCancelBuyArt" type="button">Понятно</button>
     `, false);
     pane.querySelector("#btnCancelBuyArt").onclick = () => { sfx("tap"); closeModal(); };
-    pane.querySelector("#btnFindOnMarket").onclick = () => {
-      sfx("tap");
-      haptic("light");
-      currentTab = "profile";
-      profileSubTab = "market";
-      marketSubTab = "showcase";
-      highlightArtId = art.id;
-      closeModal();
-    };
   }
 
   function openArtModal(art) {
-    const rm = getArtRarityMeta(art);
     openModal("КАРТИНА", art.title, false);
     const modalSndBtn = document.getElementById("btnModalSound");
     if (modalSndBtn) modalSndBtn.classList.add("hidden");
@@ -5908,7 +5373,6 @@
             <div class="art-face art-face-back">
               <div class="art-back-top">
                 <span class="art-back-kicker">НА ОБОРОТЕ</span>
-                <span class="metal-label" style="--mc:${rm.color};"><span class="metal-dot" aria-hidden="true"></span>${rm.label}</span>
               </div>
               <h3 class="art-back-title">${escapeHtml(art.title)}</h3>
               <div class="art-back-author">${escapeHtml(art.author)}</div>
@@ -6097,7 +5561,7 @@
         <p style="font-size:13.5px;color:var(--text-2);line-height:1.5;margin:0;">
           Cortex — образовательный тренажёр внимания, бытового расчёта и ясности речи. Приложение не является медицинским прибором или клиническим тестом IQ.
         </p>
-        <div id="settingsVersionTap" style="margin-top:10px;padding:4px 0;font-family:var(--mono);font-size:11px;color:var(--text-3);user-select:none;-webkit-user-select:none;">Версия: 8.1</div>
+        <div id="settingsVersionTap" style="margin-top:10px;padding:4px 0;font-family:var(--mono);font-size:11px;color:var(--text-3);user-select:none;-webkit-user-select:none;">Версия: 9.0</div>
       </div>
       <button class="btn-secondary" id="btnResetAll" type="button" style="color:var(--err);border-color:rgba(229,83,83,0.4);">
         Сбросить весь прогресс
@@ -6156,19 +5620,11 @@
         clearInterval(questCountdownInterval);
         questCountdownInterval = null;
       }
-      if (bgMarketInterval) {
-        clearInterval(bgMarketInterval);
-        bgMarketInterval = null;
-      }
       state = JSON.parse(JSON.stringify(DEFAULT_STATE));
       seenIds = [];
       galleryExpanded = false;
       galleryHelpOpen = false;
-      profileSubTab = "collection";
-      marketSubTab = "showcase";
-      highlightArtId = "";
       currentTab = "today";
-      questsSubTab = "quests";
       shouldScrollActive = false;
       try {
         localStorage.removeItem(COVERS_KEY);
@@ -6250,13 +5706,6 @@
         sfx("tap");
         haptic("light");
         currentTab = btn.getAttribute("data-tab");
-        if (currentTab === "profile") {
-          syncMarketLots();
-          syncMarketShowcase();
-        } else if (currentTab === "quests" && questsSubTab === "medals" && state.unseenMedal) {
-          state.unseenMedal = "";
-          saveState();
-        }
         shouldScrollActive = false;
         render();
       });
@@ -6309,16 +5758,6 @@
 
     const isBootCloud = hasCloudStorage();
     const streakSyncRes = syncStreakOnLoad(isBootCloud);
-    syncMarketLots(isBootCloud);
-    syncMarketShowcase(isBootCloud);
-    if (bgMarketInterval) clearInterval(bgMarketInterval);
-    bgMarketInterval = setInterval(() => {
-      if (document.hidden || (currentTab === "profile" && profileSubTab === "market")) return;
-      if (syncMarketLots() || syncMarketShowcaseChanged()) {
-        renderTopbar();
-        if (currentTab === "profile" && profileSubTab === "market") render();
-      }
-    }, 30000);
     initMainDelegation();
     render();
     if (streakSyncRes === "froze") {

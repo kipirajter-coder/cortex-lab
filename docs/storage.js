@@ -48,6 +48,10 @@
     extraProgSlots: 0,
     artInv: {},
     equippedBanner: null,
+    arenaLevel: 1,
+    arenaStep: 0,
+    duelWins: 0,
+    lastDuelToken: "",
     avatarFrame: "frame-1",
     market: {
       lots: [],
@@ -523,7 +527,6 @@
       freezes: Math.max(0, Math.min(2, Number(s.freezes) || 0)),
       extraProgSlots: Math.max(0, Math.min(3, Number(s.extraProgSlots) || 0)),
       equippedBanner: s.equippedBanner ? String(s.equippedBanner) : null,
-      avatarFrame: String(s.avatarFrame || "frame-1"),
       checkin: {
         sleepBucket: String(ch.sleepBucket || "6-7"),
         screenBucket: String(ch.screenBucket || "1-2"),

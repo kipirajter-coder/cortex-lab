@@ -707,13 +707,109 @@ html, body {
   position: relative;
   z-index: 2;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   border-top: 1px solid rgba(255, 255, 255, 0.06);
   background: rgba(14, 16, 19, 0.94);
   backdrop-filter: blur(10px);
   padding: 6px 4px calc(8px + env(safe-area-inset-bottom, 0px));
   flex-shrink: 0;
 }
+
+/* === Cortex 9.0: Daily Quests Strip + Sheet & Compact Arena Card === */
+.daily-quests-strip {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 13px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border);
+  background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface) 100%);
+  color: var(--text);
+  font-family: var(--sans);
+  cursor: pointer;
+  text-align: left;
+  box-shadow: 0 3px 0 #090A0D;
+  transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.15s ease;
+}
+.daily-quests-strip.is-ready {
+  border-color: rgba(245, 176, 65, 0.58);
+  box-shadow: 0 3px 0 #090A0D, 0 0 18px rgba(245, 176, 65, 0.16);
+}
+.daily-quests-strip.is-done {
+  border-color: rgba(54, 179, 126, 0.36);
+}
+.daily-quests-strip:active { transform: translateY(2px); }
+.dqs-left { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0; }
+.dqs-title { font-size: 13px; font-weight: 800; color: var(--text); line-height: 1.15; }
+.dqs-count { font-family: var(--mono); color: var(--gold); margin-left: 4px; font-variant-numeric: tabular-nums; }
+.daily-quests-strip.is-done .dqs-count { color: var(--ok); }
+.dqs-segs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; max-width: 150px; }
+.dqs-seg { height: 5px; border-radius: 999px; background: #262A34; overflow: hidden; }
+.dqs-seg.filled { background: var(--gold); }
+.daily-quests-strip.is-done .dqs-seg.filled { background: var(--ok); }
+.dqs-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.dqs-chest {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 15px;
+  font-weight: 800;
+}
+.daily-quests-strip.is-ready .dqs-chest {
+  border-color: var(--gold);
+  background: var(--gold-dim);
+  color: var(--gold);
+  animation: chestHintPulse 1.6s ease-in-out infinite;
+}
+.daily-quests-strip.is-done .dqs-chest {
+  border-color: rgba(54, 179, 126, 0.5);
+  background: var(--ok-dim);
+  color: var(--ok);
+}
+.dq-sheet-item {
+  padding: 12px 13px;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.dq-sheet-item.done { border-color: rgba(54, 179, 126, 0.4); }
+.dq-sheet-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.dq-sheet-title { font-size: 13.5px; font-weight: 700; color: var(--text); }
+.dq-sheet-val { font-family: var(--mono); font-size: 11.5px; font-weight: 700; color: var(--text-2); white-space: nowrap; }
+.dq-sheet-item.done .dq-sheet-val { color: var(--ok); }
+.dq-sheet-track { width: 100%; height: 6px; border-radius: 999px; background: #101218; overflow: hidden; }
+.dq-sheet-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.25s ease; }
+.dq-sheet-item.done .dq-sheet-fill { background: var(--ok); }
+.arena-endgame-card {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 15px;
+  border-radius: 16px;
+  border: 1.5px solid rgba(245, 176, 65, 0.34);
+  background: linear-gradient(160deg, #1D1A18 0%, #141720 100%);
+  box-shadow: 0 4px 0 #08090C;
+}
+.arena-endgame-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.arena-endgame-kicker { font-family: var(--mono); font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; color: var(--gold); }
+.arena-endgame-title { font-size: 18px; font-weight: 800; margin: 2px 0 3px; color: var(--text); }
+.arena-endgame-sub { font-size: 12.5px; color: var(--text-2); line-height: 1.4; }
+.arena-step-row { display: flex; align-items: center; gap: 8px; }
+.arena-step-segs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; flex: 1; }
+.arena-step-seg { height: 7px; border-radius: 999px; background: #262A34; }
+.arena-step-seg.done { background: var(--gold); }
+.arena-step-lbl { font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--text-2); white-space: nowrap; }
+.profile-avatar-static { cursor: default; border: 2px solid #3C4250; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4); }
 .nav-btn {
   display: flex;
   flex-direction: column;
