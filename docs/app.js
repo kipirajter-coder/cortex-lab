@@ -3,16 +3,61 @@
 
   const DATA = window.CORTEX_DATA;
   const GEN = window.CORTEX_GEN;
-  const STORAGE_KEY = "cortex_v3_state";
-  const CAMP_KEY = "cortex_v3_camp";
-  const LAB_KEY = "cortex_v3_lab";
-  const SEEN_KEY = "cortex_v3_seen";
-  const COVERS_KEY = "cortex_v3_prog_covers";
-  const DAILY_LESSON_GOAL = 1;
-  const SLEEP_BUCKETS = ["<6", "6-7", "7-8", "8+"];
-  const SCREEN_BUCKETS = ["<1", "1-2", "2-4", "4+", "3+"];
-  const CONTRACT_STATUS_CODES = { active: "a", completed: "c", failed: "f" };
-  const CONTRACT_CODE_TO_STATUS = { a: "active", c: "completed", f: "failed" };
+  const {
+    STORAGE_KEY,
+    CAMP_KEY,
+    LAB_KEY,
+    SEEN_KEY,
+    COVERS_KEY,
+    DAILY_LESSON_GOAL,
+    SLEEP_BUCKETS,
+    SCREEN_BUCKETS,
+    CONTRACT_STATUS_CODES,
+    CONTRACT_CODE_TO_STATUS,
+    PROGRAM_COLORS,
+    PROGRAM_BLOCKS,
+    DEFAULT_STATE,
+    MUSEUM_PACK_COST,
+    MARKET_SLOT_MS,
+    MARKET_MAX_LOTS,
+    MARKET_FEE_RATE,
+    ART_DROP_WEIGHTS,
+    AVATAR_FRAMES,
+    MONTH_ROMAN,
+    MONTH_GEN,
+    MEDAL_TARGET,
+    QUEST2_POOL,
+    QUEST3_POOL,
+    todayKey,
+    yesterdayKey,
+    daysBetween,
+    dateKeyOffset,
+    formatMidnightCountdown,
+    currentMonthKey,
+    daysLeftInMonth,
+    formatMedalMeta,
+    hashDateSeed,
+    getDailyQuestDefs,
+    makeFreshDailyQuests,
+    pluralSparks,
+    totalXp,
+    migrateOldSkillsToXp,
+    utf8ByteLen,
+    normalizeContract,
+    normalizeDailyQuests,
+    normalizeDateArray,
+    packLabPayload,
+    buildFittedLabPayload,
+    unpackLabPayload,
+    shuffleArray,
+    stripForMainStorage,
+    safeCssUrl,
+    escapeHtml,
+    pluralRu,
+    loadCustomCovers,
+    saveCustomCover,
+    removeCustomCover
+  } = window.Cortex.storage;
   const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
 
   const GOAL_OPTIONS = [
@@ -50,22 +95,6 @@
     }
   ];
 
-  const PROGRAM_COLORS = ["#EB6A42", "#E8A838", "#36B37E", "#4FA8E8", "#A678E8", "#E25B5B"];
-
-  const PROGRAM_BLOCKS = [
-    { id: "calc", label: "Расчёт и проценты", desc: "Скидки, рассрочки, ставки", track: "calc" },
-    { id: "slider", label: "Ползунок шанса", desc: "Оценка рисков на шкале", track: "calc" },
-    { id: "chart", label: "Почини график", desc: "Обрезанная ось и масштаб", track: "fact" },
-    { id: "fact", label: "Фильтр фактов", desc: "Ошибки выборки и мифы", track: "fact" },
-    { id: "truth", label: "Правда / Ловушка", desc: "Быстрая проверка тезисов", track: "fact" },
-    { id: "trim", label: "Сжатие текста", desc: "Удаление воды и штампов", track: "speech" },
-    { id: "speech", label: "Речь и споры", desc: "Смысл слов и аргументы", track: "speech" },
-    { id: "pairs", label: "Пары понятий", desc: "Связь терминов и ходов", track: "speech" },
-    { id: "matrix", label: "Матрицы 3×3", desc: "Закономерности и логика", track: "focus" },
-    { id: "odd", label: "Поиск сбоя 4×4", desc: "Найди 1 лишний элемент", track: "focus" },
-    { id: "chat", label: "Лжец в чате", desc: "Найди подвох в переписке", track: "fact" },
-    { id: "order", label: "Цепочка 1→4", desc: "Выстрой логику по шагам", track: "speech" }
-  ];
 
   function hasCloudStorage() {
     return !!(tg && tg.CloudStorage && tg.isVersionAtLeast && tg.isVersionAtLeast("6.9"));
@@ -75,112 +104,6 @@
     return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
 
-  const DEFAULT_STATE = {
-    updatedAt: 0,
-    onboarded: false,
-    activeModule: 1,
-    unlockedModule: 1,
-    skippedModules: [],
-    goal: "",
-    goalDismissed: false,
-    programs: [],
-    soundEnabled: true,
-    nbackLevel: 2,
-    streak: 0,
-    lastDailyDate: "",
-    sparks: 10,
-    freezes: 0,
-    extraProgSlots: 0,
-    artInv: {},
-    equippedBanner: null,
-    avatarFrame: "frame-1",
-    market: {
-      lots: [],
-      lastFreeRefresh: "",
-      showcaseSlot: 0,
-      showcaseSeed: 0,
-      showcaseBought: []
-    },
-    dailyQuest: {
-      date: "",
-      lessonsToday: 0,
-      chestClaimed: false
-    },
-    dailyQuests: {
-      date: "",
-      sessionsToday: 0,
-      chestClaimed: false,
-      xpToday: 0,
-      correctToday: 0,
-      perfectToday: 0,
-      polygonToday: 0,
-      metricTrainerToday: 0,
-      q1Counted: false,
-      q2Counted: false,
-      q3Counted: false
-    },
-    monthlyQuests: {
-      ym: "",
-      count: 0
-    },
-    medals: [],
-    unseenMedal: "",
-    mistakeBank: [],
-    streakContract: null,
-    weekActivity: [],
-    frozenDates: [],
-    campaign: {
-      completed: [],
-      perfect: [],
-      claimedChests: []
-    },
-    checkin: {
-      sleepBucket: "6-7",
-      screenBucket: "1-2",
-      workout: false,
-      creatine: false
-    },
-    xp: {
-      calc: 0,
-      fact: 0,
-      speech: 0,
-      focus: 0,
-      speed: 0
-    },
-    pvtHistory: [],
-    matrixAttempts: 0,
-    records: {
-      corsiDirect: 0,
-      corsiReverse: 0,
-      stroopScore: 0,
-      schulte4Ms: 0,
-      schulte5Ms: 0,
-      gorbovMs: 0,
-      survivalWave: 0
-    }
-  };
-
-  // --- Cortex 8.1: Art Rarities, Drop Tables, Inventory & Avatar Frames ---
-  const MUSEUM_PACK_COST = 70;
-  const MARKET_SLOT_MS = 2 * 60 * 60 * 1000;
-  const MARKET_MAX_LOTS = 4;
-  const MARKET_FEE_RATE = 0.10;
-
-  const ART_DROP_WEIGHTS = {
-    chapter: { common: 60, rare: 27, epic: 10.5, masterpiece: 2.5 },
-    arena:   { common: 48, rare: 32, epic: 15,   masterpiece: 5 },
-    pack:    { common: 25, rare: 43, epic: 24,   masterpiece: 8 },
-    market:  { common: 45, rare: 33, epic: 17,   masterpiece: 5 }
-  };
-
-  const AVATAR_FRAMES = [
-    { id: "frame-1",  minLevel: 1,  label: "Графит" },
-    { id: "frame-5",  minLevel: 5,  label: "Патинированная бронза" },
-    { id: "frame-10", minLevel: 10, label: "Гравюрное серебро" },
-    { id: "frame-15", minLevel: 15, label: "Музейный багет" },
-    { id: "frame-20", minLevel: 20, label: "Лавр" },
-    { id: "frame-30", minLevel: 30, label: "Обсидиан и золото" }
-  ];
 
   let localDirtyAfterBoot = false;
   let state = loadLocalState();
@@ -514,7 +437,6 @@
   let confettiRaf = null;
   let shouldScrollActive = true;
   let lastRenderedTab = "";
-  let audioCtx = null;
   let questCountdownInterval = null;
   let bgMarketInterval = null;
 
@@ -562,112 +484,6 @@
   }
 
   // --- Date Helpers ---
-  function todayKey() {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  }
-
-  function yesterdayKey() {
-    const d = new Date();
-    d.setDate(d.getDate() - 1);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  }
-
-  function daysBetween(dateStrA, dateStrB) {
-    if (!dateStrA || !dateStrB) return 999;
-    const [ay, am, ad] = dateStrA.split("-").map(Number);
-    const [by, bm, bd] = dateStrB.split("-").map(Number);
-    return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86400000);
-  }
-
-  function dateKeyOffset(offsetDays) {
-    const d = new Date();
-    d.setDate(d.getDate() + offsetDays);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  }
-
-  function formatMidnightCountdown() {
-    const now = new Date();
-    const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
-    const diffMs = Math.max(0, nextMidnight - now);
-    const totalMin = Math.floor(diffMs / 60000);
-    const hh = String(Math.floor(totalMin / 60)).padStart(2, "0");
-    const mm = String(totalMin % 60).padStart(2, "0");
-    return `${hh} ч ${mm} м`;
-  }
-
-  function currentMonthKey() {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-  }
-
-  function daysLeftInMonth() {
-    const now = new Date();
-    const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-    return Math.max(0, lastDay - now.getDate());
-  }
-
-  const MONTH_ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
-  const MONTH_GEN = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
-  const MEDAL_TARGET = 20;
-
-  function formatMedalMeta(ym) {
-    const m = /^(\d{4})-(\d{2})$/.exec(String(ym || ""));
-    if (!m) return { roman: "XII", year: "2026", title: "Медаль месяца", shortLabel: String(ym || "") };
-    const yr = m[1];
-    const mo = Math.max(1, Math.min(12, Number(m[2]) || 1));
-    return {
-      roman: MONTH_ROMAN[mo - 1],
-      year: yr,
-      title: `Медаль ${MONTH_GEN[mo - 1]}`,
-      shortLabel: `${MONTH_ROMAN[mo - 1]} · ${yr}`
-    };
-  }
-
-  const QUEST2_POOL = [
-    { id: "xp100", title: "Набери 100 XP за день", metric: "xpToday", target: 100 },
-    { id: "perf1", title: "Пройди любой сет на 100%", metric: "perfectToday", target: 1 },
-    { id: "corr8", title: "Реши 8 задач без ошибок", metric: "correctToday", target: 8 }
-  ];
-
-  const QUEST3_POOL = [
-    { id: "poly1", title: "Сыграй 1 режим в Полигоне", metric: "polygonToday", target: 1 },
-    { id: "mt1", title: "Пройди тест скорости или внимания", metric: "metricTrainerToday", target: 1 },
-    { id: "ses2", title: "Закрой 2 зачётных сета за день", metric: "sessionsToday", target: 2 }
-  ];
-
-  function hashDateSeed(dateStr) {
-    let h = 0;
-    const s = String(dateStr || todayKey());
-    for (let i = 0; i < s.length; i++) {
-      h = ((h * 31) + s.charCodeAt(i)) >>> 0;
-    }
-    return h;
-  }
-
-  function getDailyQuestDefs(dateStr) {
-    const h = hashDateSeed(dateStr);
-    const q2 = QUEST2_POOL[h % QUEST2_POOL.length];
-    const q3 = QUEST3_POOL[((h >>> 3) + (h % 3)) % QUEST3_POOL.length];
-    return { q2, q3 };
-  }
-
-  function makeFreshDailyQuests(today) {
-    return {
-      date: today,
-      sessionsToday: 0,
-      chestClaimed: false,
-      xpToday: 0,
-      correctToday: 0,
-      perfectToday: 0,
-      polygonToday: 0,
-      metricTrainerToday: 0,
-      q1Counted: false,
-      q2Counted: false,
-      q3Counted: false
-    };
-  }
-
   function ensureMonthlyQuests() {
     const ym = currentMonthKey();
     if (!state.monthlyQuests || state.monthlyQuests.ym !== ym) {
@@ -727,330 +543,19 @@
     syncLegacyDailyQuestAlias();
   }
 
-  function pluralSparks(n) {
-    const mod10 = n % 10, mod100 = n % 100;
-    if (mod10 === 1 && mod100 !== 11) return "Искра";
-    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "Искры";
-    return "Искр";
-  }
 
-  // --- Audio & Haptics ---
-  function getAudioCtx() {
-    if (!state.soundEnabled) return null;
-    try {
-      if (!audioCtx) {
-        const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (Ctx) audioCtx = new Ctx();
-      }
-      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
-      return audioCtx;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  function playTone(freq, ms, type, gainPeak, delaySec) {
-    const ctx = getAudioCtx();
-    if (!ctx) return;
-    try {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = type || "sine";
-      osc.frequency.value = freq;
-      const start = ctx.currentTime + (delaySec || 0);
-      const peak = gainPeak || 0.095;
-      gain.gain.setValueAtTime(0.001, start);
-      gain.gain.exponentialRampToValueAtTime(peak, start + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + ms / 1000);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + ms / 1000 + 0.025);
-    } catch (_) {}
-  }
-
-  function sfx(kind, combo) {
-    if (!state.soundEnabled) return;
-    if (kind === "tap") {
-      playTone(420, 30, "sine", 0.05, 0);
-    } else if (kind === "ok") {
-      const step = Math.min(Math.max(0, (combo || 1) - 1), 8);
-      const root = 440 * Math.pow(1.05946, step);
-      playTone(root, 72, "triangle", 0.085, 0);
-      playTone(root * 1.26, 120, "sine", 0.1, 0.052);
-    } else if (kind === "err") {
-      playTone(195, 90, "triangle", 0.085, 0);
-      playTone(145, 125, "triangle", 0.075, 0.068);
-    } else if (kind === "win") {
-      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => playTone(f, 110, "sine", 0.095, i * 0.068));
-    } else if (kind === "chest") {
-      [440, 554.37, 659.25, 880, 1108.73].forEach((f, i) => playTone(f, 130, "triangle", 0.105, i * 0.072));
-    }
-  }
-
-  function speakLetter(letter, freq) {
-    if (!state.soundEnabled) return;
-    playTone(freq, 200, "triangle", 0.09, 0);
-    try {
-      if ("speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(letter);
-        u.lang = "en-US";
-        u.rate = 1.15;
-        u.volume = 0.75;
-        window.speechSynthesis.speak(u);
-      }
-    } catch (_) {}
-  }
-
-  function haptic(type) {
-    try {
-      if (tg && tg.HapticFeedback) {
-        if (type === "success" || type === "error" || type === "warning") tg.HapticFeedback.notificationOccurred(type);
-        else tg.HapticFeedback.impactOccurred(type || "light");
-      }
-    } catch (_) {}
-  }
+  // --- Audio & Haptics (extracted to docs/audio.js) ---
+  const audioApi = window.Cortex.audio.create({
+    isSoundEnabled: () => !!(state && state.soundEnabled),
+    getTg: () => tg
+  });
+  const getAudioCtx = audioApi.getAudioCtx;
+  const playTone = audioApi.playTone;
+  const sfx = audioApi.sfx;
+  const speakLetter = audioApi.speakLetter;
+  const haptic = audioApi.haptic;
 
   // --- Persistence & CloudStorage ---
-  function totalXp(st) {
-    const xp = (st && st.xp) || {};
-    return (xp.calc || 0) + (xp.fact || 0) + (xp.speech || 0) + (xp.focus || 0) + (xp.speed || 0);
-  }
-
-  function migrateOldSkillsToXp(skills) {
-    const out = Object.assign({}, DEFAULT_STATE.xp);
-    if (!skills) return out;
-    Object.keys(out).forEach((k) => {
-      const old = Number(skills[k]) || 25;
-      out[k] = old > 25 ? (old - 25) * 4 : 0;
-    });
-    return out;
-  }
-
-  function utf8ByteLen(str) {
-    try {
-      return new TextEncoder().encode(String(str)).length;
-    } catch (_) {
-      return unescape(encodeURIComponent(String(str))).length;
-    }
-  }
-
-  function normalizeContract(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    const status = ["active", "completed", "failed"].includes(raw.status) ? raw.status : "";
-    const targetDays = Number(raw.targetDays) || 0;
-    const stake = Math.max(0, Number(raw.stake) || 0);
-    const reward = Math.max(0, Number(raw.reward) || 0);
-    if (!status || !targetDays) return null;
-    return {
-      targetDays,
-      stake,
-      reward,
-      startedDate: String(raw.startedDate || ""),
-      progressDays: Math.max(0, Math.min(targetDays, Number(raw.progressDays) || 0)),
-      lastCountedDate: String(raw.lastCountedDate || ""),
-      status
-    };
-  }
-
-  function normalizeDailyQuests(raw, legacyDq) {
-    const today = todayKey();
-    const dq = raw && typeof raw === "object" ? raw : null;
-    const leg = legacyDq && typeof legacyDq === "object" ? legacyDq : null;
-    if (dq && dq.date) {
-      return {
-        date: String(dq.date),
-        sessionsToday: Math.max(0, Number(dq.sessionsToday) || 0),
-        chestClaimed: !!dq.chestClaimed,
-        xpToday: Math.max(0, Number(dq.xpToday) || 0),
-        correctToday: Math.max(0, Number(dq.correctToday) || 0),
-        perfectToday: Math.max(0, Number(dq.perfectToday) || 0),
-        polygonToday: Math.max(0, Number(dq.polygonToday) || 0),
-        metricTrainerToday: Math.max(0, Number(dq.metricTrainerToday) || 0),
-        q1Counted: !!(dq.q1Counted !== undefined ? dq.q1Counted : (Number(dq.sessionsToday) || 0) >= DAILY_LESSON_GOAL),
-        q2Counted: !!(dq.q2Counted !== undefined ? dq.q2Counted : dq.q2Claimed),
-        q3Counted: !!(dq.q3Counted !== undefined ? dq.q3Counted : dq.q3Claimed)
-      };
-    }
-    const fresh = makeFreshDailyQuests(leg && leg.date ? String(leg.date) : today);
-    if (leg) {
-      fresh.sessionsToday = leg.lessonsToday !== undefined
-        ? Math.max(0, Number(leg.lessonsToday) || 0)
-        : ((Number(leg.xpToday) || 0) >= 40 ? 1 : 0);
-      fresh.chestClaimed = !!leg.chestClaimed;
-      if (fresh.sessionsToday >= DAILY_LESSON_GOAL) fresh.q1Counted = true;
-    }
-    return fresh;
-  }
-
-  function normalizeDateArray(arr, maxLen) {
-    if (!Array.isArray(arr)) return [];
-    const cleaned = Array.from(new Set(
-      arr.map((d) => String(d || "")).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
-    )).sort();
-    return cleaned.slice(-maxLen);
-  }
-
-  function packLabPayload(st, maxPvtOverride) {
-    const progs = (Array.isArray(st.programs) ? st.programs : []).slice(0, 8).map((pr) => {
-      const cIdx = Math.max(0, PROGRAM_COLORS.indexOf(pr.color));
-      const blockIds = (Array.isArray(pr.blocks) ? pr.blocks : [])
-        .map((bid) => PROGRAM_BLOCKS.findIndex((b) => b.id === bid))
-        .filter((idx) => idx >= 0)
-        .slice(0, 5);
-      return [
-        String(pr.id || "").replace(/^prog-/, ""),
-        String(pr.title || "").slice(0, 32),
-        Number(String(pr.artId || "art-1").replace(/^art-/, "")) || 1,
-        pr.hasCustomCover ? 1 : 0,
-        cIdx,
-        pr.tempo === "dense" ? 1 : 0,
-        Math.max(0, Number(pr.runs) || 0),
-        pr.lastAcc !== null && pr.lastAcc !== undefined ? Math.round(Number(pr.lastAcc)) : -1,
-        blockIds
-      ];
-    });
-    const fullPvt = Array.isArray(st.pvtHistory) ? st.pvtHistory : [];
-    const pvtSlice = typeof maxPvtOverride === "number" ? fullPvt.slice(-maxPvtOverride) : fullPvt;
-    const packedPvt = pvtSlice.map((e) => [
-      Math.floor((Number(e && e.ts) || Date.now()) / 1000),
-      Math.round(Number(e && (e.medianMs ?? e.avg)) || 0),
-      Math.max(0, Math.round(Number(e && e.lapses) || 0)),
-      Math.max(0, SLEEP_BUCKETS.indexOf(e && e.sleepBucket)),
-      Math.max(0, SCREEN_BUCKETS.indexOf(e && e.screenBucket))
-    ]);
-    const q = normalizeDailyQuests(st.dailyQuests, st.dailyQuest);
-    const c = normalizeContract(st.streakContract);
-    const mq = st.monthlyQuests && typeof st.monthlyQuests === "object"
-      ? [String(st.monthlyQuests.ym || currentMonthKey()), Math.max(0, Number(st.monthlyQuests.count) || 0)]
-      : [currentMonthKey(), 0];
-    const obj = {
-      v: 2,
-      p: progs,
-      t: packedPvt,
-      m: (Array.isArray(st.mistakeBank) ? st.mistakeBank : []).slice(-15),
-      q: [
-        q.date, q.sessionsToday, q.chestClaimed ? 1 : 0,
-        q.xpToday, q.correctToday, q.perfectToday,
-        q.polygonToday, q.metricTrainerToday,
-        q.q1Counted ? 1 : 0, q.q2Counted ? 1 : 0, q.q3Counted ? 1 : 0
-      ],
-      k: c ? [
-        c.targetDays, c.stake, c.reward, c.startedDate,
-        c.progressDays, c.lastCountedDate,
-        CONTRACT_STATUS_CODES[c.status] || "a"
-      ] : null,
-      w: normalizeDateArray(st.weekActivity, 14),
-      f: normalizeDateArray(st.frozenDates, 7),
-      mq,
-      md: Array.isArray(st.medals) ? Array.from(new Set(st.medals.map(String))).sort().slice(-24) : [],
-      um: String(st.unseenMedal || "")
-    };
-    return JSON.stringify(obj);
-  }
-
-  function buildFittedLabPayload(st) {
-    let payload = packLabPayload(st);
-    const pvtLen = Array.isArray(st.pvtHistory) ? st.pvtHistory.length : 0;
-    let cap = Math.min(pvtLen, 60);
-    while (utf8ByteLen(payload) >= 3100 && cap > 5) {
-      cap = Math.max(5, cap - 5);
-      payload = packLabPayload(st, cap);
-    }
-    return payload;
-  }
-
-  function unpackLabPayload(rawLab) {
-    if (!rawLab || typeof rawLab !== "object") return null;
-    if ((rawLab.v === 1 || rawLab.v === 2) && (Array.isArray(rawLab.p) || Array.isArray(rawLab.t) || Array.isArray(rawLab.q))) {
-      const programs = Array.isArray(rawLab.p) ? rawLab.p.map((arr, idx) => ({
-        id: arr[0] ? (String(arr[0]).startsWith("prog-") ? String(arr[0]) : `prog-${arr[0]}`) : `prog-${idx}`,
-        title: String(arr[1] || "Моя программа").slice(0, 32),
-        artId: `art-${Number(arr[2]) || 1}`,
-        hasCustomCover: !!arr[3],
-        color: PROGRAM_COLORS[Number(arr[4])] || PROGRAM_COLORS[0],
-        tempo: arr[5] ? "dense" : "light",
-        runs: Math.max(0, Number(arr[6]) || 0),
-        lastAcc: arr[7] >= 0 ? Math.max(0, Math.min(100, Number(arr[7]))) : null,
-        blocks: Array.isArray(arr[8])
-          ? arr[8].map((bi) => PROGRAM_BLOCKS[bi] && PROGRAM_BLOCKS[bi].id).filter(Boolean).slice(0, 5)
-          : ["calc", "matrix"]
-      })) : [];
-      const pvtHistory = Array.isArray(rawLab.t) ? rawLab.t.map((arr) => ({
-        ts: (Number(arr[0]) || 0) * 1000,
-        medianMs: Number(arr[1]) || 0,
-        lapses: Math.max(0, Number(arr[2]) || 0),
-        sleepBucket: SLEEP_BUCKETS[Number(arr[3])] || "6-7",
-        screenBucket: SCREEN_BUCKETS[Number(arr[4])] || "1-2"
-      })) : [];
-      const qa = Array.isArray(rawLab.q) ? rawLab.q : [];
-      const dailyQuests = qa.length >= 11 ? {
-        date: String(qa[0] || todayKey()),
-        sessionsToday: Math.max(0, Number(qa[1]) || 0),
-        chestClaimed: !!qa[2],
-        xpToday: Math.max(0, Number(qa[3]) || 0),
-        correctToday: Math.max(0, Number(qa[4]) || 0),
-        perfectToday: Math.max(0, Number(qa[5]) || 0),
-        polygonToday: Math.max(0, Number(qa[6]) || 0),
-        metricTrainerToday: Math.max(0, Number(qa[7]) || 0),
-        q1Counted: !!qa[8],
-        q2Counted: !!qa[9],
-        q3Counted: !!qa[10]
-      } : (qa.length >= 10 ? {
-        date: String(qa[0] || todayKey()),
-        sessionsToday: Math.max(0, Number(qa[1]) || 0),
-        chestClaimed: !!qa[2],
-        xpToday: Math.max(0, Number(qa[3]) || 0),
-        correctToday: Math.max(0, Number(qa[4]) || 0),
-        perfectToday: Math.max(0, Number(qa[5]) || 0),
-        polygonToday: Math.max(0, Number(qa[6]) || 0),
-        metricTrainerToday: Math.max(0, Number(qa[7]) || 0),
-        q1Counted: (Number(qa[1]) || 0) >= DAILY_LESSON_GOAL,
-        q2Counted: !!qa[8],
-        q3Counted: !!qa[9]
-      } : null);
-      const ka = Array.isArray(rawLab.k) ? rawLab.k : null;
-      const streakContract = ka && ka.length >= 7 ? normalizeContract({
-        targetDays: ka[0],
-        stake: ka[1],
-        reward: ka[2],
-        startedDate: ka[3],
-        progressDays: ka[4],
-        lastCountedDate: ka[5],
-        status: CONTRACT_CODE_TO_STATUS[ka[6]] || "active"
-      }) : null;
-      const mq = Array.isArray(rawLab.mq) && rawLab.mq.length >= 2
-        ? { ym: String(rawLab.mq[0] || currentMonthKey()), count: Math.max(0, Number(rawLab.mq[1]) || 0) }
-        : { ym: currentMonthKey(), count: 0 };
-      const medals = Array.isArray(rawLab.md) ? Array.from(new Set(rawLab.md.map(String))).sort().slice(-24) : [];
-      return {
-        programs,
-        pvtHistory,
-        mistakeBank: Array.isArray(rawLab.m) ? Array.from(new Set(rawLab.m.map(String))).slice(-15) : [],
-        dailyQuests,
-        streakContract,
-        weekActivity: normalizeDateArray(rawLab.w, 14),
-        frozenDates: normalizeDateArray(rawLab.f, 7),
-        monthlyQuests: mq,
-        medals,
-        unseenMedal: String(rawLab.um || "")
-      };
-    }
-    return {
-      programs: Array.isArray(rawLab.programs) ? rawLab.programs : undefined,
-      pvtHistory: Array.isArray(rawLab.pvtHistory) ? rawLab.pvtHistory : undefined,
-      mistakeBank: Array.isArray(rawLab.mistakeBank) ? rawLab.mistakeBank : undefined,
-      dailyQuests: rawLab.dailyQuests || undefined,
-      streakContract: normalizeContract(rawLab.streakContract),
-      weekActivity: normalizeDateArray(rawLab.weekActivity, 14),
-      frozenDates: normalizeDateArray(rawLab.frozenDates, 7),
-      monthlyQuests: rawLab.monthlyQuests || undefined,
-      medals: Array.isArray(rawLab.medals) ? rawLab.medals : undefined,
-      unseenMedal: typeof rawLab.unseenMedal === "string" ? rawLab.unseenMedal : undefined
-    };
-  }
-
   function mergeState(parsed) {
     const p = parsed || {};
     const xp = p.xp ? Object.assign({}, DEFAULT_STATE.xp, p.xp) : migrateOldSkillsToXp(p.skills);
@@ -1133,26 +638,6 @@
         survivalWave: Math.max(0, Number(p.records && p.records.survivalWave) || 0)
       }
     };
-  }
-
-  function stripForMainStorage(st) {
-    const mainCopy = JSON.parse(JSON.stringify(st));
-    delete mainCopy.unlockedArt;
-    delete mainCopy.artInv;
-    delete mainCopy.market;
-    delete mainCopy.campaign;
-    delete mainCopy.programs;
-    delete mainCopy.pvtHistory;
-    delete mainCopy.mistakeBank;
-    delete mainCopy.dailyQuests;
-    delete mainCopy.dailyQuest;
-    delete mainCopy.streakContract;
-    delete mainCopy.weekActivity;
-    delete mainCopy.frozenDates;
-    delete mainCopy.monthlyQuests;
-    delete mainCopy.medals;
-    delete mainCopy.unseenMedal;
-    return mainCopy;
   }
 
   function loadLocalState() {
@@ -1355,7 +840,8 @@
                 state = cloud;
                 const streakChanged = syncStreakOnLoad(false);
                 const marketChanged = syncMarketLots(false);
-                if (!streakChanged && !marketChanged) saveState(true, true);
+                const showChanged = syncMarketShowcaseChanged(false);
+                if (!streakChanged && !marketChanged && !showChanged) saveState(true, true);
                 render();
               }
             } catch (_) {}
@@ -1368,12 +854,12 @@
   function pickUnseen(pool, count) {
     const fresh = pool.filter((item) => !seenIds.includes(item.id));
     if (fresh.length >= count) {
-      return fresh.slice().sort(() => Math.random() - 0.5).slice(0, count);
+      return shuffleArray(fresh).slice(0, count);
     }
     const poolIds = new Set(pool.map((x) => x.id));
     seenIds = seenIds.filter((id) => !poolIds.has(id));
     saveSeenIds();
-    return pool.slice().sort(() => Math.random() - 0.5).slice(0, count);
+    return shuffleArray(pool).slice(0, count);
   }
 
   // --- Economy: XP, Levels, Daily Goal & Streak ---
@@ -1415,14 +901,6 @@
     }
   }
 
-  function safeCssUrl(src) {
-    const s = String(src || "").trim();
-    if (!s || /['"()\r\n\\]/.test(s)) return "";
-    if (/^(assets\/|\.\/assets\/|data:image\/(?:jpeg|jpg|png|webp|gif);base64,|https:\/\/)/i.test(s)) {
-      return s;
-    }
-    return "";
-  }
 
   function getTelegramUserProfile() {
     const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
@@ -1629,25 +1107,6 @@
     return idx < 8 ? 45 : 65;
   }
 
-  function escapeHtml(str) {
-    return String(str || "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
-
-  function pluralRu(n, one, few, many) {
-    const num = Math.abs(Math.floor(Number(n) || 0));
-    const m100 = num % 100;
-    const m10 = m100 % 10;
-    if (m100 >= 11 && m100 <= 19) return many;
-    if (m10 === 1) return one;
-    if (m10 >= 2 && m10 <= 4) return few;
-    return many;
-  }
-
   function trackEvent(eventName, payload) {
     try {
       const apiBase = getApiBase();
@@ -1661,38 +1120,6 @@
           payload: payload || {}
         })
       }).catch(() => {});
-    } catch (_) {}
-  }
-
-  function loadCustomCovers() {
-    try {
-      const raw = localStorage.getItem(COVERS_KEY);
-      if (raw) {
-        const obj = JSON.parse(raw);
-        if (obj && typeof obj === "object") return obj;
-      }
-    } catch (_) {}
-    return {};
-  }
-
-  function saveCustomCover(progId, dataUrl) {
-    try {
-      const covers = loadCustomCovers();
-      covers[progId] = dataUrl;
-      localStorage.setItem(COVERS_KEY, JSON.stringify(covers));
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  function removeCustomCover(progId) {
-    try {
-      const covers = loadCustomCovers();
-      if (progId in covers) {
-        delete covers[progId];
-        localStorage.setItem(COVERS_KEY, JSON.stringify(covers));
-      }
     } catch (_) {}
   }
 
@@ -2581,10 +2008,6 @@
       lastRenderedTab = currentTab;
     }
 
-    if (currentTab === "quests" && questsSubTab === "medals" && state.unseenMedal) {
-      state.unseenMedal = "";
-      saveState();
-    }
     if (currentTab === "today") main.innerHTML = renderCampaignTab();
     else if (currentTab === "tracks") main.innerHTML = renderPolygonTab();
     else if (currentTab === "quests") main.innerHTML = renderQuestsTab();
@@ -2599,7 +2022,6 @@
       });
     }
 
-    bindEvents();
     bindArtImageLoaders(document.getElementById("mainContent"));
 
     if (questCountdownInterval) {
@@ -2630,7 +2052,7 @@
           const exp = Number(el.getAttribute("data-lot-exp")) || 0;
           el.textContent = formatLotCountdown(exp);
         });
-        if (syncMarketLots()) {
+        if (syncMarketLots() || syncMarketShowcaseChanged()) {
           renderTopbar();
           render();
         }
@@ -3335,237 +2757,43 @@
     `;
   }
 
-  function ensureMarketShowcase() {
-    if (!state.market || typeof state.market !== "object") {
-      state.market = normalizeMarketState({});
-    }
-    const curSlot = Math.floor(Date.now() / MARKET_SLOT_MS);
-    if (state.market.showcaseSlot !== curSlot || !state.market.showcaseSeed) {
-      state.market.showcaseSlot = curSlot;
-      state.market.showcaseSeed = ((curSlot * 2654435761) ^ 0x5f3759df) >>> 0 || 1;
-      state.market.showcaseBought = [];
-      saveState();
-    }
-    return state.market;
-  }
-
-  let _renderedShowcase = null;
-
-  function buildMarketShowcaseLots() {
-    const mk = ensureMarketShowcase();
-    const rngObj = { s: mk.showcaseSeed || 1 };
-    const rng = () => seededRand(rngObj);
-    const used = new Set();
-    const boughtSet = new Set(mk.showcaseBought || []);
-    const out = [];
-    for (let i = 0; i < 8; i++) {
-      const art = rollArtByWeights("market", used, rng);
-      if (!art) break;
-      used.add(art.id);
-      const rm = getArtRarityMeta(art);
-      const mult = 0.75 + rng() * 0.55;
-      const rawPrice = rm.basePrice * mult;
-      const price = Math.max(10, Math.round(rawPrice / 5) * 5);
-      out.push({
-        slot: mk.showcaseSlot,
-        seed: mk.showcaseSeed,
-        slotIdx: i,
-        art,
-        rm,
-        price,
-        basePrice: rm.basePrice,
-        bought: boughtSet.has(i)
-      });
-    }
-    return out;
-  }
-
-  function formatMarketSlotCountdown() {
-    const nextMs = (Math.floor(Date.now() / MARKET_SLOT_MS) + 1) * MARKET_SLOT_MS;
-    const remSec = Math.max(0, Math.floor((nextMs - Date.now()) / 1000));
-    const h = Math.floor(remSec / 3600);
-    const m = Math.floor((remSec % 3600) / 60);
-    return `${String(h).padStart(2, "0")} ч ${String(m).padStart(2, "0")} м`;
-  }
-
-  function formatLotCountdown(expiresAt) {
-    const remSec = Math.max(0, Math.floor((expiresAt - Date.now()) / 1000));
-    if (remSec <= 0) return "меньше 1 м";
-    const h = Math.floor(remSec / 3600);
-    const m = Math.ceil((remSec % 3600) / 60);
-    if (h > 0) return `${h} ч ${m} м`;
-    return `${m} м`;
-  }
-
-  function calcMarketFee(price) {
-    return Math.max(1, Math.ceil(price * MARKET_FEE_RATE));
-  }
-
-  function getMarketDemandMeta(ratio) {
-    if (ratio <= 0.85) {
-      return { label: "Высокий спрос · уйдёт быстро", color: "var(--ok)", prob: 0.95, tMin: 0.10, tMax: 0.35 };
-    }
-    if (ratio <= 1.05) {
-      return { label: "Рыночная цена · хороший шанс", color: "var(--gold)", prob: 0.80, tMin: 0.25, tMax: 0.75 };
-    }
-    if (ratio <= 1.25) {
-      return { label: "Выше рынка · продаётся редко", color: "#EB8A42", prob: 0.40, tMin: 0.55, tMax: 0.95 };
-    }
-    return { label: "Очень дорого · почти не берут", color: "var(--err)", prob: 0.10, tMin: 0.75, tMax: 0.98 };
-  }
-
-  function renderMarketPaneHtml() {
-    syncMarketLots();
-    const mk = ensureMarketShowcase();
-    const gallery = DATA.artGallery || [];
-    const lotAlert = hasMarketBadgeAlert();
-    const lots = mk.lots || [];
-    const freeRefreshAvail = mk.lastFreeRefresh !== todayKey();
-    const canBuyPack = (state.sparks || 0) >= MUSEUM_PACK_COST;
-
-    let bodyHtml = "";
-    if (marketSubTab === "showcase") {
-      const showcase = buildMarketShowcaseLots();
-      _renderedShowcase = { slot: mk.showcaseSlot, seed: mk.showcaseSeed, items: showcase };
-      bodyHtml = `
-        <section class="market-pack-card">
-          <div class="market-pack-info">
-            <div class="market-pack-title">Музейный пак</div>
-            <div class="market-pack-sub">Повышенный шанс: Редкая 43% · Эпик 24% · Шедевр 8%</div>
-          </div>
-          <button type="button" class="btn-primary market-pack-btn ${canBuyPack ? "" : "muted-btn"}" id="btnBuyMuseumPack" ${canBuyPack ? "" : "disabled"}>
-            Открыть · ${MUSEUM_PACK_COST} ✦
-          </button>
-        </section>
-
-        <section class="card">
-          <div class="market-showcase-head">
-            <div class="market-showcase-title-wrap">
-              <span class="market-kicker">ВИТРИНА</span>
-              <span class="market-timer">Обновление: <strong id="marketTimerVal">${formatMarketSlotCountdown()}</strong></span>
-            </div>
-            <button type="button" class="market-refresh-btn ${freeRefreshAvail ? "" : "is-used"}" id="btnMarketRefresh" ${freeRefreshAvail ? "" : "disabled"}>
-              ${freeRefreshAvail ? "↻ Обновить" : "Обновлено сегодня"}
-            </button>
-          </div>
-          <div class="market-grid">
-            ${showcase.map((item) => {
-              const ownedQty = getArtQty(item.art.id);
-              const isHighlighted = highlightArtId && highlightArtId === item.art.id;
-              return `
-                <button type="button" class="market-lot-card art-img-wrap is-loading ${item.bought ? "is-bought" : ""} ${isHighlighted ? "is-highlighted" : ""}" data-buy-slot="${item.slotIdx}" ${item.bought ? "disabled" : ""}>
-                  <div class="market-lot-media">
-                    <img class="art-fade-img" src="${artThumbUrl(item.art)}" data-fallback-src="${item.art.img}" alt="${escapeHtml(item.art.title)}" loading="lazy" decoding="async" />
-                    ${ownedQty > 0 ? `<span class="market-owned-tag">×${ownedQty}</span>` : ""}
-                  </div>
-                  <div class="market-lot-meta">
-                    <span class="market-lot-title">${escapeHtml(item.art.title)}</span>
-                    <span class="market-lot-sub-row">
-                      <span class="metal-label" style="--mc:${item.rm.color};"><span class="metal-dot" aria-hidden="true"></span>${item.rm.label}</span>
-                      <span class="market-lot-price ${item.bought ? "bought" : ""}">${item.bought ? "Куплено ✓" : `${item.price} ✦`}</span>
-                    </span>
-                  </div>
-                </button>
-              `;
-            }).join("")}
-          </div>
-        </section>
-      `;
-    } else if (marketSubTab === "lots") {
-      bodyHtml = `
-        <section class="card">
-          <div class="section-head" style="margin-top:0;margin-bottom:10px;">
-            <h3 class="section-title">Мои лоты</h3>
-            <span class="section-meta">${lots.length} / ${MARKET_MAX_LOTS}</span>
-          </div>
-          ${lots.length ? `
-            <div class="my-lots-list">
-              ${lots.map((lot) => {
-                const art = gallery.find((a) => a.id === lot.artId);
-                if (!art) return "";
-                const rm = getArtRarityMeta(art);
-                const statusClass = lot.status === "sold" ? "is-sold" : (lot.status === "expired" ? "is-expired" : "is-active");
-                return `
-                  <div class="my-lot-row ${statusClass}">
-                    <div class="my-lot-thumb art-img-wrap is-loading">
-                      <img class="art-fade-img" src="${artThumbUrl(art)}" data-fallback-src="${art.img}" alt="${escapeHtml(art.title)}" loading="lazy" decoding="async" />
-                    </div>
-                    <div class="my-lot-info">
-                      <div class="my-lot-head">
-                        <span class="my-lot-title">${escapeHtml(art.title)}</span>
-                        <span class="my-lot-price">${lot.price} ✦</span>
-                      </div>
-                      <div class="my-lot-meta-line">
-                        <span class="metal-label" style="--mc:${rm.color};"><span class="metal-dot" aria-hidden="true"></span>${rm.label}</span>
-                        ${lot.status === "active"
-                          ? `<span class="lot-status-txt">На торгах · осталось <strong data-lot-exp="${lot.expiresAt}">${formatLotCountdown(lot.expiresAt)}</strong></span>`
-                          : (lot.status === "sold"
-                              ? `<span class="lot-sold-txt">Куплено коллекционером ✓</span>`
-                              : `<span class="lot-exp-txt">Срок вышел · не куплено</span>`)}
-                      </div>
-                      ${lot.status === "sold" ? `
-                        <button type="button" class="btn-primary lot-action-btn" data-claim-lot="${escapeHtml(lot.id)}">Забрать +${lot.payout} ✦</button>
-                      ` : (lot.status === "expired" ? `
-                        <button type="button" class="btn-secondary lot-action-btn" data-return-lot="${escapeHtml(lot.id)}">Вернуть в коллекцию</button>
-                      ` : "")}
-                    </div>
-                  </div>
-                `;
-              }).join("")}
-            </div>
-          ` : `
-            <p class="market-empty-note">Активных лотов пока нет. Выставь картину во вкладке «Продать» — коллекционеры раскупают выгодные предложения.</p>
-          `}
-        </section>
-      `;
-    } else {
-      const rarityRank = (a) => getArtRarityMeta(a).order;
-      const ownedArts = gallery
-        .filter((a) => hasArt(a.id))
-        .sort((a, b) => rarityRank(b) - rarityRank(a));
-      bodyHtml = `
-        <section class="card">
-          <div class="section-head" style="margin-top:0;margin-bottom:10px;">
-            <h3 class="section-title">Выбери картину для продажи</h3>
-            <span class="section-meta">${lots.length} / ${MARKET_MAX_LOTS} слотов</span>
-          </div>
-          ${ownedArts.length ? `
-            <div class="gallery-grid">
-              ${ownedArts.map((art) => {
-                const qty = getArtQty(art.id);
-                const rm = getArtRarityMeta(art);
-                const isBanner = state.equippedBanner === art.id;
-                return `
-                  <button type="button" class="art-tile art-img-wrap is-loading ${isBanner ? "equipped" : ""}" data-sell-art="${art.id}">
-                    <img class="art-fade-img" src="${artThumbUrl(art)}" data-fallback-src="${art.img}" alt="${escapeHtml(art.title)}" loading="lazy" decoding="async" />
-                    ${isBanner ? `<span class="art-equipped-badge">БАННЕР</span>` : ""}
-                    ${qty > 1 ? `<span class="art-qty-badge">×${qty}</span>` : ""}
-                    <span class="art-tile-cap">${escapeHtml(art.title)}</span>
-                  </button>
-                `;
-              }).join("")}
-            </div>
-          ` : `
-            <p class="market-empty-note">У тебя пока нет картин для продажи.</p>
-          `}
-        </section>
-      `;
-    }
-
-    return `
-      <div class="market-sub-nav" role="tablist" aria-label="Раздел рынка">
-        <button type="button" class="market-sub-btn ${marketSubTab === "showcase" ? "active" : ""}" data-msub="showcase" role="tab" aria-selected="${marketSubTab === "showcase"}">Витрина</button>
-        <button type="button" class="market-sub-btn ${marketSubTab === "lots" ? "active" : ""}" data-msub="lots" role="tab" aria-selected="${marketSubTab === "lots"}">
-          Мои лоты${lots.length ? ` (${lots.length})` : ""}${lotAlert ? `<span class="q-seg-dot" aria-hidden="true"></span>` : ""}
-        </button>
-        <button type="button" class="market-sub-btn ${marketSubTab === "sell" ? "active" : ""}" data-msub="sell" role="tab" aria-selected="${marketSubTab === "sell"}">Продать</button>
-      </div>
-      ${bodyHtml}
-    `;
-  }
+  // --- Market Showcase & Modals (extracted to docs/market.js) ---
+  const marketApi = window.Cortex.market.create({
+    DATA,
+    getState: () => state,
+    getHighlightArtId: () => highlightArtId,
+    setHighlightArtId: (v) => { highlightArtId = v; },
+    getMarketSubTab: () => marketSubTab,
+    setMarketSubTab: (v) => { marketSubTab = v; },
+    setProfileSubTab: (v) => { profileSubTab = v; },
+    normalizeMarketState,
+    seededRand,
+    rollArtByWeights,
+    getArtRarityMeta,
+    getArtQty,
+    hasArt,
+    addArtToInv,
+    artThumbUrl,
+    bindArtImageLoaders,
+    hasMarketBadgeAlert,
+    saveState,
+    openModal,
+    closeModal,
+    setModalScene,
+    sfx,
+    haptic,
+    showToast
+  });
+  const syncMarketShowcaseChanged = marketApi.syncMarketShowcaseChanged;
+  const syncMarketShowcase = marketApi.syncMarketShowcase;
+  const formatMarketSlotCountdown = marketApi.formatMarketSlotCountdown;
+  const formatLotCountdown = marketApi.formatLotCountdown;
+  const renderMarketPaneHtml = marketApi.renderMarketPaneHtml;
+  const openMarketBuyModal = marketApi.openMarketBuyModal;
+  const openMarketSellModal = marketApi.openMarketSellModal;
+  const getRenderedShowcase = marketApi.getRenderedShowcase;
 
   function renderProfileTab() {
-    syncMarketLots();
     const gallery = DATA.artGallery || [];
     const unlockedCount = getOwnedArtCount();
     const ov = getOverallLevelInfo();
@@ -3862,68 +3090,35 @@
     `;
   }
 
-  // --- Bind Events ---
-  function bindEvents() {
-    document.querySelectorAll("[data-entry-goal]").forEach((btn) => {
-      btn.onclick = () => {
-        const gKey = btn.getAttribute("data-entry-goal");
-        state.goal = gKey;
-        state.goalDismissed = false;
-        ensureStarterProgram(gKey);
-        saveState();
-        trackEvent("onboarding_goal", { goal: gKey });
-        sfx("ok", 1);
-        haptic("success");
-        showToast("Программа собрана во вкладке «Полигон»!");
-        render();
+  // --- Delegated Events on #mainContent (bound once at bootstrap) ---
+  let _mainDelegationBound = false;
+  function initMainDelegation() {
+    if (_mainDelegationBound) return;
+    const main = document.getElementById("mainContent");
+    if (!main) return;
+    _mainDelegationBound = true;
+
+    const startContract = (targetDays, stake, reward) => {
+      if (state.streakContract && state.streakContract.status === "active") return;
+      if (state.sparks < stake) return;
+      const today = todayKey();
+      const alreadyDoneToday = state.lastDailyDate === today;
+      state.sparks -= stake;
+      state.streakContract = {
+        targetDays,
+        stake,
+        reward,
+        startedDate: today,
+        progressDays: alreadyDoneToday ? 1 : 0,
+        lastCountedDate: alreadyDoneToday ? today : "",
+        status: "active"
       };
-    });
-
-    const entrySkipBtn = document.getElementById("btnEntryGoalSkip");
-    if (entrySkipBtn) {
-      entrySkipBtn.onclick = () => {
-        state.goalDismissed = true;
-        saveState();
-        sfx("tap");
-        haptic("light");
-        render();
-      };
-    }
-
-    const startFtue = document.getElementById("btnStartFtue");
-    if (startFtue) startFtue.onclick = () => { sfx("tap"); haptic("medium"); launchFTUE(); };
-
-    const skipFtue = document.getElementById("btnSkipFtue");
-    if (skipFtue) skipFtue.onclick = () => {
-      state.onboarded = true;
       saveState();
-      sfx("tap");
-      haptic("light");
+      sfx("win");
+      haptic("success");
+      showToast(`Пари на ${targetDays} дн. запущено!`);
       render();
     };
-
-    document.querySelectorAll("[data-select-mod]").forEach((btn) => {
-      btn.onclick = () => {
-        const m = parseInt(btn.getAttribute("data-select-mod"), 10);
-        if (!m || m === state.activeModule) return;
-        state.activeModule = m;
-        shouldScrollActive = false;
-        saveState();
-        sfx("tap");
-        haptic("light");
-        render();
-      };
-    });
-
-    const jumpBtn = document.getElementById("btnPlacementTest");
-    if (jumpBtn) {
-      jumpBtn.onclick = () => {
-        const targetMod = parseInt(jumpBtn.getAttribute("data-jump-mod"), 10);
-        sfx("tap");
-        haptic("medium");
-        launchPlacementTest(targetMod);
-      };
-    }
 
     const addProgHandler = () => {
       sfx("tap");
@@ -3935,32 +3130,93 @@
       }
       openProgramBuilder(null);
     };
-    const btnAddProg = document.getElementById("btnAddProgram");
-    if (btnAddProg) btnAddProg.onclick = addProgHandler;
-    const btnEmptyProg = document.getElementById("btnEmptyAddProgram");
-    if (btnEmptyProg) btnEmptyProg.onclick = addProgHandler;
 
-    document.querySelectorAll("[data-run-prog]").forEach((btn) => {
-      btn.onclick = () => { sfx("tap"); haptic("medium"); launchProgram(btn.getAttribute("data-run-prog")); };
-    });
-    document.querySelectorAll("[data-edit-prog]").forEach((btn) => {
-      btn.onclick = () => { sfx("tap"); haptic("light"); openProgramBuilder(btn.getAttribute("data-edit-prog")); };
-    });
+    main.addEventListener("pointerdown", (e) => {
+      const tile = e.target.closest("[data-art]");
+      if (!tile) return;
+      const id = tile.getAttribute("data-art");
+      const art = (DATA.artGallery || []).find((a) => a.id === id);
+      if (art) preloadArtImage(art.img);
+    }, { passive: true });
 
-    const dailyChestBtn = document.getElementById("btnDailyChest");
-    if (dailyChestBtn) {
-      dailyChestBtn.onclick = () => {
+    main.addEventListener("click", (e) => {
+      const target = e.target;
+      if (!target || !target.closest) return;
+
+      const entryGoalBtn = target.closest("[data-entry-goal]");
+      if (entryGoalBtn) {
+        const gKey = entryGoalBtn.getAttribute("data-entry-goal");
+        state.goal = gKey;
+        state.goalDismissed = false;
+        ensureStarterProgram(gKey);
+        saveState();
+        trackEvent("onboarding_goal", { goal: gKey });
+        sfx("ok", 1);
+        haptic("success");
+        showToast("Программа собрана во вкладке «Полигон»!");
+        render();
+        return;
+      }
+
+      if (target.closest("#btnEntryGoalSkip")) {
+        state.goalDismissed = true;
+        saveState();
+        sfx("tap");
+        haptic("light");
+        render();
+        return;
+      }
+      if (target.closest("#btnStartFtue")) { sfx("tap"); haptic("medium"); launchFTUE(); return; }
+      if (target.closest("#btnSkipFtue")) {
+        state.onboarded = true;
+        saveState();
+        sfx("tap");
+        haptic("light");
+        render();
+        return;
+      }
+
+      const modBtn = target.closest("[data-select-mod]");
+      if (modBtn) {
+        const m = parseInt(modBtn.getAttribute("data-select-mod"), 10);
+        if (!m || m === state.activeModule) return;
+        state.activeModule = m;
+        shouldScrollActive = false;
+        saveState();
+        sfx("tap");
+        haptic("light");
+        render();
+        return;
+      }
+
+      const jumpBtn = target.closest("#btnPlacementTest");
+      if (jumpBtn) {
+        const targetMod = parseInt(jumpBtn.getAttribute("data-jump-mod"), 10);
+        sfx("tap");
+        haptic("medium");
+        launchPlacementTest(targetMod);
+        return;
+      }
+
+      if (target.closest("#btnAddProgram, #btnEmptyAddProgram")) { addProgHandler(); return; }
+
+      const runProgBtn = target.closest("[data-run-prog]");
+      if (runProgBtn) { sfx("tap"); haptic("medium"); launchProgram(runProgBtn.getAttribute("data-run-prog")); return; }
+      const editProgBtn = target.closest("[data-edit-prog]");
+      if (editProgBtn) { sfx("tap"); haptic("light"); openProgramBuilder(editProgBtn.getAttribute("data-edit-prog")); return; }
+
+      if (target.closest("#btnDailyChest")) {
         ensureDailyQuest();
         if (!getDailyQuestsSummary().chestReady) return;
         sfx("tap");
         haptic("medium");
         launchChestModal("daily", null);
-      };
-    }
+        return;
+      }
 
-    document.querySelectorAll("[data-qsub]").forEach((btn) => {
-      btn.onclick = () => {
-        const sub = btn.getAttribute("data-qsub");
+      const qsubBtn = target.closest("[data-qsub]");
+      if (qsubBtn) {
+        const sub = qsubBtn.getAttribute("data-qsub");
         if (!sub || sub === questsSubTab) return;
         questsSubTab = sub;
         if (sub === "medals" && state.unseenMedal) {
@@ -3970,12 +3226,10 @@
         sfx("tap");
         haptic("light");
         render();
-      };
-    });
+        return;
+      }
 
-    const profMedalsBtn = document.getElementById("btnProfileMedals");
-    if (profMedalsBtn) {
-      profMedalsBtn.onclick = () => {
+      if (target.closest("#btnProfileMedals, #btnProfileMedalsStrip")) {
         sfx("tap");
         haptic("light");
         currentTab = "quests";
@@ -3986,15 +3240,15 @@
         }
         shouldScrollActive = false;
         render();
-      };
-    }
+        return;
+      }
 
-    document.querySelectorAll("[data-camp-id]").forEach((btn) => {
-      btn.onclick = () => {
-        if (btn.disabled) return;
-        const id = btn.getAttribute("data-camp-id");
-        const ch = parseInt(btn.getAttribute("data-camp-ch"), 10);
-        const kind = btn.getAttribute("data-camp-kind");
+      const campBtn = target.closest("[data-camp-id]");
+      if (campBtn) {
+        if (campBtn.disabled) return;
+        const id = campBtn.getAttribute("data-camp-id");
+        const ch = parseInt(campBtn.getAttribute("data-camp-ch"), 10);
+        const kind = campBtn.getAttribute("data-camp-kind");
         sfx("tap");
         haptic("medium");
 
@@ -4004,7 +3258,7 @@
         else if (kind === "nback") launchNBack(id);
         else if (kind === "blitz") launchBlitz(id);
         else {
-          const lessonTitle = btn.closest(".route-node-wrap").querySelector(".route-node-label").textContent;
+          const lessonTitle = campBtn.closest(".route-node-wrap").querySelector(".route-node-label").textContent;
           const runCampaignLesson = () => {
             const rounds = buildLessonRounds(ch, id);
             runMixedSession(`ГЛАВА ${ch}`, lessonTitle, rounds, (stats) => {
@@ -4021,24 +3275,24 @@
           };
           runCampaignLesson();
         }
-      };
-    });
+        return;
+      }
 
-    document.querySelectorAll("[data-action]").forEach((el) => {
-      el.onclick = () => {
+      const actionBtn = target.closest("[data-action]");
+      if (actionBtn) {
         sfx("tap");
         haptic("medium");
-        const act = el.getAttribute("data-action");
+        const act = actionBtn.getAttribute("data-action");
         if (act === "duel") openDuelHub();
         else if (act === "blitz") launchBlitz(null);
-      };
-    });
+        return;
+      }
 
-    document.querySelectorAll("[data-track]").forEach((el) => {
-      el.onclick = () => {
+      const trackEl = target.closest("[data-track]");
+      if (trackEl) {
         sfx("tap");
         haptic("medium");
-        const t = el.getAttribute("data-track");
+        const t = trackEl.getAttribute("data-track");
         if (t === "calc") {
           const sg = Math.random() < 0.65
             ? GEN.generateSliderGuess("sg-" + Date.now() + "-" + Math.random(), false)
@@ -4074,15 +3328,11 @@
         else if (t === "corsi") launchCorsi();
         else if (t === "stroop") launchStroopSwitch();
         else if (t === "schulte") launchSchulte();
-      };
-    });
+        return;
+      }
 
-    const checkinBtn = document.getElementById("btnOpenCheckin");
-    if (checkinBtn) checkinBtn.onclick = () => { sfx("tap"); haptic("light"); openCheckinModal(); };
-
-    const buyFreezeBtn = document.getElementById("btnBuyFreeze");
-    if (buyFreezeBtn) {
-      buyFreezeBtn.onclick = () => {
+      if (target.closest("#btnOpenCheckin")) { sfx("tap"); haptic("light"); openCheckinModal(); return; }
+      if (target.closest("#btnBuyFreeze")) {
         if (state.sparks < 30 || state.freezes >= 2) return;
         state.sparks -= 30;
         state.freezes += 1;
@@ -4091,12 +3341,9 @@
         haptic("success");
         showToast("Куплена заморозка серии (❄)!");
         render();
-      };
-    }
-
-    const buySlotBtn = document.getElementById("btnBuyExtraSlot");
-    if (buySlotBtn) {
-      buySlotBtn.onclick = () => {
+        return;
+      }
+      if (target.closest("#btnBuyExtraSlot")) {
         if (state.sparks < 50 || (state.extraProgSlots || 0) >= 3) return;
         state.sparks -= 50;
         state.extraProgSlots = (state.extraProgSlots || 0) + 1;
@@ -4105,38 +3352,11 @@
         haptic("success");
         showToast(`Открыт слот программ (${getMaxPrograms()}/8)!`);
         render();
-      };
-    }
-
-    const startContract = (targetDays, stake, reward) => {
-      if (state.streakContract && state.streakContract.status === "active") return;
-      if (state.sparks < stake) return;
-      const today = todayKey();
-      const alreadyDoneToday = state.lastDailyDate === today;
-      state.sparks -= stake;
-      state.streakContract = {
-        targetDays,
-        stake,
-        reward,
-        startedDate: today,
-        progressDays: alreadyDoneToday ? 1 : 0,
-        lastCountedDate: alreadyDoneToday ? today : "",
-        status: "active"
-      };
-      saveState();
-      sfx("win");
-      haptic("success");
-      showToast(`Пари на ${targetDays} дн. запущено!`);
-      render();
-    };
-    const c7Btn = document.getElementById("btnStartContract7");
-    if (c7Btn) c7Btn.onclick = () => startContract(7, 30, 90);
-    const c14Btn = document.getElementById("btnStartContract14");
-    if (c14Btn) c14Btn.onclick = () => startContract(14, 50, 180);
-
-    const cClaimBtn = document.getElementById("btnContractClaim");
-    if (cClaimBtn) {
-      cClaimBtn.onclick = () => {
+        return;
+      }
+      if (target.closest("#btnStartContract7")) { startContract(7, 30, 90); return; }
+      if (target.closest("#btnStartContract14")) { startContract(14, 50, 180); return; }
+      if (target.closest("#btnContractClaim")) {
         if (!state.streakContract || state.streakContract.status !== "completed") return;
         const won = state.streakContract.reward;
         state.sparks = (state.sparks || 0) + won;
@@ -4147,108 +3367,74 @@
         haptic("success");
         showToast(`Пари выполнено! +${won} ✦`);
         render();
-      };
-    }
-
-    const cDismissBtn = document.getElementById("btnContractDismiss");
-    if (cDismissBtn) {
-      cDismissBtn.onclick = () => {
+        return;
+      }
+      if (target.closest("#btnContractDismiss")) {
         state.streakContract = null;
         saveState();
         sfx("tap");
         haptic("light");
         render();
-      };
-    }
+        return;
+      }
 
-    document.querySelectorAll("[data-art]").forEach((tile) => {
-      const id = tile.getAttribute("data-art");
-      const art = (DATA.artGallery || []).find((a) => a.id === id);
-      tile.addEventListener("pointerdown", () => {
-        if (art) preloadArtImage(art.img);
-      }, { passive: true });
-      tile.onclick = () => {
+      const artTile = target.closest("[data-art]");
+      if (artTile) {
+        const id = artTile.getAttribute("data-art");
+        const art = (DATA.artGallery || []).find((a) => a.id === id);
         if (art) { sfx("tap"); haptic("light"); openArtModal(art); }
-      };
-    });
-
-    const galleryHelpBtn = document.getElementById("btnGalleryHelp");
-    if (galleryHelpBtn) {
-      galleryHelpBtn.onclick = () => {
+        return;
+      }
+      if (target.closest("#btnGalleryHelp")) {
         sfx("tap");
         haptic("light");
         galleryHelpOpen = !galleryHelpOpen;
         render();
-      };
-    }
+        return;
+      }
 
-    const profMedalsStrip = document.getElementById("btnProfileMedalsStrip");
-    if (profMedalsStrip) {
-      profMedalsStrip.onclick = () => {
-        sfx("tap");
-        haptic("light");
-        currentTab = "quests";
-        questsSubTab = "medals";
-        if (state.unseenMedal) {
-          state.unseenMedal = "";
-          saveState();
-        }
-        shouldScrollActive = false;
-        render();
-      };
-    }
+      const lockedTile = target.closest("[data-locked-art]");
+      if (lockedTile) {
+        const id = lockedTile.getAttribute("data-locked-art");
+        const art = (DATA.artGallery || []).find((a) => a.id === id);
+        if (art) { sfx("tap"); haptic("light"); openLockedArtUnlockModal(art); }
+        return;
+      }
+      if (target.closest("#btnAvatarFrame")) { sfx("tap"); haptic("light"); openAvatarFramesModal(); return; }
 
-    document.querySelectorAll("[data-locked-art]").forEach((tile) => {
-      tile.onclick = () => {
-        const id = tile.getAttribute("data-locked-art");
-        const gallery = DATA.artGallery || [];
-        const art = gallery.find((a) => a.id === id);
-        if (art) {
-          sfx("tap");
-          haptic("light");
-          openLockedArtUnlockModal(art);
-        }
-      };
-    });
-
-    const avatarFrameBtn = document.getElementById("btnAvatarFrame");
-    if (avatarFrameBtn) {
-      avatarFrameBtn.onclick = () => {
-        sfx("tap");
-        haptic("light");
-        openAvatarFramesModal();
-      };
-    }
-
-    document.querySelectorAll("[data-psub]").forEach((btn) => {
-      btn.onclick = () => {
-        const sub = btn.getAttribute("data-psub");
+      const psubBtn = target.closest("[data-psub]");
+      if (psubBtn) {
+        const sub = psubBtn.getAttribute("data-psub");
         if (sub === "collection" || sub === "market") {
           sfx("tap");
           haptic("light");
           profileSubTab = sub;
-          if (sub === "market") highlightArtId = "";
+          if (sub === "market") {
+            highlightArtId = "";
+            syncMarketLots();
+            syncMarketShowcase();
+          }
           render();
         }
-      };
-    });
+        return;
+      }
 
-    document.querySelectorAll("[data-msub]").forEach((btn) => {
-      btn.onclick = () => {
-        const sub = btn.getAttribute("data-msub");
+      const msubBtn = target.closest("[data-msub]");
+      if (msubBtn) {
+        const sub = msubBtn.getAttribute("data-msub");
         if (sub === "showcase" || sub === "lots" || sub === "sell") {
           sfx("tap");
           haptic("light");
           marketSubTab = sub;
           highlightArtId = "";
+          syncMarketLots();
+          if (sub === "showcase") syncMarketShowcase();
           render();
         }
-      };
-    });
+        return;
+      }
 
-    const buyPackBtn = document.getElementById("btnBuyMuseumPack");
-    if (buyPackBtn) {
-      buyPackBtn.onclick = () => {
+      if (target.closest("#btnBuyMuseumPack")) {
         if ((state.sparks || 0) < MUSEUM_PACK_COST) {
           showToast(`Не хватает ${MUSEUM_PACK_COST - (state.sparks || 0)} ✦`);
           return;
@@ -4256,13 +3442,11 @@
         sfx("tap");
         haptic("medium");
         launchChestModal("pack", 0);
-      };
-    }
+        return;
+      }
 
-    const refreshMktBtn = document.getElementById("btnMarketRefresh");
-    if (refreshMktBtn) {
-      refreshMktBtn.onclick = () => {
-        const mk = ensureMarketShowcase();
+      if (target.closest("#btnMarketRefresh")) {
+        const mk = syncMarketShowcase();
         const today = todayKey();
         if (mk.lastFreeRefresh === today) {
           showToast("Бесплатное обновление уже использовано сегодня");
@@ -4277,42 +3461,43 @@
         haptic("light");
         showToast("Витрина обновлена!");
         render();
-      };
-    }
+        return;
+      }
 
-    document.querySelectorAll("[data-buy-slot]").forEach((card) => {
-      card.onclick = () => {
-        const slotIdx = Number(card.getAttribute("data-buy-slot"));
-        const mk = ensureMarketShowcase();
-        if (!_renderedShowcase || _renderedShowcase.slot !== mk.showcaseSlot || _renderedShowcase.seed !== mk.showcaseSeed) {
+      const buyCard = target.closest("[data-buy-slot]");
+      if (buyCard) {
+        const slotIdx = Number(buyCard.getAttribute("data-buy-slot"));
+        const mk = syncMarketShowcase();
+        const rs = getRenderedShowcase();
+        if (!rs || rs.slot !== mk.showcaseSlot || rs.seed !== mk.showcaseSeed) {
           showToast("Витрина обновилась — смотри новые лоты");
           render();
           return;
         }
-        const item = _renderedShowcase.items.find((x) => x.slotIdx === slotIdx);
+        const item = rs.items.find((x) => x.slotIdx === slotIdx);
         if (item && !item.bought && !mk.showcaseBought.includes(slotIdx)) {
           sfx("tap");
           haptic("light");
           openMarketBuyModal(item);
         }
-      };
-    });
+        return;
+      }
 
-    document.querySelectorAll("[data-sell-art]").forEach((card) => {
-      card.onclick = () => {
-        const artId = card.getAttribute("data-sell-art");
+      const sellCard = target.closest("[data-sell-art]");
+      if (sellCard) {
+        const artId = sellCard.getAttribute("data-sell-art");
         const art = (DATA.artGallery || []).find((a) => a.id === artId);
         if (art && hasArt(art.id)) {
           sfx("tap");
           haptic("light");
           openMarketSellModal(art);
         }
-      };
-    });
+        return;
+      }
 
-    document.querySelectorAll("[data-claim-lot]").forEach((btn) => {
-      btn.onclick = () => {
-        const lotId = btn.getAttribute("data-claim-lot");
+      const claimBtn = target.closest("[data-claim-lot]");
+      if (claimBtn) {
+        const lotId = claimBtn.getAttribute("data-claim-lot");
         const lots = (state.market && state.market.lots) || [];
         const idx = lots.findIndex((l) => l.id === lotId && l.status === "sold");
         if (idx < 0) return;
@@ -4324,12 +3509,12 @@
         haptic("success");
         showToast(`Получено +${lot.payout} ✦`);
         render();
-      };
-    });
+        return;
+      }
 
-    document.querySelectorAll("[data-return-lot]").forEach((btn) => {
-      btn.onclick = () => {
-        const lotId = btn.getAttribute("data-return-lot");
+      const returnBtn = target.closest("[data-return-lot]");
+      if (returnBtn) {
+        const lotId = returnBtn.getAttribute("data-return-lot");
         const lots = (state.market && state.market.lots) || [];
         const idx = lots.findIndex((l) => l.id === lotId && l.status === "expired");
         if (idx < 0) return;
@@ -4341,59 +3526,43 @@
         haptic("light");
         showToast("Картина возвращена в коллекцию");
         render();
-      };
-    });
+        return;
+      }
 
-    const selectBannerBtn = document.getElementById("btnSelectBanner");
-    if (selectBannerBtn) {
-      selectBannerBtn.onclick = () => {
-        sfx("tap");
-        haptic("light");
-        openBannerPickerModal();
-      };
-    }
-
-    const profileSettingsBtn = document.getElementById("btnProfileSettings");
-    if (profileSettingsBtn) {
-      profileSettingsBtn.onclick = () => { sfx("tap"); haptic("light"); openSettingsModal(); };
-    }
-
-    const toggleGalleryBtn = document.getElementById("btnToggleGallery");
-    if (toggleGalleryBtn) {
-      toggleGalleryBtn.onclick = () => {
+      if (target.closest("#btnSelectBanner")) { sfx("tap"); haptic("light"); openBannerPickerModal(); return; }
+      if (target.closest("#btnProfileSettings")) { sfx("tap"); haptic("light"); openSettingsModal(); return; }
+      if (target.closest("#btnToggleGallery")) {
         sfx("tap");
         haptic("light");
         galleryExpanded = !galleryExpanded;
         render();
-      };
-    }
+        return;
+      }
 
-    document.querySelectorAll("[data-filter]").forEach((p) => {
-      p.onclick = () => { sfx("tap"); haptic("light"); scienceFilter = p.getAttribute("data-filter"); render(); };
-    });
+      const filterBtn = target.closest("[data-filter]");
+      if (filterBtn) {
+        sfx("tap");
+        haptic("light");
+        scienceFilter = filterBtn.getAttribute("data-filter");
+        render();
+        return;
+      }
 
-    const mistakeBtn = document.getElementById("btnMistakeReview");
-    if (mistakeBtn) {
-      mistakeBtn.onclick = () => {
+      if (target.closest("#btnMistakeReview")) {
         if (!state.mistakeBank || !state.mistakeBank.length) return;
         sfx("tap");
         haptic("medium");
         launchMistakeReview();
-      };
-    }
-
-    const weakBtn = document.getElementById("btnWeakAxisDrill");
-    if (weakBtn) {
-      weakBtn.onclick = () => {
+        return;
+      }
+      const weakBtn = target.closest("#btnWeakAxisDrill");
+      if (weakBtn) {
         sfx("tap");
         haptic("medium");
         launchWeakestAxisDrill(weakBtn.getAttribute("data-weak-axis"));
-      };
-    }
-
-    const shareBtn = document.getElementById("btnShareResult");
-    if (shareBtn) {
-      shareBtn.onclick = () => {
+        return;
+      }
+      if (target.closest("#btnShareResult")) {
         sfx("tap");
         haptic("light");
         const validPvt = state.pvtHistory.map((p) => Number(p && (p.medianMs ?? p.avg))).filter((n) => Number.isFinite(n) && n > 0 && n <= 1500);
@@ -4405,27 +3574,22 @@
           shareText: msg,
           shareUrl: getShareUrl(null)
         });
-      };
-    }
-
-    const aboutBtn = document.getElementById("btnAboutApp");
-    if (aboutBtn) aboutBtn.onclick = () => { sfx("tap"); haptic("light"); openAboutModal(); };
-
-    const pvtModeBtn = document.getElementById("btnPvtMode");
-    if (pvtModeBtn) {
-      pvtModeBtn.onclick = () => {
+        return;
+      }
+      if (target.closest("#btnAboutApp")) { sfx("tap"); haptic("light"); openAboutModal(); return; }
+      if (target.closest("#btnPvtMode")) {
         sfx("tap");
         haptic("light");
         pvtChartMode = pvtChartMode === "all" ? "scroll" : "all";
         render();
         const sw = document.getElementById("pvtScrollWrap");
         if (sw) sw.scrollLeft = sw.scrollWidth;
-      };
-    }
+      }
+    });
   }
 
   function pickRandom(arr, count) {
-    return arr.slice().sort(() => Math.random() - 0.5).slice(0, count);
+    return shuffleArray(arr).slice(0, count);
   }
 
   // --- Two-Buffer Slide Engine & Living Modal Controls ---
@@ -5132,8 +4296,8 @@
 
       if (r.kind === "pair-match") {
         const pm = r.item;
-        const lefts = pm.pairs.map((p, i) => ({ idx: i, text: p[0] })).sort(() => Math.random() - 0.5);
-        const rights = pm.pairs.map((p, i) => ({ idx: i, text: p[1] })).sort(() => Math.random() - 0.5);
+        const lefts = shuffleArray(pm.pairs.map((p, i) => ({ idx: i, text: p[0] })));
+        const rights = shuffleArray(pm.pairs.map((p, i) => ({ idx: i, text: p[1] })));
         let selL = null, selR = null, matched = new Set(), mistakes = 0, matchStreak = 0;
 
         const pane = setModalScene(`
@@ -5458,7 +4622,7 @@
 
       if (r.kind === "order-chain") {
         const oc = r.item;
-        const cards = oc.steps.map((text, origIdx) => ({ text, origIdx })).sort(() => Math.random() - 0.5);
+        const cards = shuffleArray(oc.steps.map((text, origIdx) => ({ text, origIdx })));
         if (cards.every((c, idx) => c.origIdx === idx)) {
           [cards[0], cards[1]] = [cards[1], cards[0]];
         }
@@ -5556,1097 +4720,80 @@
     renderRound();
   }
 
-  // --- 3. Blitz 60s Sprint Mode ---
-  function launchBlitz(completeLessonId) {
-    const pool = pickRandom(DATA.truthTrapTasks, 10).concat([
-      GEN.generateTruthTrap("bl1-" + Date.now()),
-      GEN.generateTruthTrap("bl2-" + Date.now())
-    ]).slice(0, 12);
-
-    let idx = 0, hits = 0, combo = 0, maxCombo = 0, earned = 0, secLeft = 60;
-    const blitzMistakes = [];
-    const startedAt = Date.now();
-    openModal("БЛИЦ · 60 СЕКУНД", "Темп и интуиция", false);
-
-    function startClock() {
-      const pWrap = document.getElementById("modalProgressWrap");
-      if (pWrap) pWrap.classList.remove("hidden");
-      setBlitzTimer(`${secLeft}с`);
-      regInterval(() => {
-        secLeft -= 1;
-        setBlitzTimer(`${Math.max(0, secLeft)}с`);
-        if (secLeft <= 0) finishBlitz();
-      }, 1000);
-    }
-
-    function finishBlitz() {
-      clearActiveTimers();
-      setBlitzTimer(null);
-      setComboBadge(0);
-      setModalProgress(1, false);
-      const sec = Math.max(1, Math.min(60, Math.round((Date.now() - startedAt) / 1000)));
-      const passed = hits >= Math.ceil(pool.length * 0.5);
-      let bonusSparks = passed ? 5 : 0;
-      const isPerfect = hits === pool.length;
-      if (passed && completeLessonId) {
-        const res = completeCampaignLesson(completeLessonId, isPerfect);
-        if (res.perfectBonus) bonusSparks += res.perfectBonus;
-      }
-      if (passed) state.sparks = (state.sparks || 0) + 5;
-      const streakRes = passed
-        ? markDailyExerciseDone({ xp: earned, correct: hits, perfect: isPerfect, isPolygon: !completeLessonId, isMetricTrainer: false })
-        : { extended: false, prevStreak: state.streak, newStreak: state.streak, newlyDoneQuests: [], contractCompleted: null };
-      saveState();
-      if (passed) {
-        sfx("win");
-        haptic("success");
-      } else {
-        sfx("err");
-        haptic("error");
-      }
-
-      const reviewHtml = blitzMistakes.length
-        ? `<details class="blitz-review-card">
-            <summary class="blitz-review-head">Разбор ошибок (${blitzMistakes.length})</summary>
-            <div class="blitz-review-list">
-              ${blitzMistakes.map((m) => `
-                <div class="blitz-review-item">
-                  <div class="blitz-review-q">${m.statement}</div>
-                  <div class="blitz-review-ans">Верно: <strong class="${m.isTruth ? "tag-truth" : "tag-trap"}">${m.isTruth ? "Правда" : "Ловушка"}</strong>${m.explain ? ` — ${m.explain}` : ""}</div>
-                </div>
-              `).join("")}
-            </div>
-          </details>`
-        : "";
-
-      const pane = setModalScene(`
-        ${passed ? renderStreakFlameScene(streakRes) : ""}
-        ${passed ? renderNewlyDoneQuestsHtml(streakRes) : ""}
-        <div class="hero-card" ${!passed ? 'style="border-color:var(--err);"' : ""}>
-          <div class="hero-tag" ${!passed ? 'style="color:var(--err);"' : ""}>
-            ${passed ? `${isPerfect ? "👑 ЧИСТЫЙ БЛИЦ" : "БЛИЦ ЗАВЕРШЁН"} · +${bonusSparks} ✦` : "НУЖНО ПОТОЧНЕЕ"}
-          </div>
-          <div class="big-num">${hits} <span style="font-size:18px;color:var(--text-2);">/ ${pool.length}</span></div>
-          <p class="hero-lead">${passed ? `Максимальное комбо в спринте: <strong>x${maxCombo}</strong>.` : `Для зачёта блица нужно минимум ${Math.ceil(pool.length * 0.5)}/${pool.length}.`}</p>
-        </div>
-        ${renderFinaleSpeed(earned, `${hits}/${pool.length}`, `${sec} с`, "ТЕМП")}
-        ${reviewHtml}
-        ${!passed ? `<button class="btn-primary" id="blitzRetry" type="button">Повторить блиц</button><button class="btn-secondary" id="blitzDone" type="button">Закрыть</button>` : `<button class="btn-primary" id="blitzDone" type="button">Забрать опыт</button>`}
-      `, true);
-      if (passed) { bindFinaleQuestButtons(pane); launchConfetti(); }
-      pane.querySelector("#blitzDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
-      const br = pane.querySelector("#blitzRetry");
-      if (br) br.onclick = () => { sfx("tap"); launchBlitz(completeLessonId); };
-    }
-
-    function nextCard() {
-      setModalProgress(idx / pool.length, idx > 0);
-      if (idx >= pool.length || secLeft <= 0) { finishBlitz(); return; }
-      const tf = pool[idx];
-      const pane = setModalScene(`
-        <div class="prompt-context">ТЕЗИС ${idx + 1} ИЗ ${pool.length} · ${tf.tag}</div>
-        <div class="prompt-card">
-          <p class="prompt-main">${tf.statement}</p>
-          ${renderVisual(tf.visual)}
-        </div>
-        <div class="truth-grid">
-          <button type="button" class="truth-btn" data-btf="1"><span style="font-size:22px;">✓</span><span>Правда</span></button>
-          <button type="button" class="truth-btn" data-btf="0"><span style="font-size:22px;">✕</span><span>Ловушка</span></button>
-        </div>
-      `, idx > 0);
-      let locked = false;
-      pane.querySelectorAll("[data-btf]").forEach((btn) => {
-        btn.onclick = () => {
-          if (locked) return;
-          locked = true;
-          const ok = (btn.getAttribute("data-btf") === "1") === tf.isTruth;
-          if (ok) {
-            hits++;
-            combo++;
-            if (combo > maxCombo) maxCombo = combo;
-            btn.classList.add("correct");
-            triggerPop(btn);
-          } else {
-            combo = 0;
-            if (tf && tf.id) addMistakeToBank(tf.id);
-            blitzMistakes.push({ statement: tf.statement, isTruth: tf.isTruth, explain: tf.explain });
-            btn.classList.add("wrong");
-            triggerShake(btn);
-          }
-          setComboBadge(combo);
-          earned += awardStepXp("calc", ok, combo).gain;
-          sfx(ok ? "ok" : "err", combo);
-          haptic(ok ? "light" : "error");
-          regTimeout(() => { idx++; nextCard(); }, 280);
-        };
-      });
-    }
-
-    const intro = setModalScene(`
-      <div class="prompt-card">
-        <p class="prompt-main">60 секунд на 12 коротких тезисов: жми <strong>Правда</strong> или <strong>Ловушка</strong> как можно точнее и быстрее.</p>
-      </div>
-      <button class="btn-primary" id="blitzStartBtn" type="button">Старт Блица</button>
-    `, false);
-    intro.querySelector("#blitzStartBtn").onclick = () => {
-      getAudioCtx();
-      sfx("tap");
-      startClock();
-      nextCard();
-    };
-  }
-
-  // --- 4. Focus Menu & Formats ---
-  function openFocusMenu() {
-    const pane = setModalScene(`
-      <article class="track-card" id="goOddOne">
-        <div class="track-top">
-          <h3 class="track-name">Поиск сбоя (4×4)</h3>
-          <span class="lvl-badge">5 сеток</span>
-        </div>
-        <p class="track-payoff">Найди 1 элемент среди 16, который нарушает правило. Быстрая тренировка внимательности.</p>
-      </article>
-      <article class="track-card" id="goAntiBait">
-        <div class="track-top">
-          <h3 class="track-name">Анти-приманка (30 сек)</h3>
-          <span class="lvl-badge">Go / No-Go</span>
-        </div>
-        <p class="track-payoff">Жми только на зелёную цель. Яркие приманки («СРОЧНО», «БОНУС») нужно игнорировать.</p>
-      </article>
-      <article class="track-card" id="goMatrixSet">
-        <div class="track-top">
-          <h3 class="track-name">Матрицы 3×3 (генератор)</h3>
-          <span class="lvl-badge">5 задач</span>
-        </div>
-        <p class="track-payoff">Свежий процедурный набор геометрических закономерностей каждый раз.</p>
-      </article>
-      <article class="track-card" id="goNBack">
-        <div class="track-top">
-          <h3 class="track-name">Dual ${state.nbackLevel}-Back со звуком</h3>
-          <span class="lvl-badge">Адаптивно</span>
-        </div>
-        <p class="track-payoff">Удержание позиции и звука на ${state.nbackLevel} шага назад. Тренирует концентрацию внимания.</p>
-      </article>
-    `, false);
-    openModal("ПОЛИГОН · ВЫДЕРЖКА", "Выбери формат", false);
-    document.getElementById("modalBody").appendChild(pane);
-
-    pane.querySelector("#goOddOne").onclick = () => { sfx("tap"); haptic("medium"); launchOddOneOut(null); };
-    pane.querySelector("#goAntiBait").onclick = () => { sfx("tap"); haptic("medium"); launchAntiBait(null); };
-    pane.querySelector("#goMatrixSet").onclick = () => {
-      sfx("tap");
-      haptic("medium");
-      state.matrixAttempts += 1;
-      saveState();
-      const mats = GEN.generateMatrixSet(5, "m-" + Date.now()).map((m, i) => ({
-        kind: "matrix", track: "focus", label: `МАТРИЦА ${i + 1} ИЗ 5`, item: m
-      }));
-      runMixedSession("ВЫДЕРЖКА", "Прогрессивные матрицы", mats, null);
-    };
-    pane.querySelector("#goNBack").onclick = () => { sfx("tap"); haptic("medium"); launchNBack(null); };
-  }
-
-  function launchOddOneOut(completeLessonId) {
-    const rounds = GEN.generateOddOneOut(5, "odd-" + Date.now());
-    let idx = 0, hits = 0, combo = 0, maxCombo = 0, earned = 0;
-    const startedAt = Date.now();
-    openModal("ВЫДЕРЖКА · ВНИМАНИЕ", "Поиск сбоя 4×4", true);
-
-    function renderGrid() {
-      setModalProgress(idx / rounds.length, idx > 0);
-      if (idx >= rounds.length) {
-        setComboBadge(0);
-        const sec = ((Date.now() - startedAt) / 1000).toFixed(1);
-        const passed = hits >= Math.ceil(rounds.length * 0.5);
-        let bonusSparks = passed ? 5 : 0;
-        const isPerfect = hits === rounds.length;
-        if (passed && completeLessonId) {
-          const res = completeCampaignLesson(completeLessonId, isPerfect);
-          if (res.perfectBonus) bonusSparks += res.perfectBonus;
-        }
-        if (passed) state.sparks = (state.sparks || 0) + 5;
-        const streakRes = passed
-          ? markDailyExerciseDone({ xp: earned, correct: hits, perfect: isPerfect, isPolygon: !completeLessonId, isMetricTrainer: false })
-          : { extended: false, prevStreak: state.streak, newStreak: state.streak, newlyDoneQuests: [], contractCompleted: null };
-        saveState();
-        if (passed) {
-          sfx("win");
-          haptic("success");
-        } else {
-          sfx("err");
-          haptic("error");
-        }
-        const pane = setModalScene(`
-          ${passed ? renderStreakFlameScene(streakRes) : ""}
-          ${passed ? renderNewlyDoneQuestsHtml(streakRes) : ""}
-          <div class="hero-card" ${!passed ? 'style="border-color:var(--err);"' : ""}>
-            <div class="hero-tag" ${!passed ? 'style="color:var(--err);"' : ""}>
-              ${passed ? `${isPerfect ? "👑 ИДЕАЛЬНО" : "СКАН ЗАВЕРШЁН"} · +${bonusSparks} ✦` : "НУЖНО ВНИМАТЕЛЬНЕЕ"}
-            </div>
-            <div class="big-num">${hits} <span style="font-size:16px;color:var(--text-2);">/ ${rounds.length}</span></div>
-            <p class="hero-lead">${passed ? `Все ${rounds.length} сеток пройдены за ${sec} с — чем быстрее темп, тем выше концентрация.` : `Нужно минимум ${Math.ceil(rounds.length * 0.5)}/${rounds.length} верных сеток.`}</p>
-          </div>
-          ${renderFinaleSpeed(earned, `x${maxCombo}`, `${sec} с`, "КОМБО")}
-          ${!passed ? `<button class="btn-primary" id="oddRetry">Повторить</button><button class="btn-secondary" id="oddDone">Закрыть</button>` : `<button class="btn-primary" id="oddDone">Забрать опыт</button>`}
-        `, true);
-        if (passed) { bindFinaleQuestButtons(pane); launchConfetti(); }
-        pane.querySelector("#oddDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
-        const oddRetryBtn = pane.querySelector("#oddRetry");
-        if (oddRetryBtn) oddRetryBtn.onclick = () => { sfx("tap"); launchOddOneOut(completeLessonId); };
-        return;
-      }
-
-      const r = rounds[idx];
-      let locked = false;
-      const pane = setModalScene(`
-        <div class="prompt-context">СЕТКА ${idx + 1} ИЗ ${rounds.length} · НАЙДИ 1 ЛИШНИЙ ЭЛЕМЕНТ</div>
-        <div class="odd-grid">
-          ${r.cells.map((c, ci) => `<button type="button" class="odd-cell" data-ci="${ci}">${GEN.renderCellSvg(c)}</button>`).join("")}
-        </div>
-      `, idx > 0);
-      pane.querySelectorAll("[data-ci]").forEach((btn) => {
-        btn.onclick = () => {
-          if (locked) return;
-          locked = true;
-          const pick = parseInt(btn.getAttribute("data-ci"), 10);
-          const ok = pick === r.oddIdx;
-          if (ok) {
-            hits++;
-            combo++;
-            if (combo > maxCombo) maxCombo = combo;
-            triggerPop(btn);
-          } else {
-            combo = 0;
-            triggerShake(btn);
-            const real = pane.querySelector(`[data-ci="${r.oddIdx}"]`);
-            if (real) real.classList.add("flash-ok");
-          }
-          setComboBadge(combo);
-          earned += awardStepXp("focus", ok, combo).gain;
-          btn.classList.add(ok ? "flash-ok" : "flash-err");
-          sfx(ok ? "ok" : "err", combo);
-          haptic(ok ? "light" : "error");
-          regTimeout(() => { idx++; renderGrid(); }, 460);
-        };
-      });
-    }
-
-    renderGrid();
-  }
-
-  function launchAntiBait(completeLessonId) {
-    const baits = ["СРОЧНО ЖМИ!", "БОНУС ×10", "СЕКРЕТ +40 IQ", "ПОСЛЕДНИЙ ШАНС"];
-    const total = 12;
-    let step = 0, hits = 0, baitClicks = 0, misses = 0, curKind = "wait", responded = false;
-    openModal("ВЫДЕРЖКА · 30 СЕК", "Анти-приманка", true);
-
-    const intro = setModalScene(`
-      <div class="prompt-card">
-        <p class="prompt-main">Правило одно: нажимай только на <strong>ЗЕЛЁНЫЙ «ЦЕЛЬ»</strong>. Оранжевые кликбейт-приманки пропускай.</p>
-      </div>
-      <button class="btn-primary" id="abStart">Начать (12 сигналов)</button>
-    `, false);
-    intro.querySelector("#abStart").onclick = () => {
-      getAudioCtx();
-      sfx("tap");
-      nextStimulus();
-    };
-
-    function nextStimulus() {
-      setModalProgress(step / total, step > 0);
-      if (step >= total) {
-        const targetsTotal = Math.max(1, hits + misses);
-        const accPct = Math.max(0, Math.round(((hits - baitClicks) / targetsTotal) * 100));
-        const passed = hits > 0 && accPct >= 50;
-        const xpGain = awardBonusXp("focus", Math.max(5, hits * 5 - baitClicks * 3));
-        let bonusSparks = passed ? 5 : 0;
-        const isPerfect = passed && baitClicks === 0 && misses === 0;
-        if (passed && completeLessonId) {
-          const res = completeCampaignLesson(completeLessonId, isPerfect);
-          if (res.perfectBonus) bonusSparks += res.perfectBonus;
-        }
-        if (passed) state.sparks = (state.sparks || 0) + 5;
-        const streakRes = passed
-          ? markDailyExerciseDone({ xp: xpGain, correct: hits, perfect: isPerfect, isPolygon: !completeLessonId, isMetricTrainer: false })
-          : { extended: false, prevStreak: state.streak, newStreak: state.streak, newlyDoneQuests: [], contractCompleted: null };
-        saveState();
-        if (passed) {
-          sfx("win");
-          haptic("success");
-        } else {
-          sfx("err");
-          haptic("error");
-        }
-        const pane = setModalScene(`
-          ${passed ? renderStreakFlameScene(streakRes) : ""}
-          ${passed ? renderNewlyDoneQuestsHtml(streakRes) : ""}
-          <div class="hero-card" ${!passed ? 'style="border-color:var(--err);"' : ""}>
-            <div class="hero-tag" ${!passed ? 'style="color:var(--err);"' : ""}>
-              ${passed ? `${isPerfect ? "👑 ЖЕЛЕЗНАЯ ВЫДЕРЖКА" : "ВЫДЕРЖКА"} · +${bonusSparks} ✦` : "ПОТРЕНИРУЙ ВЫДЕРЖКУ"}
-            </div>
-            <div class="big-num">${hits} <span style="font-size:16px;color:var(--text-2);">попаданий</span></div>
-            <p class="hero-lead">Срывов на приманку: <strong>${baitClicks}</strong> · Пропусков: <strong>${misses}</strong>${!passed ? " · Нужно ≥ 50% и хотя бы 1 попадание." : "."}</p>
-          </div>
-          ${renderFinaleAccuracy(xpGain, Math.min(100, accPct), `${baitClicks} срыв.`, passed, "СРЫВЫ")}
-          ${!passed ? `<button class="btn-primary" id="abRetry">Повторить</button><button class="btn-secondary" id="abDone">Закрыть</button>` : `<button class="btn-primary" id="abDone">Забрать опыт</button>`}
-        `, true);
-        if (passed) { bindFinaleQuestButtons(pane); launchConfetti(); }
-        pane.querySelector("#abDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
-        const abRetryBtn = pane.querySelector("#abRetry");
-        if (abRetryBtn) abRetryBtn.onclick = () => { sfx("tap"); launchAntiBait(completeLessonId); };
-        return;
-      }
-
-      responded = false;
-      const isBait = Math.random() < 0.45;
-      curKind = isBait ? "bait" : "go";
-      const label = isBait ? baits[Math.floor(Math.random() * baits.length)] : "ЦЕЛЬ · ЖМИ";
-
-      const pane = setModalScene(`
-        <div class="prompt-context">СИГНАЛ ${step + 1} / ${total} · ПОПАДАНИЙ: ${hits} · СРЫВОВ: ${baitClicks}</div>
-        <div id="abPad" class="pvt-pad ${curKind}">
-          <div style="font-size:24px;font-weight:800;color:${isBait ? "var(--accent)" : "var(--ok)"};">${label}</div>
-          <div style="font-size:12px;color:var(--text-2);margin-top:6px;">${isBait ? "Не нажимай — это приманка" : "Быстрое касание!"}</div>
-        </div>
-      `, false);
-
-      const pad = pane.querySelector("#abPad");
-      pad.addEventListener("pointerdown", () => {
-        if (responded) return;
-        responded = true;
-        if (curKind === "go") {
-          hits++;
-          sfx("ok", hits);
-          haptic("light");
-          pad.innerHTML = `<div style="font-size:22px;font-weight:800;color:var(--ok);">ЕСТЬ</div>`;
-        } else {
-          baitClicks++;
-          sfx("err");
-          haptic("error");
-          pad.className = "pvt-pad early";
-          triggerShake(pad);
-          pad.innerHTML = `<div style="font-size:20px;font-weight:800;color:var(--err);">СРЫВ!</div>`;
-        }
-      });
-
-      regTimeout(() => {
-        if (!responded && curKind === "go") misses++;
-        step++;
-        nextStimulus();
-      }, 1450);
-    }
-  }
-
-  // --- 5. Pure PVT Reaction Test ---
-  function launchPVT(trialsTotal) {
-    let trial = 0, phase = "wait", goAt = 0, waitTimer = null, interrupted = false;
-    const times = [];
-    openModal("ЗАМЕР СОСТОЯНИЯ", "Скорость реакции (PVT)", true);
-
-    const onVisChange = () => {
-      if (document.hidden) {
-        if (phase === "wait" || phase === "go") {
-          cancelRegTimeout(waitTimer);
-          waitTimer = null;
-          phase = "paused";
-          interrupted = true;
-        }
-      } else if (interrupted && phase === "paused") {
-        interrupted = false;
-        showToast("Замер прерван — повтор попытки");
-        nextTrial();
-      }
-    };
-    document.addEventListener("visibilitychange", onVisChange);
-    activeCleanups.push(() => document.removeEventListener("visibilitychange", onVisChange));
-
-    function drawIntro() {
-      const pane = setModalScene(`
-        <div class="prompt-card">
-          <p class="prompt-main">Нажимай на экран сразу, как появится зелёный сигнал. ${trialsTotal} замеров, около 20 секунд.</p>
-        </div>
-        <button class="btn-primary" id="pvtStart">Начать замер</button>
-      `, false);
-      pane.querySelector("#pvtStart").onclick = () => {
-        getAudioCtx();
-        sfx("tap");
-        nextTrial();
-      };
-    }
-
-    function nextTrial() {
-      setModalProgress(trial / trialsTotal, trial > 0);
-      if (trial >= trialsTotal) { finish(); return; }
-      phase = "wait";
-      const pane = setModalScene(`
-        <div class="prompt-context">ЗАМЕР ${trial + 1} ИЗ ${trialsTotal}</div>
-        <div id="pvtPad" class="pvt-pad waiting">
-          <div style="font-size:19px;font-weight:800;">Жди зелёного сигнала...</div>
-        </div>
-      `, false);
-      const pad = pane.querySelector("#pvtPad");
-      pad.addEventListener("pointerdown", () => {
-        if (phase === "wait") {
-          phase = "early";
-          cancelRegTimeout(waitTimer);
-          waitTimer = null;
-          sfx("err");
-          haptic("error");
-          pad.className = "pvt-pad early";
-          triggerShake(pad);
-          pad.innerHTML = `<div style="font-size:19px;font-weight:800;">Рано!</div>`;
-          regTimeout(nextTrial, 750);
-        } else if (phase === "go") {
-          const rt = Math.round(performance.now() - goAt);
-          if (rt > 5000) {
-            phase = "pause";
-            sfx("err");
-            haptic("error");
-            pad.className = "pvt-pad early";
-            pad.innerHTML = `<div style="font-size:17px;font-weight:800;">Слишком долго (&gt;5 с) — повтор</div>`;
-            regTimeout(nextTrial, 750);
-            return;
-          }
-          times.push(rt);
-          trial++;
-          phase = "pause";
-          sfx("ok", trial);
-          haptic("medium");
-          pad.className = "pvt-pad waiting";
-          pad.innerHTML = `<div class="big-num">${rt} мс</div>`;
-          regTimeout(nextTrial, 550);
-        }
-      });
-
-      waitTimer = regTimeout(() => {
-        waitTimer = null;
-        if (phase !== "wait") return;
-        phase = "go";
-        goAt = performance.now();
-        pad.className = "pvt-pad go";
-        pad.innerHTML = `<div style="font-size:26px;font-weight:800;color:var(--ok);">ЖМИ!</div>`;
-        playTone(640, 65, "sine", 0.08, 0);
-      }, 1100 + Math.random() * 2100);
-    }
-
-    function finish() {
-      setModalProgress(1, true);
-      const sorted = times.slice().sort((a, b) => a - b);
-      const median = sorted[Math.floor(sorted.length / 2)] || 280;
-      const lapses = times.filter((t) => t > 400).length;
-      const entry = {
-        ts: Date.now(),
-        medianMs: median,
-        lapses,
-        sleepBucket: state.checkin.sleepBucket,
-        screenBucket: state.checkin.screenBucket
-      };
-      state.pvtHistory.push(entry);
-      if (state.pvtHistory.length > 150) state.pvtHistory.shift();
-
-      const xpGain = awardBonusXp("speed", median <= 265 ? 35 : median <= 325 ? 25 : 15);
-      state.sparks = (state.sparks || 0) + 5;
-      const streakRes = markDailyExerciseDone({ xp: xpGain, correct: times.length, perfect: lapses === 0, isPolygon: true, isMetricTrainer: true });
-      saveState();
-      sfx("win");
-      launchConfetti();
-      haptic("success");
-
-      const note = median <= 265 ? "Ясная голова, высокий темп." : median <= 325 ? "Нормальный рабочий темп." : "Есть утомление или влияние недосыпа.";
-
-      function drawFinish(animate) {
-        const pane = setModalScene(`
-          ${renderStreakFlameScene(streakRes)}
-          ${renderNewlyDoneQuestsHtml(streakRes)}
-          <div class="hero-card">
-            <div class="hero-tag">ИТОГ PVT · +5 ✦</div>
-            <div class="big-num">${median} <span style="font-size:16px;color:var(--text-2);">мс</span></div>
-            <p class="hero-lead">${note} Сбоев >400 мс: ${lapses}.</p>
-          </div>
-          ${renderFinaleSpeed(xpGain, `${lapses} сб.`, `${median} мс`, "СБОЕВ")}
-          <div class="card">
-            <div class="section-title" style="margin-bottom:4px;">Отметка сна для этого замера</div>
-            <div class="chip-row">
-              ${[["<6", "<6 ч"], ["6-7", "6–7 ч"], ["7-8", "7–8 ч"], ["8+", "8+ ч"]].map(([k, lbl]) => `
-                <button type="button" class="chip-opt ${entry.sleepBucket === k ? "active" : ""}" data-pvt-sleep="${k}">${lbl}</button>
-              `).join("")}
-            </div>
-          </div>
-          <button class="btn-primary" id="pvtDone">Сохранить результат</button>
-        `, animate);
-        pane.querySelectorAll("[data-pvt-sleep]").forEach((b) => {
-          b.onclick = () => {
-            const val = b.getAttribute("data-pvt-sleep");
-            entry.sleepBucket = val;
-            state.checkin.sleepBucket = val;
-            saveState();
-            sfx("tap");
-            drawFinish(false);
-          };
-        });
-        bindFinaleQuestButtons(pane);
-        pane.querySelector("#pvtDone").onclick = () => { sfx("tap"); closeModal(); };
-      }
-
-      drawFinish(true);
-    }
-
-    drawIntro();
-  }
-
-  function getShareUrl(duelSeed) {
-    const botParam = new URLSearchParams(window.location.search).get("bot");
-    if (botParam && duelSeed) {
-      return `https://t.me/${encodeURIComponent(botParam)}?start=duel_${encodeURIComponent(duelSeed)}`;
-    }
-    if (botParam) {
-      return `https://t.me/${encodeURIComponent(botParam)}`;
-    }
-    const base = window.location.origin + window.location.pathname;
-    return duelSeed ? `${base}?duel=${encodeURIComponent(duelSeed)}` : base;
-  }
-
-  function shareTextOrUrl(text, url) {
-    const fullText = url ? `${text}\n${url}` : text;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(fullText).catch(() => {});
-    }
-    const inTelegramClient = !!(tg && tg.openTelegramLink && (tg.initData || (tg.platform && tg.platform !== "unknown")));
-    if (inTelegramClient && url && !/^https?:\/\/(localhost|127\.0\.0\.1)/i.test(url)) {
-      const tgShare = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
-      tg.openTelegramLink(tgShare);
-      return;
-    }
-    showToast("Результат и ссылка скопированы");
-  }
-
-  function loadSameOriginImage(src) {
-    return new Promise((resolve) => {
-      if (!src) { resolve(null); return; }
-      const img = new Image();
-      const done = (ok) => resolve(ok && img.naturalWidth > 0 ? img : null);
-      img.onload = () => done(true);
-      img.onerror = () => done(false);
-      img.src = src;
-    });
-  }
-
-  function canvasRoundRectPath(ctx, x, y, w, h, r) {
-    const rad = Math.min(r, w / 2, h / 2);
-    ctx.beginPath();
-    ctx.moveTo(x + rad, y);
-    ctx.lineTo(x + w - rad, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
-    ctx.lineTo(x + w, y + h - rad);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
-    ctx.lineTo(x + rad, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
-    ctx.lineTo(x, y + rad);
-    ctx.quadraticCurveTo(x, y, x + rad, y);
-    ctx.closePath();
-  }
-
-  function drawCoverArt(ctx, img, x, y, w, h) {
-    if (!img || !img.naturalWidth || !img.naturalHeight) return;
-    const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
-    const dw = img.naturalWidth * scale;
-    const dh = img.naturalHeight * scale;
-    const dx = x + (w - dw) / 2;
-    const dy = y + (h - dh) * 0.35;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x, y, w, h);
-    ctx.clip();
-    ctx.drawImage(img, dx, dy, dw, dh);
-    ctx.restore();
-  }
-
-  async function buildShareCardPng(opts) {
-    const W = 900;
-    const H = 1350;
-    const canvas = document.createElement("canvas");
-    canvas.width = W;
-    canvas.height = H;
-    const ctx = canvas.getContext("2d");
-
-    const gallery = DATA.artGallery || [];
-    const myArt = state.equippedBanner ? gallery.find((a) => a.id === state.equippedBanner) : null;
-    const oppArt = opts && opts.opp && opts.opp.bannerId
-      ? gallery.find((a) => a.id === opts.opp.bannerId)
-      : null;
-
-    const [bannerImg, oppImg] = await Promise.all([
-      loadSameOriginImage(myArt ? myArt.img : ""),
-      loadSameOriginImage(oppArt ? oppArt.img : "")
-    ]);
-
-    // Clean flat dark card helper matching Cortex UI (no gradients or glow)
-    const drawCard = (x, y, w, h, r, borderCol) => {
-      ctx.fillStyle = "#141720";
-      canvasRoundRectPath(ctx, x, y, w, h, r);
-      ctx.fill();
-      ctx.strokeStyle = borderCol || "#2D3444";
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-    };
-
-    // 1. Clean base background + crisp top painting banner
-    ctx.fillStyle = "#0B0D11";
-    ctx.fillRect(0, 0, W, H);
-
-    if (bannerImg) {
-      drawCoverArt(ctx, bannerImg, 0, 0, W, 465);
-      const grad = ctx.createLinearGradient(0, 0, 0, 470);
-      grad.addColorStop(0, "rgba(11,13,17,0.08)");
-      grad.addColorStop(0.4, "rgba(11,13,17,0.30)");
-      grad.addColorStop(0.78, "rgba(11,13,17,0.86)");
-      grad.addColorStop(1, "rgba(11,13,17,1)");
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, W, 470);
-    } else {
-      const bgGrad = ctx.createLinearGradient(0, 0, 0, 465);
-      bgGrad.addColorStop(0, "#161A24");
-      bgGrad.addColorStop(1, "#11141C");
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, W, 465);
-    }
-
-    // Clean subtle gold outer border
-    ctx.strokeStyle = "rgba(242, 184, 75, 0.45)";
-    ctx.lineWidth = 3;
-    canvasRoundRectPath(ctx, 18, 18, W - 36, H - 36, 36);
-    ctx.stroke();
-
-    // Top brand stamp + right tag
-    ctx.fillStyle = "rgba(15, 17, 23, 0.84)";
-    canvasRoundRectPath(ctx, 48, 44, 252, 52, 26);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(235, 106, 66, 0.72)";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = "#EB6A42";
-    ctx.font = "800 24px monospace";
-    ctx.textAlign = "left";
-    ctx.fillText("CORTEX · LAB", 76, 78);
-
-    const rightTag = opts.mode === "duel"
-      ? `ДУЭЛЬ · ${String(opts.seed || "").toUpperCase()}`
-      : (opts.mode === "session" ? "ТРЕНИРОВКА" : "ПРОФИЛЬ");
-    ctx.fillStyle = "rgba(15, 17, 23, 0.84)";
-    canvasRoundRectPath(ctx, W - 320, 44, 272, 52, 26);
-    ctx.fill();
-    ctx.strokeStyle = "#343B4D";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = "#FFFFFF";
-    ctx.font = "800 23px monospace";
-    ctx.textAlign = "center";
-    ctx.fillText(rightTag, W - 184, 78);
-
-    // Player identity row
-    const user = getTelegramUserProfile();
-    const ov = getOverallLevelInfo();
-
-    ctx.fillStyle = "#EB6A42";
-    canvasRoundRectPath(ctx, 52, 240, 106, 106, 28);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.35)";
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-
-    ctx.fillStyle = "#FFFFFF";
-    ctx.font = "800 50px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(user.initial, 105, 310);
-
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#FFFFFF";
-    ctx.font = "800 44px sans-serif";
-    ctx.fillText(String(user.name).slice(0, 18), 182, 288);
-
-    // Level & streak pills
-    ctx.fillStyle = "rgba(11, 13, 19, 0.78)";
-    canvasRoundRectPath(ctx, 182, 308, 206, 42, 21);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(242, 184, 75, 0.85)";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = "#FAD068";
-    ctx.font = "800 22px monospace";
-    ctx.textAlign = "center";
-    ctx.fillText(`УРОВЕНЬ ${ov.level}`, 285, 337);
-
-    ctx.fillStyle = "rgba(11, 13, 19, 0.78)";
-    canvasRoundRectPath(ctx, 404, 308, 198, 42, 21);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(235, 106, 66, 0.85)";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = "#FF9E70";
-    ctx.fillText(`СЕРИЯ ${state.streak} ДН.`, 503, 337);
-
-    if (myArt) {
-      const bannerTitle = myArt.title.slice(0, 32);
-      ctx.font = "700 21px sans-serif";
-      const lblW = ctx.measureText("Баннер:").width;
-      const titleW = ctx.measureText(bannerTitle).width;
-      const pillW = Math.min(W - 104, Math.max(280, Math.ceil(lblW + titleW + 58)));
-      ctx.fillStyle = "rgba(15, 18, 26, 0.84)";
-      canvasRoundRectPath(ctx, 52, 376, pillW, 42, 21);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(242, 184, 75, 0.35)";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#F2B84B";
-      ctx.fillText("Баннер:", 72, 405);
-      ctx.fillStyle = "#F4F6FB";
-      ctx.fillText(bannerTitle, 72 + lblW + 10, 405);
-    }
-
-    // Main content block (y: 446..1180)
-    if (opts.mode === "duel") {
-      const hasOpp = !!opts.opp;
-      const badgeColor = !hasOpp ? "#EB6A42" : (opts.won ? "#36B37E" : opts.tie ? "#F2B84B" : "#E25B5B");
-      const badgeText = !hasOpp ? "ВЫЗОВ НА БАТТЛ" : (opts.won ? "ПОБЕДА В ДУЭЛИ" : opts.tie ? "РОВНАЯ НИЧЬЯ" : "СОПЕРНИК ВПЕРЕДИ");
-
-      drawCard(48, 446, W - 96, 334, 28, badgeColor);
-
-      ctx.textAlign = "center";
-      ctx.fillStyle = badgeColor;
-      ctx.font = "800 28px monospace";
-      ctx.fillText(badgeText, W / 2, 504);
-
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "800 104px monospace";
-      ctx.fillText(`${opts.score} / ${opts.total || 5}`, W / 2, 616);
-
-      ctx.fillStyle = "#CBD3E3";
-      ctx.font = "700 32px monospace";
-      ctx.fillText(`Время: ${opts.sec} с`, W / 2, 668);
-
-      const pat = Array.isArray(opts.pattern) ? opts.pattern : [];
-      if (pat.length) {
-        const sq = 46;
-        const gap = 14;
-        const startX = (W - (pat.length * sq + (pat.length - 1) * gap)) / 2;
-        pat.forEach((ok, idx) => {
-          const sx = startX + idx * (sq + gap);
-          ctx.fillStyle = ok ? "#36B37E" : "#E25B5B";
-          canvasRoundRectPath(ctx, sx, 704, sq, sq, 10);
-          ctx.fill();
-        });
-      }
-
-      if (hasOpp) {
-        const drawSideCard = (x, titleLbl, artObj, imgObj, metaText, accent) => {
-          drawCard(x, 808, 386, 356, 24, accent);
-          ctx.save();
-          canvasRoundRectPath(ctx, x + 16, 824, 354, 176, 14);
-          ctx.clip();
-          if (imgObj) {
-            drawCoverArt(ctx, imgObj, x + 16, 824, 354, 176);
-          } else {
-            ctx.fillStyle = "#1E2536";
-            ctx.fillRect(x + 16, 824, 354, 176);
-          }
-          ctx.restore();
-          ctx.textAlign = "left";
-          ctx.fillStyle = "#CBD3E3";
-          ctx.font = "700 23px monospace";
-          ctx.fillText(titleLbl.slice(0, 22), x + 22, 1042);
-          ctx.fillStyle = "#FFFFFF";
-          ctx.font = "800 36px monospace";
-          ctx.fillText(metaText, x + 22, 1094);
-          ctx.fillStyle = accent;
-          ctx.font = "700 21px sans-serif";
-          ctx.fillText(artObj ? artObj.title.slice(0, 24) : "Без баннера", x + 22, 1138);
-        };
-        drawSideCard(48, `ТЫ · УР. ${ov.level}`, myArt, bannerImg, `${opts.score}/5 · ${opts.sec} с`, "#EB6A42");
-        const oppName = String(opts.opp.name || "Соперник");
-        const oppLvlLbl = opts.opp.level ? `${oppName} · УР. ${opts.opp.level}` : oppName;
-        drawSideCard(466, oppLvlLbl, oppArt, oppImg, `${opts.opp.score}/5 · ${opts.opp.sec} с`, "#4FA8E8");
-      } else {
-        drawCard(48, 808, W - 96, 356, 24, "#EB6A42");
-        ctx.textAlign = "center";
-        ctx.fillStyle = "#FFFFFF";
-        ctx.font = "800 38px sans-serif";
-        ctx.fillText("Попробуй побить мой результат", W / 2, 954);
-        ctx.fillStyle = "#F2B84B";
-        ctx.font = "800 44px monospace";
-        ctx.fillText(`КОД: ${String(opts.seed || "").toUpperCase()}`, W / 2, 1024);
-      }
-    } else if (opts.mode === "session") {
-      const heroCol = opts.accPct === 100 ? "#F2B84B" : "#36B37E";
-      drawCard(48, 446, W - 96, 384, 28, heroCol);
-
-      ctx.textAlign = "center";
-      ctx.fillStyle = heroCol;
-      ctx.font = "800 28px monospace";
-      ctx.fillText(opts.accPct === 100 ? "ИДЕАЛЬНО · 100%" : "УРОК ПРОЙДЕН", W / 2, 506);
-
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "800 36px sans-serif";
-      ctx.fillText(String(opts.title || "Тренировка").slice(0, 30), W / 2, 562);
-
-      ctx.font = "800 104px monospace";
-      ctx.fillText(`${opts.score} / ${opts.total}`, W / 2, 680);
-
-      const pat = Array.isArray(opts.pattern) ? opts.pattern : [];
-      if (pat.length) {
-        const sq = 46;
-        const gap = 14;
-        const startX = (W - (pat.length * sq + (pat.length - 1) * gap)) / 2;
-        pat.forEach((ok, idx) => {
-          ctx.fillStyle = ok ? "#36B37E" : "#E25B5B";
-          canvasRoundRectPath(ctx, startX + idx * (sq + gap), 722, sq, sq, 10);
-          ctx.fill();
-        });
-      }
-
-      const cards = [
-        { k: "ОПЫТ", v: `+${opts.xp || 0}`, col: "#F2B84B" },
-        { k: "ТОЧНОСТЬ", v: `${opts.accPct || 0}%`, col: "#36B37E" },
-        { k: "КОМБО", v: `x${opts.maxCombo || 1}`, col: "#4FA8E8" }
-      ];
-      cards.forEach((c, idx) => {
-        const cx = 48 + idx * 274;
-        drawCard(cx, 862, 256, 264, 24, c.col);
-        ctx.textAlign = "center";
-        ctx.fillStyle = c.col;
-        ctx.font = "800 25px monospace";
-        ctx.fillText(c.k, cx + 128, 938);
-        ctx.fillStyle = "#FFFFFF";
-        ctx.font = "800 68px monospace";
-        ctx.fillText(c.v, cx + 128, 1044);
-      });
-    } else {
-      // Progress / Radar Mode
-      const kpis = [
-        { k: "ВСЕГО XP", v: String(totalXp(state)), col: "#EB6A42" },
-        { k: "ИДЕАЛЬНО", v: String(state.campaign.perfect.length), col: "#F2B84B" },
-        { k: "РЕАКЦИЯ", v: String(opts.bestPvt || "—"), col: "#4FA8E8" }
-      ];
-      kpis.forEach((c, idx) => {
-        const cx = 48 + idx * 274;
-        drawCard(cx, 446, 256, 178, 22, c.col);
-        ctx.textAlign = "center";
-        ctx.fillStyle = "#CBD3E3";
-        ctx.font = "800 24px monospace";
-        ctx.fillText(c.k, cx + 128, 502);
-        ctx.fillStyle = c.col;
-        ctx.font = "800 56px monospace";
-        ctx.fillText(c.v, cx + 128, 582);
-      });
-
-      // Radar block (clean flat surface)
-      drawCard(48, 650, W - 96, 524, 26, "#343B4D");
-
-      const cx = W / 2;
-      const cy = 934;
-      const maxR = 128;
-
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "800 28px monospace";
-      ctx.fillText("ПРОФИЛЬ НАВЫКОВ", 82, 708);
-
-      const tracks = RADAR_AXES;
-      const levels = tracks.map((t) => getLevelInfo(state.xp[t.key]).level);
-      const maxLvl = Math.max(5, ...levels);
-      const pt = (i, r) => {
-        const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
-        return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
-      };
-
-      tracks.forEach((_, i) => {
-        const [ox, oy] = pt(i, maxR);
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.lineTo(ox, oy);
-        ctx.strokeStyle = "rgba(155, 168, 194, 0.22)";
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-      });
-
-      [1, 0.66, 0.33].forEach((frac, idx) => {
-        ctx.beginPath();
-        tracks.forEach((_, i) => {
-          const [px, py] = pt(i, maxR * frac);
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        });
-        ctx.closePath();
-        ctx.strokeStyle = idx === 0 ? "#49546E" : "#343D52";
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      });
-
-      ctx.beginPath();
-      const polyPts = tracks.map((_, i) => {
-        const r = Math.max(24, (levels[i] / maxLvl) * maxR);
-        return pt(i, r);
-      });
-      polyPts.forEach(([px, py], i) => {
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      });
-      ctx.closePath();
-
-      ctx.fillStyle = "rgba(235, 106, 66, 0.32)";
-      ctx.fill();
-      ctx.strokeStyle = "#EB6A42";
-      ctx.lineWidth = 4;
-      ctx.stroke();
-
-      polyPts.forEach(([px, py]) => {
-        ctx.beginPath();
-        ctx.arc(px, py, 5.5, 0, Math.PI * 2);
-        ctx.fillStyle = "#FFFFFF";
-        ctx.fill();
-        ctx.strokeStyle = "#EB6A42";
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
-      });
-
-      tracks.forEach((t, i) => {
-        const [rawLx, ly] = pt(i, maxR + 56);
-        const lx = i === 1 ? rawLx + 16 : (i === 4 ? rawLx - 16 : rawLx);
-        const leftTxt = `${t.label} · `;
-        const rightTxt = String(levels[i]);
-        ctx.textAlign = "left";
-        ctx.font = "700 26px sans-serif";
-        const w1 = ctx.measureText(leftTxt).width;
-        ctx.font = "800 26px monospace";
-        const w2 = ctx.measureText(rightTxt).width;
-        const startX = lx - (w1 + w2) / 2;
-        ctx.fillStyle = "#F4F6FB";
-        ctx.font = "700 26px sans-serif";
-        ctx.fillText(leftTxt, startX, ly + 8);
-        ctx.fillStyle = "#F2B84B";
-        ctx.font = "800 26px monospace";
-        ctx.fillText(rightTxt, startX + w1, ly + 8);
-      });
-    }
-
-    // Footer bar
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.10)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(48, 1212);
-    ctx.lineTo(W - 48, 1212);
-    ctx.stroke();
-
-    ctx.fillStyle = "rgba(235, 106, 66, 0.16)";
-    canvasRoundRectPath(ctx, 48, 1236, 332, 50, 25);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(235, 106, 66, 0.55)";
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
-
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#FF9E70";
-    ctx.font = "800 24px monospace";
-    ctx.fillText("@cortex_lab_iq_bot", 214, 1269);
-
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#CBD3E3";
-    ctx.font = "700 24px sans-serif";
-    ctx.fillText("Тренажёр ясности и внимания", W - 48, 1269);
-
-    const dataUrl = canvas.toDataURL("image/png");
-    const blob = await new Promise((resolve) => {
-      if (canvas.toBlob) canvas.toBlob((b) => resolve(b), "image/png");
-      else resolve(null);
-    });
-    return { dataUrl, blob };
-  }
-
-  function openShareCardModal({ modalTitle, cardOpts, shareText, shareUrl }) {
-    openModal("ШЕРИНГ · PNG", modalTitle || "Карточка результата", false);
-    const pane = setModalScene(`
-      <div class="share-card-wrap">
-        <div class="share-card-skeleton" id="shareCardSkeleton">Собираем PNG-карточку…</div>
-        <img class="share-card-img hidden" id="shareCardPreview" alt="Карточка Cortex" />
-      </div>
-      <button class="btn-primary" id="btnShareCardNative" type="button" disabled>Отправить картинку (Stories / чат)</button>
-      <button class="btn-secondary" id="btnShareCardSave" type="button" disabled>Сохранить PNG</button>
-      <button class="btn-secondary" id="btnShareCardLink" type="button">Отправить текстом и ссылкой</button>
-    `, false);
-
-    let generated = null;
-    const imgEl = pane.querySelector("#shareCardPreview");
-    const skelEl = pane.querySelector("#shareCardSkeleton");
-    const btnNative = pane.querySelector("#btnShareCardNative");
-    const btnSave = pane.querySelector("#btnShareCardSave");
-    const btnLink = pane.querySelector("#btnShareCardLink");
-
-    const triggerDownload = () => {
-      if (!generated || !generated.dataUrl) return;
-      const a = document.createElement("a");
-      a.href = generated.dataUrl;
-      a.download = `cortex-${cardOpts.mode || "card"}.png`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    };
-
-    buildShareCardPng(cardOpts).then((res) => {
-      generated = res;
-      if (!pane.isConnected) return;
-      if (imgEl && skelEl) {
-        imgEl.src = res.dataUrl;
-        skelEl.classList.add("hidden");
-        imgEl.classList.remove("hidden");
-      }
-      if (btnNative) btnNative.disabled = false;
-      if (btnSave) btnSave.disabled = false;
-    }).catch(() => {
-      if (skelEl) skelEl.textContent = "Не удалось собрать PNG — отправь текстом ниже";
-    });
-
-    if (btnNative) {
-      btnNative.onclick = async () => {
-        sfx("tap");
-        haptic("medium");
-        if (!generated) return;
-        const fullText = shareUrl ? `${shareText}\n${shareUrl}` : shareText;
-        if (generated.blob && navigator.share) {
-          try {
-            const file = new File([generated.blob], "cortex-card.png", { type: "image/png" });
-            if (!navigator.canShare || navigator.canShare({ files: [file] })) {
-              await navigator.share({ files: [file], title: "Cortex", text: fullText });
-              return;
-            }
-          } catch (err) {
-            if (err && err.name === "AbortError") return;
-          }
-        }
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(fullText).catch(() => {});
-        }
-        triggerDownload();
-        showToast("PNG сохранён и текст скопирован — прикрепи в Stories или чат!");
-      };
-    }
-
-    if (btnSave) {
-      btnSave.onclick = () => {
-        sfx("tap");
-        haptic("light");
-        triggerDownload();
-        showToast("PNG сохранён (или зажми картинку для сохранения)");
-      };
-    }
-
-    if (btnLink) {
-      btnLink.onclick = () => {
-        sfx("tap");
-        haptic("light");
-        shareTextOrUrl(shareText, shareUrl);
-      };
-    }
-  }
+  // --- Trainers & Shared Finale Helper (extracted to docs/trainers.js) ---
+  const trainersApi = window.Cortex.trainers.create({
+    DATA,
+    GEN,
+    getState: () => state,
+    markScrollActive: () => { shouldScrollActive = true; },
+    reducedMotion,
+    registerCleanup: (fn) => { activeCleanups.push(fn); },
+    trackRaf: (id) => { activeRafs.push(id); },
+    untrackRaf: (id) => { const idx = activeRafs.indexOf(id); if (idx >= 0) activeRafs.splice(idx, 1); },
+    regTimeout,
+    cancelRegTimeout,
+    regInterval,
+    cancelRegInterval,
+    clearActiveTimers,
+    openModal,
+    closeModal,
+    setModalScene,
+    setModalProgress,
+    setBlitzTimer,
+    setComboBadge,
+    renderStreakFlameScene,
+    renderNewlyDoneQuestsHtml,
+    bindFinaleQuestButtons,
+    renderFinaleAccuracy,
+    renderFinaleSpeed,
+    renderVisual,
+    runMixedSession,
+    pickRandom,
+    addMistakeToBank,
+    awardBonusXp,
+    awardStepXp,
+    completeCampaignLesson,
+    markDailyExerciseDone,
+    saveState,
+    getAudioCtx,
+    playTone,
+    sfx,
+    speakLetter,
+    haptic,
+    launchConfetti,
+    triggerPop,
+    triggerShake,
+    showToast
+  });
+  const launchBlitz = trainersApi.launchBlitz;
+  const openFocusMenu = trainersApi.openFocusMenu;
+  const launchOddOneOut = trainersApi.launchOddOneOut;
+  const launchAntiBait = trainersApi.launchAntiBait;
+  const launchPVT = trainersApi.launchPVT;
+  const launchNBack = trainersApi.launchNBack;
+  const launchCorsi = trainersApi.launchCorsi;
+  const launchStroopSwitch = trainersApi.launchStroopSwitch;
+  const launchSchulte = trainersApi.launchSchulte;
+
+  // --- Share Card (extracted to docs/share-card.js) ---
+  const shareCardApi = window.Cortex.shareCard.create({
+    tg,
+    DATA,
+    RADAR_AXES,
+    getState: () => state,
+    getOverallLevelInfo,
+    getLevelInfo,
+    getTelegramUserProfile,
+    totalXp,
+    openModal,
+    setModalScene,
+    sfx,
+    haptic,
+    showToast
+  });
+  const getShareUrl = shareCardApi.getShareUrl;
+  const shareTextOrUrl = shareCardApi.shareTextOrUrl;
+  const openShareCardModal = shareCardApi.openShareCardModal;
 
   // --- 6. Seeded & Level-Matched Banner Duel ---
   function duelBannerNum(artId) {
@@ -6822,8 +4969,8 @@
 
     const rng = GEN.createRng("duel-" + seed);
     const mats = GEN.generateMatrixSet(2, "dmat-" + seed);
-    const calcs = DATA.calcScenarios.slice().sort(() => rng() - 0.5).slice(0, 2);
-    const facts = DATA.factScenarios.slice().sort(() => rng() - 0.5).slice(0, 1);
+    const calcs = shuffleArray(DATA.calcScenarios, rng).slice(0, 2);
+    const facts = shuffleArray(DATA.factScenarios, rng).slice(0, 1);
     const rounds = [
       { kind: "quiz", track: "calc", label: `ДУЭЛЬ ${seed} · 1/5`, item: calcs[0] },
       { kind: "quiz", track: "fact", label: `ДУЭЛЬ ${seed} · 2/5`, item: facts[0] },
@@ -7301,683 +5448,6 @@
     });
   }
 
-  // --- 7. Adaptive Dual N-Back ---
-  function launchNBack(completeLessonId) {
-    const N = state.nbackLevel || 2;
-    const tokens = [
-      { letter: "K", freq: 261.6 },
-      { letter: "M", freq: 329.6 },
-      { letter: "R", freq: 392.0 },
-      { letter: "T", freq: 440.0 },
-      { letter: "S", freq: 523.3 }
-    ];
-    const totalSteps = 12 + N;
-    const seq = [];
-    let hasPosTarget = false;
-    for (let i = 0; i < totalSteps; i++) {
-      let pos = Math.floor(Math.random() * 9);
-      let tokIdx = Math.floor(Math.random() * tokens.length);
-      if (i >= N && Math.random() < 0.34) {
-        pos = seq[i - N].pos;
-        hasPosTarget = true;
-      }
-      if (i >= N && Math.random() < 0.34) tokIdx = seq[i - N].tokIdx;
-      seq.push({ pos, tokIdx });
-    }
-    if (!hasPosTarget && totalSteps > N) {
-      seq[totalSteps - 1].pos = seq[totalSteps - 1 - N].pos;
-    }
-
-    let step = 0, posHits = 0, posErr = 0, audHits = 0, audErr = 0, pickedPos = false, pickedAud = false;
-    const noSpeechVoices = typeof speechSynthesis === "undefined" || (speechSynthesis.getVoices && speechSynthesis.getVoices().length === 0);
-    let showLetters = !state.soundEnabled || noSpeechVoices;
-    openModal("ВЫДЕРЖКА · SALA & GOBET 2019", `Dual ${N}-Back со звуком`, true);
-
-    const intro = setModalScene(`
-      <div class="prompt-card">
-        <p class="prompt-main">Сравнивай текущую позицию или звук с тем, что было ровно <strong>${N} ${pluralRu(N, "шаг", "шага", "шагов")} назад</strong>. Первые ${N} ${pluralRu(N, "шаг", "шага", "шагов")} только запоминай.</p>
-        <label class="nback-toggle-row">
-          <input type="checkbox" id="nbLettersToggle" ${showLetters ? "checked" : ""} />
-          <span>Показывать буквы на клетках (подсказка без звука)</span>
-        </label>
-      </div>
-      <button class="btn-primary" id="nbStart">Начать (${totalSteps} шагов)</button>
-    `, false);
-
-    intro.querySelector("#nbLettersToggle").onchange = (e) => { showLetters = !!e.target.checked; };
-
-    intro.querySelector("#nbStart").onclick = () => {
-      getAudioCtx();
-      sfx("tap");
-      const boardPane = setModalScene(`
-        <div class="prompt-context" id="nbProg">Шаг 1 / ${totalSteps}</div>
-        <div class="nback-grid">
-          ${Array.from({ length: 9 }).map((_, i) => `<div class="nback-cell" id="nbCell${i}"></div>`).join("")}
-        </div>
-        <div class="stroop-btns" style="margin-top:8px;">
-          <button class="stroop-btn" id="btnPosMatch">Позиция (${N})</button>
-          <button class="stroop-btn" id="btnAudMatch">Звук (${N})</button>
-        </div>
-      `, true);
-
-      const bPos = boardPane.querySelector("#btnPosMatch");
-      const bAud = boardPane.querySelector("#btnAudMatch");
-
-      bPos.onclick = () => {
-        if (step < N || pickedPos) return;
-        pickedPos = true;
-        const ok = seq[step].pos === seq[step - N].pos;
-        if (ok) { posHits++; triggerPop(bPos); } else { posErr++; triggerShake(bPos); }
-        bPos.classList.add(ok ? "flash-ok" : "flash-err");
-        sfx(ok ? "ok" : "err", posHits + audHits);
-        haptic(ok ? "light" : "error");
-      };
-      bAud.onclick = () => {
-        if (step < N || pickedAud) return;
-        pickedAud = true;
-        const ok = seq[step].tokIdx === seq[step - N].tokIdx;
-        if (ok) { audHits++; triggerPop(bAud); } else { audErr++; triggerShake(bAud); }
-        bAud.classList.add(ok ? "flash-ok" : "flash-err");
-        sfx(ok ? "ok" : "err", posHits + audHits);
-        haptic(ok ? "light" : "error");
-      };
-
-      function showStep() {
-        setModalProgress(step / totalSteps, step > 0);
-        if (step >= totalSteps) {
-          const targets = seq.slice(N).reduce((acc, s, i) => acc + (s.pos === seq[i].pos ? 1 : 0) + (s.tokIdx === seq[i].tokIdx ? 1 : 0), 0);
-          const hits = posHits + audHits;
-          const errs = posErr + audErr;
-          const acc = targets > 0 ? Math.max(0, Math.round(((hits - errs * 0.5) / targets) * 100)) : 100;
-          const passed = acc >= 50 && hits > 0;
-          let msg = `Уровень остаётся ${N}-Back.`;
-          if (acc >= 80 && N < 4) { state.nbackLevel = N + 1; msg = `Точность ${acc}% — следующий запуск будет ${N + 1}-Back.`; }
-          else if (acc < 45 && N > 1) { state.nbackLevel = N - 1; msg = `Точность ${acc}% — снизили до ${N - 1}-Back.`; }
-
-          const xpGain = passed ? awardBonusXp("focus", Math.max(5, hits * 6)) : 0;
-          let bonusSparks = passed ? 5 : 0;
-          const isPerfect = passed && acc === 100;
-          if (passed && completeLessonId) {
-            const res = completeCampaignLesson(completeLessonId, isPerfect);
-            if (res.perfectBonus) bonusSparks += res.perfectBonus;
-          }
-          if (passed) state.sparks = (state.sparks || 0) + 5;
-          const streakRes = passed
-            ? markDailyExerciseDone({ xp: xpGain, correct: hits, perfect: isPerfect, isPolygon: !completeLessonId, isMetricTrainer: false })
-            : { extended: false, prevStreak: state.streak, newStreak: state.streak, newlyDoneQuests: [], contractCompleted: null };
-          saveState();
-
-          const fin = setModalScene(`
-            ${passed ? renderStreakFlameScene(streakRes) : ""}
-            ${passed ? renderNewlyDoneQuestsHtml(streakRes) : ""}
-            <div class="hero-card" ${!passed ? 'style="border-color:var(--err);"' : ""}>
-              <div class="hero-tag" ${!passed ? 'style="color:var(--err);"' : ""}>
-                ${passed ? `DUAL ${N}-BACK ЗАВЕРШЁН · +${bonusSparks} ✦` : `НУЖНО ХОТЯ БЫ 50%`}
-              </div>
-              <div class="big-num">${hits} <span style="font-size:16px;color:var(--text-2);">${pluralRu(hits, "попадание", "попадания", "попаданий")}</span></div>
-              <p class="hero-lead">Ошибок: ${errs}. ${msg}</p>
-            </div>
-            ${renderFinaleAccuracy(xpGain, Math.min(100, acc), `Ур. ${N}`, passed, "УРОВЕНЬ")}
-            ${!passed ? `<button class="btn-primary" id="nbRetry">Повторить</button><button class="btn-secondary" id="nbDone">Закрыть</button>` : `<button class="btn-primary" id="nbDone">Забрать опыт</button>`}
-          `, true);
-          if (passed) {
-            bindFinaleQuestButtons(fin);
-            sfx("win");
-            launchConfetti();
-            haptic("success");
-          } else {
-            sfx("err");
-            haptic("error");
-          }
-          fin.querySelector("#nbDone").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
-          const nbRetryBtn = fin.querySelector("#nbRetry");
-          if (nbRetryBtn) nbRetryBtn.onclick = () => { sfx("tap"); launchNBack(completeLessonId); };
-          return;
-        }
-
-        pickedPos = false; pickedAud = false;
-        bPos.classList.remove("flash-ok", "flash-err");
-        bAud.classList.remove("flash-ok", "flash-err");
-        const isWarmup = step < N;
-        bPos.disabled = isWarmup;
-        bAud.disabled = isWarmup;
-        bPos.textContent = isWarmup ? `Запоминай (${step + 1}/${N})` : `Позиция (${N})`;
-        bAud.textContent = isWarmup ? "Слушай…" : `Звук (${N})`;
-        boardPane.querySelector("#nbProg").textContent = isWarmup
-          ? `Шаг ${step + 1}/${totalSteps} · запоминай (сравнение с шага ${N + 1})`
-          : `Шаг ${step + 1}/${totalSteps} · сравни на ${N} ${pluralRu(N, "шаг", "шага", "шагов")} назад`;
-
-        for (let i = 0; i < 9; i++) {
-          const c = boardPane.querySelector(`#nbCell${i}`);
-          c.classList.remove("lit");
-          c.textContent = "";
-        }
-        const cur = seq[step];
-        const tok = tokens[cur.tokIdx];
-        const cell = boardPane.querySelector(`#nbCell${cur.pos}`);
-        cell.classList.add("lit");
-        cell.textContent = (showLetters || !state.soundEnabled) ? tok.letter : "●";
-        speakLetter(tok.letter, tok.freq);
-
-        regTimeout(() => { cell.classList.remove("lit"); cell.textContent = ""; }, 1150);
-        regTimeout(() => {
-          if (step >= N) {
-            if (seq[step].pos === seq[step - N].pos && !pickedPos) posErr++;
-            if (seq[step].tokIdx === seq[step - N].tokIdx && !pickedAud) audErr++;
-          }
-          step++;
-          showStep();
-        }, 2150);
-      }
-
-      showStep();
-    };
-  }
-
-  // --- 8. Corsi Block-Tapping ("Светлячок": Прямой / Обратный) ---
-  function launchCorsi(initReverse) {
-    let reverseMode = !!initReverse;
-    let len = 3;
-    let bestCleared = 0;
-    let chancesLeft = 2;
-    const notes = [261.6, 293.6, 329.6, 392.0, 440.0, 523.2, 587.3, 659.2, 783.9];
-    openModal("ПАМЯТЬ · CORSI BLOCKS", "Светлячок", true);
-
-    function renderIntro() {
-      const recText = reverseMode
-        ? (state.records.corsiReverse ? `Рекорд (обратный): ${state.records.corsiReverse} пл.` : "Рекорда пока нет")
-        : (state.records.corsiDirect ? `Рекорд (прямой): ${state.records.corsiDirect} пл.` : "Рекорда пока нет");
-      const pane = setModalScene(`
-        <div class="prompt-card">
-          <div class="prompt-context" style="margin-bottom:6px;">РЕЖИМ ХОДА · ${recText}</div>
-          <div class="filter-row" style="margin:6px 0 10px;">
-            <button type="button" class="filter-pill ${!reverseMode ? "active" : ""}" id="cModeDirect">Прямой (1 → N)</button>
-            <button type="button" class="filter-pill ${reverseMode ? "active" : ""}" id="cModeRev">Обратный (N → 1)</button>
-          </div>
-          <p class="prompt-main" style="margin:0;">
-            ${reverseMode
-              ? "Запомни вспышки на сетке и повтори их <strong>задом наперёд</strong> — от последней к первой."
-              : "Запомни порядок вспышек на сетке и повтори его касаниями."}
-          </p>
-        </div>
-        <button class="btn-primary" id="corsiStart" type="button">Начать ${len === 2 ? "со 2" : `с ${len}`} плиток</button>
-      `, false);
-      pane.querySelector("#cModeDirect").onclick = () => { sfx("tap"); reverseMode = false; renderIntro(); };
-      pane.querySelector("#cModeRev").onclick = () => { sfx("tap"); reverseMode = true; renderIntro(); };
-      pane.querySelector("#corsiStart").onclick = () => { getAudioCtx(); sfx("tap"); startSequence(); };
-    }
-
-    function finishCorsi() {
-      setModalProgress(1, bestCleared > 0);
-      const passed = bestCleared > 0;
-      const recKey = reverseMode ? "corsiReverse" : "corsiDirect";
-      const isNewRec = passed && bestCleared > (state.records[recKey] || 0);
-      if (isNewRec) state.records[recKey] = bestCleared;
-      const xpGain = passed ? awardBonusXp("focus", Math.max(12, bestCleared * 7)) : 0;
-      if (passed) state.sparks = (state.sparks || 0) + 5;
-      const streakRes = passed
-        ? markDailyExerciseDone({ xp: xpGain, correct: bestCleared, perfect: false, isPolygon: true, isMetricTrainer: true })
-        : { extended: false, prevStreak: state.streak, newStreak: state.streak, newlyDoneQuests: [], contractCompleted: null };
-      saveState();
-      if (passed) {
-        sfx("win");
-        if (bestCleared >= 4) launchConfetti();
-        haptic("success");
-      } else {
-        sfx("err");
-        haptic("error");
-      }
-      const fin = setModalScene(`
-        ${passed ? renderStreakFlameScene(streakRes) : ""}
-        ${passed ? renderNewlyDoneQuestsHtml(streakRes) : ""}
-        <div class="hero-card" ${isNewRec ? 'style="border-color:var(--gold);"' : !passed ? 'style="border-color:var(--err);"' : ""}>
-          <div class="hero-tag" ${isNewRec ? 'style="color:var(--gold);"' : !passed ? 'style="color:var(--err);"' : ""}>
-            ${!passed ? "НЕ ЗАСЧИТАНО" : `${isNewRec ? "👑 НОВЫЙ РЕКОРД" : "СВЕТЛЯЧОК ЗАВЕРШЁН"} · +5 ✦`}
-          </div>
-          <div class="big-num">${bestCleared} <span style="font-size:16px;color:var(--text-2);">${pluralRu(bestCleared, "плитка", "плитки", "плиток")} подряд</span></div>
-          <p class="hero-lead">${passed
-            ? `${reverseMode ? "Обратный режим" : "Прямой режим"} · Личный рекорд: <strong>${state.records[recKey]} пл.</strong>`
-            : "Повтори хотя бы 1 последовательность без ошибки, чтобы засчитать тренировку."}</p>
-        </div>
-        ${renderFinaleAccuracy(xpGain, passed ? Math.min(100, Math.round((bestCleared / 9) * 100)) : 0, reverseMode ? "N→1" : "1→N", passed, "РЕЖИМ")}
-        <div style="display:flex;flex-direction:column;gap:8px;width:100%;">
-          ${!passed ? `<button class="btn-primary" id="corsiRetry" type="button">Попробовать снова</button><button class="btn-secondary" id="corsiDone" type="button">Закрыть</button>` : `<button class="btn-primary" id="corsiDone" type="button">Забрать опыт</button><button class="btn-secondary" id="corsiRetry" type="button">Сыграть ещё раз</button>`}
-        </div>
-      `, true);
-      if (passed) bindFinaleQuestButtons(fin);
-      fin.querySelector("#corsiDone").onclick = () => { sfx("tap"); closeModal(); };
-      fin.querySelector("#corsiRetry").onclick = () => { sfx("tap"); launchCorsi(reverseMode); };
-    }
-
-    function startSequence() {
-      setModalProgress((len - 3) / 6, len > 3);
-      const gridDim = len >= 6 ? 4 : 3;
-      const totalCells = gridDim * gridDim;
-      const pool = Array.from({ length: totalCells }, (_, i) => i).sort(() => Math.random() - 0.5);
-      const seq = pool.slice(0, len);
-      let canTap = false;
-      let tapped = [];
-
-      const board = setModalScene(`
-        <div class="prompt-context" id="corsiStatus">ДЛИНА ${len} · СМОТРИ ВНИМАТЕЛЬНО (${chancesLeft} поп.)</div>
-        <div class="corsi-grid ${gridDim === 4 ? "size4" : ""}" id="corsiGrid">
-          ${Array.from({ length: totalCells }).map((_, i) => `<button type="button" class="corsi-cell" data-cc="${i}" aria-label="Плитка ${i + 1}"></button>`).join("")}
-        </div>
-      `, true);
-
-      const statusEl = board.querySelector("#corsiStatus");
-      const cells = Array.from(board.querySelectorAll("[data-cc]"));
-
-      seq.forEach((cellIdx, stepIdx) => {
-        regTimeout(() => {
-          const el = cells[cellIdx];
-          if (!el) return;
-          el.classList.add("lit");
-          if (state.soundEnabled) playTone(notes[cellIdx % notes.length], 190, "sine", 0.08, 0);
-          regTimeout(() => el.classList.remove("lit"), 440);
-        }, 380 + stepIdx * 620);
-      });
-
-      regTimeout(() => {
-        canTap = true;
-        statusEl.textContent = reverseMode
-          ? `ДЛИНА ${len} · ПОВТОРИ ЗАДОМ НАПЕРЁД (0/${len})`
-          : `ДЛИНА ${len} · ПОВТОРИ ПОРЯДОК (0/${len})`;
-      }, 380 + seq.length * 620 + 60);
-
-      cells.forEach((btn) => {
-        btn.onclick = () => {
-          if (!canTap) return;
-          const pick = parseInt(btn.getAttribute("data-cc"), 10);
-          const expectedIdx = reverseMode ? seq[seq.length - 1 - tapped.length] : seq[tapped.length];
-          if (pick === expectedIdx) {
-            tapped.push(pick);
-            btn.classList.add("picked-ok");
-            if (state.soundEnabled) playTone(notes[pick % notes.length], 140, "sine", 0.08, 0);
-            haptic("light");
-            statusEl.textContent = `${reverseMode ? "ОБРАТНО" : "ПОРЯДОК"} · ${tapped.length}/${len}`;
-            if (tapped.length === seq.length) {
-              canTap = false;
-              bestCleared = Math.max(bestCleared, len);
-              sfx("ok", len - 2);
-              if (len >= 9) {
-                regTimeout(finishCorsi, 520);
-              } else {
-                len += 1;
-                chancesLeft = 2;
-                regTimeout(startSequence, 620);
-              }
-            }
-          } else {
-            canTap = false;
-            btn.classList.add("picked-err");
-            triggerShake(btn);
-            sfx("err");
-            haptic("error");
-            chancesLeft -= 1;
-            if (chancesLeft > 0) {
-              statusEl.textContent = `ОШИБКА! ПОСЛЕДНЯЯ ПОПЫТКА НА ДЛИНЕ ${len}`;
-              regTimeout(startSequence, 900);
-            } else {
-              const missedBtn = cells[expectedIdx];
-              if (missedBtn) missedBtn.classList.add("lit");
-              regTimeout(finishCorsi, 850);
-            }
-          }
-        };
-      });
-    }
-
-    renderIntro();
-  }
-
-  // --- 9. Stroop + Task Switching ("Струп-переключатель") ---
-  function launchStroopSwitch() {
-    const total = 20;
-    let step = 0;
-    let score = 0;
-    let hits = 0;
-    let combo = 0;
-    let rule = "ink";
-    let stepsSinceSwitch = 0;
-    let nextSwitchIn = 3 + Math.floor(Math.random() * 3);
-    const switchRts = [];
-    const repeatRts = [];
-    let activeTimeout = null;
-    openModal("КОНТРОЛЬ · TASK SWITCHING", "Струп-переключатель", true);
-
-    function clearStepTimers() {
-      if (activeTimeout) { cancelRegTimeout(activeTimeout); activeTimeout = null; }
-    }
-
-    const intro = setModalScene(`
-      <div class="prompt-card">
-        <div class="prompt-context" style="margin-bottom:6px;">РЕКОРД: ${state.records.stroopScore ? `${state.records.stroopScore} ОЧК.` : "ПОКА НЕТ"}</div>
-        <p class="prompt-main">Смотри на правило сверху: оно внезапно переключается между <strong>ЦВЕТОМ БУКВ</strong> и <strong>СМЫСЛОМ СЛОВА</strong>. 20 раундов на скорость.</p>
-      </div>
-      <button class="btn-primary" id="stroopStart" type="button">Старт (20 шагов)</button>
-    `, false);
-
-    function finishStroop() {
-      clearStepTimers();
-      setModalProgress(1, hits >= 10);
-      const acc = Math.round((hits / total) * 100);
-      const passed = acc >= 50;
-      const isNewRec = passed && score > (state.records.stroopScore || 0);
-      if (isNewRec) state.records.stroopScore = score;
-      const avgSwitch = switchRts.length ? Math.round(switchRts.reduce((a, b) => a + b, 0) / switchRts.length) : 0;
-      const xpGain = passed ? (awardBonusXp("focus", Math.max(12, Math.round(hits * 2.2))) + awardBonusXp("speed", Math.max(8, Math.round(hits * 1.4)))) : 0;
-      if (passed) state.sparks = (state.sparks || 0) + 5;
-      const streakRes = passed
-        ? markDailyExerciseDone({ xp: xpGain, correct: hits, perfect: acc === 100, isPolygon: true, isMetricTrainer: true })
-        : { extended: false, prevStreak: state.streak, newStreak: state.streak, newlyDoneQuests: [], contractCompleted: null };
-      saveState();
-      if (passed) {
-        sfx("win");
-        haptic("success");
-      } else {
-        sfx("err");
-        haptic("error");
-      }
-      const fin = setModalScene(`
-        ${passed ? renderStreakFlameScene(streakRes) : ""}
-        ${passed ? renderNewlyDoneQuestsHtml(streakRes) : ""}
-        <div class="hero-card" ${isNewRec ? 'style="border-color:var(--gold);"' : !passed ? 'style="border-color:var(--err);"' : ""}>
-          <div class="hero-tag" ${isNewRec ? 'style="color:var(--gold);"' : !passed ? 'style="color:var(--err);"' : ""}>
-            ${!passed ? "НУЖНО ТОЧНЕЕ" : `${isNewRec ? "👑 НОВЫЙ РЕКОРД" : "СТРУП ЗАВЕРШЁН"} · +5 ✦`}
-          </div>
-          <div class="big-num">${score} <span style="font-size:16px;color:var(--text-2);">очков</span></div>
-          <p class="hero-lead">${passed
-            ? `Точность: ${hits}/${total} (${acc}%)${avgSwitch ? ` · Средний ответ при смене правила: ${avgSwitch} мс` : ""}.`
-            : `Точность: ${hits}/${total} (${acc}%) — для зачёта и награды нужно хотя бы 50%.`}</p>
-        </div>
-        ${renderFinaleAccuracy(xpGain, acc, `${score} очк.`, passed, "ОЧКИ")}
-        <div style="display:flex;flex-direction:column;gap:8px;width:100%;">
-          ${!passed ? `<button class="btn-primary" id="stRetry" type="button">Пройти снова</button><button class="btn-secondary" id="stDone" type="button">Закрыть</button>` : `<button class="btn-primary" id="stDone" type="button">Забрать опыт</button><button class="btn-secondary" id="stRetry" type="button">Ещё заход</button>`}
-        </div>
-      `, true);
-      if (passed) { bindFinaleQuestButtons(fin); launchConfetti(); }
-      fin.querySelector("#stDone").onclick = () => { sfx("tap"); closeModal(); };
-      fin.querySelector("#stRetry").onclick = () => { sfx("tap"); launchStroopSwitch(); };
-    }
-
-    function nextStep() {
-      clearStepTimers();
-      setModalProgress(step / total, step > 0);
-      if (step >= total) { finishStroop(); return; }
-
-      let switched = false;
-      if (step > 0 && stepsSinceSwitch >= nextSwitchIn) {
-        rule = rule === "ink" ? "word" : "ink";
-        stepsSinceSwitch = 0;
-        nextSwitchIn = 3 + Math.floor(Math.random() * 3);
-        switched = true;
-      }
-      stepsSinceSwitch += 1;
-
-      const card = GEN.generateStroopCard("str-" + step + "-" + Date.now(), rule);
-      const limitMs = Math.max(1900, 3300 - step * 65);
-      const t0 = performance.now();
-
-      const pane = setModalScene(`
-        <div class="prompt-context">ШАГ ${step + 1}/${total} · СЧЁТ: ${score}</div>
-        <div class="stroop-rule-pill ${rule} ${switched ? "rule-flip" : ""}">
-          ${switched ? "⚡ СМЕНА ПРАВИЛА: " : ""}${card.ruleLabel}
-        </div>
-        <div class="prompt-card stroop-stage">
-          <div class="stroop-word" style="color:${card.displayHex};">${card.displayWord}</div>
-          <div class="stroop-timer-track"><div class="stroop-timer-fill" id="stTimerBar"></div></div>
-        </div>
-        <div class="stroop-grid-4">
-          ${card.colors.map((c) => `
-            <button type="button" class="stroop-color-btn" data-sk="${c.key}">
-              <span class="stroop-dot" style="background:${c.hex};"></span>
-              <span>${c.word}</span>
-            </button>
-          `).join("")}
-        </div>
-      `, false);
-
-      let locked = false;
-      const barEl = pane.querySelector("#stTimerBar");
-      if (barEl) {
-        barEl.style.transition = "none";
-        barEl.style.width = "100%";
-        if (reducedMotion()) {
-          barEl.style.width = "0%";
-        } else {
-          const rafId = requestAnimationFrame(() => {
-            const idx = activeRafs.indexOf(rafId);
-            if (idx >= 0) activeRafs.splice(idx, 1);
-            if (locked || !barEl.isConnected) return;
-            barEl.style.transition = `width ${limitMs}ms linear`;
-            barEl.style.width = "0%";
-          });
-          activeRafs.push(rafId);
-        }
-      }
-
-      function resolveStep(ok, btn) {
-        if (locked) return;
-        locked = true;
-        clearStepTimers();
-        if (barEl && barEl.isConnected) {
-          barEl.style.width = getComputedStyle(barEl).width;
-          barEl.style.transition = "none";
-        }
-        const rt = Math.round(performance.now() - t0);
-        if (ok) {
-          hits += 1;
-          combo += 1;
-          const speedBonus = Math.max(0, Math.round((limitMs - rt) / 30));
-          score += 100 + speedBonus + Math.min(combo, 6) * 15;
-          if (switched) switchRts.push(rt); else repeatRts.push(rt);
-          if (btn) { btn.classList.add("flash-ok"); triggerPop(btn); }
-          sfx("ok", combo);
-          haptic("light");
-        } else {
-          combo = 0;
-          if (btn) { btn.classList.add("flash-err"); triggerShake(btn); }
-          else triggerShake(pane.querySelector(".stroop-stage"));
-          sfx("err");
-          haptic("error");
-        }
-        setComboBadge(combo);
-        step += 1;
-        regTimeout(nextStep, 300);
-      }
-
-      activeTimeout = regTimeout(() => resolveStep(false, null), limitMs);
-      pane.querySelectorAll("[data-sk]").forEach((btn) => {
-        btn.onclick = () => resolveStep(btn.getAttribute("data-sk") === card.answerKey, btn);
-      });
-    }
-
-    intro.querySelector("#stroopStart").onclick = () => { getAudioCtx(); sfx("tap"); nextStep(); };
-  }
-
-  // --- 10. Schulte / Gorbov Peripheral Scan ("Шульте / Горбов") ---
-  function launchSchulte(initMode) {
-    let mode = initMode === "4" || initMode === "gorbov" ? initMode : "5"; // "4" | "5" | "gorbov"
-    let dimDone = false;
-    let clockIv = null;
-    openModal("ПЕРИФЕРИЙНЫЙ СКАН", "Таблица Шульте", false);
-
-    function stopClock() {
-      if (clockIv) { cancelRegInterval(clockIv); clockIv = null; }
-    }
-
-    function fmtRec(ms) { return ms ? `${(ms / 1000).toFixed(1)} с` : "пока нет"; }
-
-    function renderIntro() {
-      const mTitle = document.getElementById("modalTitle");
-      if (mTitle) mTitle.textContent = mode === "gorbov" ? "Таблица Горбова (Ч↔К)" : "Таблица Шульте";
-      const rec = mode === "4" ? state.records.schulte4Ms : mode === "5" ? state.records.schulte5Ms : state.records.gorbovMs;
-      if (mode !== "gorbov") dimDone = true;
-      const pane = setModalScene(`
-        <div class="prompt-card">
-          <div class="prompt-context" style="margin-bottom:6px;">РЕКОРД РЕЖИМА: ${fmtRec(rec)}</div>
-          <div class="filter-row" style="margin:6px 0 10px;">
-            <button type="button" class="filter-pill ${mode === "4" ? "active" : ""}" id="scM4">4×4 (1–16)</button>
-            <button type="button" class="filter-pill ${mode === "5" ? "active" : ""}" id="scM5">5×5 (1–25)</button>
-            <button type="button" class="filter-pill ${mode === "gorbov" ? "active" : ""}" id="scMG">Горбов (Ч↔К)</button>
-          </div>
-          <p class="prompt-main" style="margin:0;">
-            ${mode === "gorbov"
-              ? "Чередуй два ряда на одной сетке: <strong>чёрные 1→8 вверх</strong> и <strong>красные 8→1 вниз</strong> (Ч1 → К8 → Ч2 → К7…). За ошибку +2 с."
-              : "Удерживай взгляд ближе к центру сетки и быстро находи числа по порядку от 1 до " + (mode === "4" ? "16" : "25") + ". За ошибку +2 с."}
-          </p>
-          ${mode === "gorbov" ? `
-            <label class="schulte-hint-row">
-              <input type="checkbox" id="scDimToggle" ${dimDone ? "checked" : ""} />
-              <span>Для новичков: затемнять уже нажатые клетки</span>
-            </label>
-          ` : ""}
-        </div>
-        <button class="btn-primary" id="schulteStart" type="button">Запустить таблицу</button>
-      `, false);
-      pane.querySelector("#scM4").onclick = () => { sfx("tap"); mode = "4"; dimDone = true; renderIntro(); };
-      pane.querySelector("#scM5").onclick = () => { sfx("tap"); mode = "5"; dimDone = true; renderIntro(); };
-      pane.querySelector("#scMG").onclick = () => { sfx("tap"); mode = "gorbov"; dimDone = false; renderIntro(); };
-      const dt = pane.querySelector("#scDimToggle");
-      if (dt) dt.onchange = (e) => { dimDone = !!e.target.checked; };
-      pane.querySelector("#schulteStart").onclick = () => { getAudioCtx(); sfx("tap"); startBoard(); };
-    }
-
-    function startBoard() {
-      let cellsData = [];
-      let targets = [];
-      if (mode === "gorbov") {
-        for (let i = 1; i <= 8; i++) {
-          cellsData.push({ n: i, col: "black" });
-          cellsData.push({ n: i, col: "red" });
-        }
-        for (let i = 1; i <= 8; i++) {
-          targets.push({ n: i, col: "black" });
-          targets.push({ n: 9 - i, col: "red" });
-        }
-      } else {
-        const maxN = mode === "4" ? 16 : 25;
-        for (let i = 1; i <= maxN; i++) {
-          cellsData.push({ n: i, col: "norm" });
-          targets.push({ n: i, col: "norm" });
-        }
-      }
-      cellsData.sort(() => Math.random() - 0.5);
-
-      let step = 0;
-      let mistakes = 0;
-      const startAt = performance.now();
-      const dim = mode === "5" ? 5 : 4;
-
-      const board = setModalScene(`
-        <div class="schulte-hud">
-          <div class="schulte-target-box">
-            <span style="font-size:11px;color:var(--text-2);font-family:var(--mono);">ИЩИ:</span>
-            <strong class="schulte-target-val" id="scTarget"></strong>
-          </div>
-          <div class="schulte-clock" id="scClock">0.0 с</div>
-        </div>
-        <div class="schulte-grid dim-${dim}" id="scGrid">
-          ${cellsData.map((c, idx) => `
-            <button type="button" class="schulte-cell ${c.col}${mode === "5" && idx === 12 ? " center-mark" : ""}" data-sci="${idx}">
-              ${c.n}
-            </button>
-          `).join("")}
-        </div>
-      `, true);
-
-      const targetEl = board.querySelector("#scTarget");
-      const clockEl = board.querySelector("#scClock");
-
-      function updateTarget() {
-        if (step >= targets.length) return;
-        const t = targets[step];
-        if (t.col === "red") {
-          targetEl.textContent = `Красное ${t.n}`;
-          targetEl.style.color = "var(--err)";
-        } else if (t.col === "black") {
-          targetEl.textContent = `Чёрное ${t.n}`;
-          targetEl.style.color = "#F4F2ED";
-        } else {
-          targetEl.textContent = String(t.n);
-          targetEl.style.color = "var(--accent)";
-        }
-      }
-      updateTarget();
-
-      clockIv = regInterval(() => {
-        const s = (((performance.now() - startAt) + mistakes * 2000) / 1000).toFixed(1);
-        if (clockEl) clockEl.textContent = `${s} с`;
-      }, 100);
-
-      board.querySelectorAll("[data-sci]").forEach((btn) => {
-        btn.onclick = () => {
-          const idx = parseInt(btn.getAttribute("data-sci"), 10);
-          const cell = cellsData[idx];
-          const t = targets[step];
-          if (!t) return;
-          if (cell.n === t.n && cell.col === t.col) {
-            if (dimDone) {
-              btn.classList.add("done-cell");
-              btn.disabled = true;
-            } else {
-              triggerPop(btn);
-            }
-            if (state.soundEnabled) playTone(380 + step * 18, 42, "sine", 0.055, 0);
-            haptic("light");
-            step += 1;
-            if (step >= targets.length) {
-              stopClock();
-              const penaltyMs = mistakes * 2000;
-              const rawMs = Math.max(500, Math.round(performance.now() - startAt));
-              const totalMs = rawMs + penaltyMs;
-              const recKey = mode === "4" ? "schulte4Ms" : mode === "5" ? "schulte5Ms" : "gorbovMs";
-              const prevBest = state.records[recKey] || 0;
-              const isNewRec = !prevBest || totalMs < prevBest;
-              if (isNewRec) state.records[recKey] = totalMs;
-              const xpGain = awardBonusXp("speed", 18) + awardBonusXp("focus", 12);
-              state.sparks = (state.sparks || 0) + 5;
-              const streakRes = markDailyExerciseDone({ xp: xpGain, correct: targets.length, perfect: mistakes === 0, isPolygon: true, isMetricTrainer: true });
-              saveState();
-              sfx("win");
-              launchConfetti();
-              haptic("success");
-              const fin = setModalScene(`
-                ${renderStreakFlameScene(streakRes)}
-                ${renderNewlyDoneQuestsHtml(streakRes)}
-                <div class="hero-card" ${isNewRec ? 'style="border-color:var(--gold);"' : ""}>
-                  <div class="hero-tag" ${isNewRec ? 'style="color:var(--gold);"' : ""}>
-                    ${isNewRec ? "👑 НОВЫЙ РЕКОРД" : "ТАБЛИЦА ПРОЙДЕНА"} · +5 ✦
-                  </div>
-                  <div class="big-num">${(totalMs / 1000).toFixed(1)} <span style="font-size:18px;color:var(--text-2);">сек</span></div>
-                  <p class="hero-lead">Ошибок: <strong>${mistakes}</strong>${penaltyMs ? ` (+${mistakes * 2} с штраф)` : ""} · Рекорд: <strong>${(state.records[recKey] / 1000).toFixed(1)} с</strong>.</p>
-                </div>
-                ${renderFinaleSpeed(xpGain, `${targets.length}/${targets.length}`, `${(totalMs / 1000).toFixed(1)} с`, "СКОРОСТЬ")}
-                <div style="display:flex;flex-direction:column;gap:8px;width:100%;">
-                  <button class="btn-primary" id="scDone" type="button">Забрать опыт</button>
-                  <button class="btn-secondary" id="scRetry" type="button">Ещё замер</button>
-                </div>
-              `, true);
-              bindFinaleQuestButtons(fin);
-              fin.querySelector("#scDone").onclick = () => { sfx("tap"); closeModal(); };
-              fin.querySelector("#scRetry").onclick = () => { sfx("tap"); launchSchulte(mode); };
-            } else {
-              updateTarget();
-            }
-          } else {
-            mistakes += 1;
-            sfx("err");
-            haptic("error");
-            triggerShake(btn);
-          }
-        };
-      });
-    }
-
-    renderIntro();
-  }
-
   // --- 8. 4-Beat Rigged Museum-Gold SVG Chest & Art Gallery Inspection ---
   function chestSvgHtml() {
     return `
@@ -8394,230 +5864,6 @@
     draw();
   }
 
-  function openMarketBuyModal(item) {
-    const ownedQty = getArtQty(item.art.id);
-    const canBuy = (state.sparks || 0) >= item.price;
-    openModal("АРТ-РЫНОК · ПОКУПКА", item.art.title, false);
-    const modalSndBtn = document.getElementById("btnModalSound");
-    if (modalSndBtn) modalSndBtn.classList.add("hidden");
-    const pane = setModalScene(`
-      <div class="card market-modal-card" style="padding:0;overflow:hidden;border:1px solid rgba(255,255,255,0.12);">
-        <div class="chapter-media art-img-wrap is-loading" style="position:relative;">
-          <div class="chapter-bg" style="background-image:url('${item.art.img}');"></div>
-          <img class="chapter-img art-fade-img" src="${item.art.img}" alt="${escapeHtml(item.art.title)}" decoding="async" fetchpriority="high" />
-        </div>
-        <div style="padding:14px;">
-          <div style="margin-bottom:6px;">
-            <span class="metal-plaque" style="--mc:${item.rm.color};"><span class="metal-dot" aria-hidden="true"></span>${item.rm.label}</span>
-          </div>
-          <h3 style="margin:0 0 2px;font-size:17px;font-weight:800;">${escapeHtml(item.art.title)}</h3>
-          <div style="font-size:12px;color:var(--text-2);margin-bottom:12px;">${escapeHtml(item.art.author)}</div>
-          <div class="market-detail-rows">
-            <div class="market-detail-row">
-              <span>Цена</span>
-              <strong style="color:var(--gold);font-family:var(--mono);">${item.price} ✦</strong>
-            </div>
-            <div class="market-detail-row">
-              <span>Средняя по рынку</span>
-              <span style="font-family:var(--mono);color:var(--text-2);">~${item.basePrice} ✦</span>
-            </div>
-            <div class="market-detail-row">
-              <span>В коллекции</span>
-              <span style="font-family:var(--mono);">${ownedQty} шт.</span>
-            </div>
-          </div>
-        </div>
-      </div>
-      <button type="button" class="btn-primary ${canBuy ? "" : "muted-btn"}" id="btnConfirmBuyLot" ${canBuy ? "" : "disabled"}>
-        ${canBuy ? `Купить сейчас · ${item.price} ✦` : `Не хватает ${item.price - (state.sparks || 0)} ✦`}
-      </button>
-      <button type="button" class="btn-secondary" id="btnCancelBuyLot">Закрыть</button>
-    `, false);
-    bindArtImageLoaders(pane);
-    pane.querySelector("#btnCancelBuyLot").onclick = () => { sfx("tap"); closeModal(); };
-    const buyBtn = pane.querySelector("#btnConfirmBuyLot");
-    if (buyBtn && canBuy) {
-      buyBtn.onclick = () => {
-        const mk = ensureMarketShowcase();
-        if (mk.showcaseSlot !== item.slot || mk.showcaseSeed !== item.seed) {
-          showToast("Витрина обновилась — смотри новые лоты");
-          closeModal();
-          return;
-        }
-        if (mk.showcaseBought.includes(item.slotIdx) || (state.sparks || 0) < item.price) return;
-        state.sparks -= item.price;
-        const newQty = addArtToInv(item.art.id, 1);
-        mk.showcaseBought.push(item.slotIdx);
-        highlightArtId = "";
-        saveState();
-        sfx("win");
-        haptic("success");
-        showToast(newQty === 1 ? `Куплено: ${item.art.title}!` : `Дубликат куплен · теперь ×${newQty}`);
-        closeModal();
-      };
-    }
-  }
-
-  function openMarketSellModal(art) {
-    const rm = getArtRarityMeta(art);
-    const qty = getArtQty(art.id);
-    const isBannerSingle = qty === 1 && state.equippedBanner === art.id;
-    const lotsCount = (state.market && state.market.lots ? state.market.lots.length : 0);
-    const slotsFull = lotsCount >= MARKET_MAX_LOTS;
-
-    const minP = Math.max(5, Math.round((rm.basePrice * 0.60) / 5) * 5);
-    const maxP = Math.max(minP + 5, Math.round((rm.basePrice * 1.60) / 5) * 5);
-    let price = Math.max(minP, Math.min(maxP, Math.round(rm.basePrice / 5) * 5));
-    let durHrs = 1;
-
-    openModal("АРТ-РЫНОК · ПРОДАЖА", art.title, false);
-    const modalSndBtn = document.getElementById("btnModalSound");
-    if (modalSndBtn) modalSndBtn.classList.add("hidden");
-
-    const draw = () => {
-      const fee = calcMarketFee(price);
-      const payout = Math.max(1, price - fee);
-      const ratio = price / rm.basePrice;
-      const demand = getMarketDemandMeta(ratio);
-      const pane = setModalScene(`
-        <div class="card market-modal-card" style="padding:0;overflow:hidden;border:1px solid rgba(255,255,255,0.12);">
-          <div class="chapter-media art-img-wrap is-loading" style="position:relative;height:142px;">
-            <div class="chapter-bg" style="background-image:url('${art.img}');"></div>
-            <img class="chapter-img art-fade-img" src="${art.img}" alt="${escapeHtml(art.title)}" decoding="async" fetchpriority="high" />
-          </div>
-          <div style="padding:13px 14px;">
-            <div style="margin-bottom:6px;">
-              <span class="metal-plaque" style="--mc:${rm.color};"><span class="metal-dot" aria-hidden="true"></span>${rm.label}</span>
-            </div>
-            <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;">
-              <h3 style="margin:0;font-size:16px;font-weight:800;">${escapeHtml(art.title)}</h3>
-              <span style="font-family:var(--mono);font-size:11.5px;color:var(--text-2);white-space:nowrap;">×${qty} шт.</span>
-            </div>
-            <div style="font-size:12px;color:var(--text-2);margin-top:2px;">Средняя цена: ~${rm.basePrice} ✦</div>
-            ${isBannerSingle ? `
-              <div class="sell-banner-warn">Стоит на баннере — после выставления фон профиля станет тёмным.</div>
-            ` : ""}
-          </div>
-        </div>
-
-        <div class="card" style="display:flex;flex-direction:column;gap:11px;">
-          <div class="sell-price-top">
-            <button type="button" class="sell-step-btn" id="btnPriceMinus" ${price <= minP ? "disabled" : ""}>−5</button>
-            <div class="sell-price-val" id="sellPriceVal">${price} ✦</div>
-            <button type="button" class="sell-step-btn" id="btnPricePlus" ${price >= maxP ? "disabled" : ""}>+5</button>
-          </div>
-          <input type="range" class="sell-range" id="sellPriceRange" min="${minP}" max="${maxP}" step="5" value="${price}" />
-          <div class="sell-demand-line" id="sellDemandLine" style="color:${demand.color};">${demand.label}</div>
-
-          <div class="sell-dur-row">
-            <button type="button" class="sell-dur-pill ${durHrs === 1 ? "active" : ""}" data-dur="1">1 час</button>
-            <button type="button" class="sell-dur-pill ${durHrs === 3 ? "active" : ""}" data-dur="3">3 часа</button>
-          </div>
-
-          <div class="market-detail-rows compact">
-            <div class="market-detail-row">
-              <span>Комиссия рынка (10%)</span>
-              <span style="font-family:var(--mono);color:var(--text-2);" id="sellFeeVal">−${fee} ✦</span>
-            </div>
-            <div class="market-detail-row">
-              <strong>Ты получишь</strong>
-              <strong style="font-family:var(--mono);color:var(--gold);" id="sellPayoutVal">${payout} ✦</strong>
-            </div>
-          </div>
-        </div>
-
-        <button type="button" class="btn-primary ${slotsFull ? "muted-btn" : ""}" id="btnListLot" ${slotsFull ? "disabled" : ""}>
-          ${slotsFull ? `Все слоты заняты (${MARKET_MAX_LOTS}/${MARKET_MAX_LOTS})` : "Выставить на рынок"}
-        </button>
-        <button type="button" class="btn-secondary" id="btnCancelSellLot">Отмена</button>
-      `, false);
-      bindArtImageLoaders(pane);
-
-      const syncPriceUi = () => {
-        const f = calcMarketFee(price);
-        const pay = Math.max(1, price - f);
-        const dm = getMarketDemandMeta(price / rm.basePrice);
-        const pv = pane.querySelector("#sellPriceVal");
-        const fv = pane.querySelector("#sellFeeVal");
-        const ov = pane.querySelector("#sellPayoutVal");
-        const dl = pane.querySelector("#sellDemandLine");
-        const rg = pane.querySelector("#sellPriceRange");
-        const mn = pane.querySelector("#btnPriceMinus");
-        const pl = pane.querySelector("#btnPricePlus");
-        if (pv) pv.textContent = `${price} ✦`;
-        if (fv) fv.textContent = `−${f} ✦`;
-        if (ov) ov.textContent = `${pay} ✦`;
-        if (dl) { dl.textContent = dm.label; dl.style.color = dm.color; }
-        if (rg) rg.value = String(price);
-        if (mn) mn.disabled = price <= minP;
-        if (pl) pl.disabled = price >= maxP;
-      };
-
-      pane.querySelector("#btnPriceMinus").onclick = () => {
-        price = Math.max(minP, price - 5);
-        sfx("tap");
-        syncPriceUi();
-      };
-      pane.querySelector("#btnPricePlus").onclick = () => {
-        price = Math.min(maxP, price + 5);
-        sfx("tap");
-        syncPriceUi();
-      };
-      pane.querySelector("#sellPriceRange").addEventListener("input", (e) => {
-        price = Math.max(minP, Math.min(maxP, Math.round(Number(e.target.value) / 5) * 5));
-        syncPriceUi();
-      });
-      pane.querySelectorAll("[data-dur]").forEach((b) => {
-        b.onclick = () => {
-          durHrs = Number(b.getAttribute("data-dur")) === 3 ? 3 : 1;
-          sfx("tap");
-          pane.querySelectorAll("[data-dur]").forEach((x) => x.classList.toggle("active", Number(x.getAttribute("data-dur")) === durHrs));
-        };
-      });
-      pane.querySelector("#btnCancelSellLot").onclick = () => { sfx("tap"); closeModal(); };
-      const listBtn = pane.querySelector("#btnListLot");
-      if (listBtn && !slotsFull) {
-        listBtn.onclick = () => {
-          if (!hasArt(art.id)) return;
-          if (!state.market || !Array.isArray(state.market.lots)) state.market = normalizeMarketState({});
-          if (state.market.lots.length >= MARKET_MAX_LOTS) return;
-          const now = Date.now();
-          const durMs = durHrs * 3600000;
-          const dm = getMarketDemandMeta(price / rm.basePrice);
-          const willBuy = Math.random() < dm.prob;
-          const buyoutAt = willBuy
-            ? Math.round(now + durMs * (dm.tMin + Math.random() * (dm.tMax - dm.tMin)))
-            : null;
-          const f = calcMarketFee(price);
-          const pay = Math.max(1, price - f);
-
-          // Escrow immediately removes 1 copy (and resets equippedBanner to null if last copy)
-          addArtToInv(art.id, -1);
-          state.market.lots.push({
-            id: `lot-${Math.floor(now / 1000)}-${state.market.lots.length}`,
-            artId: art.id,
-            price,
-            fee: f,
-            payout: pay,
-            durationHrs: durHrs,
-            createdAt: now,
-            expiresAt: now + durMs,
-            buyoutAt,
-            status: "active"
-          });
-          saveState();
-          profileSubTab = "market";
-          marketSubTab = "lots";
-          sfx("win");
-          haptic("success");
-          showToast(isBannerSingle ? "Лот выставлен · баннер снят" : "Картина выставлена на рынок!");
-          closeModal();
-        };
-      }
-    };
-    draw();
-  }
-
   function openLockedArtUnlockModal(art) {
     const rm = getArtRarityMeta(art);
     openModal("ЗАКРЫТАЯ КАРТИНА", art.title, false);
@@ -9008,6 +6254,13 @@
         sfx("tap");
         haptic("light");
         currentTab = btn.getAttribute("data-tab");
+        if (currentTab === "profile") {
+          syncMarketLots();
+          syncMarketShowcase();
+        } else if (currentTab === "quests" && questsSubTab === "medals" && state.unseenMedal) {
+          state.unseenMedal = "";
+          saveState();
+        }
         shouldScrollActive = false;
         render();
       });
@@ -9061,14 +6314,16 @@
     const isBootCloud = hasCloudStorage();
     const streakSyncRes = syncStreakOnLoad(isBootCloud);
     syncMarketLots(isBootCloud);
+    syncMarketShowcase(isBootCloud);
     if (bgMarketInterval) clearInterval(bgMarketInterval);
     bgMarketInterval = setInterval(() => {
       if (document.hidden || (currentTab === "profile" && profileSubTab === "market")) return;
-      if (syncMarketLots()) {
+      if (syncMarketLots() || syncMarketShowcaseChanged()) {
         renderTopbar();
         if (currentTab === "profile" && profileSubTab === "market") render();
       }
     }, 30000);
+    initMainDelegation();
     render();
     if (streakSyncRes === "froze") {
       showToast("Заморозка спасла серию дней!");
