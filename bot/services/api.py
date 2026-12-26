@@ -175,8 +175,8 @@ def create_api_app(
 
         banner_id = str(body.get("bannerId", "")).strip()[:16]
         raw_seed = str(body.get("seed", "")).strip()
-        clean_seed = "".join(ch for ch in raw_seed if ch.isalnum())[:12]
-        if not clean_seed:
+        clean_seed = "".join(ch for ch in raw_seed if ch.isalnum() or ch in ("_", "-"))[:64]
+        if len(clean_seed) < 4:
             return web.json_response({"ok": False, "error": "invalid_seed"}, status=400)
 
         db.upsert_user(uid, first_name, tz_offset_hours=tz_offset)

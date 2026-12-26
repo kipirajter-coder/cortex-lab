@@ -261,8 +261,8 @@ class BotDatabase:
         sec: int,
     ) -> bool:
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        clean_seed = "".join(ch for ch in seed if ch.isalnum())[:12]
-        if not clean_seed:
+        clean_seed = "".join(ch for ch in seed if ch.isalnum() or ch in ("_", "-"))[:64]
+        if len(clean_seed) < 4:
             return False
         clean_banner = banner_id[:16]
         clean_name = (first_name or "Игрок")[:40]

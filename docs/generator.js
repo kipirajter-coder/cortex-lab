@@ -1003,6 +1003,70 @@
     };
   }
 
+  // --- 8. Deterministic Ghost Duel v2 Board / Format Generators ---
+  const DUEL_FORMAT_POOL = ["matrix", "odd", "stroop", "schulte4", "gorbov", "corsi", "gonogo", "chart", "slider"];
+  const DUEL_BAIT_LABELS = ["СРОЧНО ЖМИ!", "БОНУС ×10", "СЕКРЕТ +40 IQ", "ПОСЛЕДНИЙ ШАНС", "АКЦИЯ 99%"];
+
+  function shuffleWithRng(arr, rng) {
+    const out = arr.slice();
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      const tmp = out[i];
+      out[i] = out[j];
+      out[j] = tmp;
+    }
+    return out;
+  }
+
+  function pickDuelFormats(seedStr) {
+    const rng = createRng("gduel2-" + seedStr);
+    return shuffleWithRng(DUEL_FORMAT_POOL, rng).slice(0, 5);
+  }
+
+  function generateCorsiSeq(seedStr) {
+    const rng = createRng("gcorsi-" + seedStr);
+    const len = rng() < 0.5 ? 3 : 4;
+    const reverse = rng() < 0.45;
+    const seq = shuffleWithRng([0, 1, 2, 3, 4, 5, 6, 7, 8], rng).slice(0, len);
+    return { dim: 3, len, reverse, seq };
+  }
+
+  function generateGoNoGoSeq(seedStr, total) {
+    const count = Math.max(7, Number(total) || 9);
+    const rng = createRng("ggng-" + seedStr);
+    const baitCount = 3 + (rng() < 0.5 ? 1 : 0); // 3 or 4 baits, 5 or 6 go signals (guarantees >=4 go, >=3 bait)
+    const kinds = [];
+    for (let i = 0; i < count; i++) kinds.push(i < baitCount);
+    const shuffled = shuffleWithRng(kinds, rng);
+    return shuffled.map((isBait) => ({
+      isBait,
+      label: isBait ? pick(rng, DUEL_BAIT_LABELS) : "ЦЕЛЬ · ЖМИ"
+    }));
+  }
+
+  function generateSchulteBoard(seedStr, mode) {
+    const rng = createRng("gsch-" + mode + "-" + seedStr);
+    let cellsData = [];
+    let targets = [];
+    if (mode === "gorbov") {
+      for (let i = 1; i <= 8; i++) {
+        cellsData.push({ n: i, col: "black" });
+        cellsData.push({ n: i, col: "red" });
+      }
+      for (let i = 1; i <= 8; i++) {
+        targets.push({ n: i, col: "black" });
+        targets.push({ n: 9 - i, col: "red" });
+      }
+    } else {
+      const maxN = mode === "5" ? 25 : 16;
+      for (let i = 1; i <= maxN; i++) {
+        cellsData.push({ n: i, col: "norm" });
+        targets.push({ n: i, col: "norm" });
+      }
+    }
+    return { cellsData: shuffleWithRng(cellsData, rng), targets };
+  }
+
   window.CORTEX_GEN = {
     createRng,
     generateMatrixSet,
@@ -1014,6 +1078,11 @@
     generateTruthTrap,
     generatePairMatch,
     generateChatTrap,
-    generateStroopCard
+    generateStroopCard,
+    DUEL_FORMAT_POOL,
+    pickDuelFormats,
+    generateCorsiSeq,
+    generateGoNoGoSeq,
+    generateSchulteBoard
   };
 })();

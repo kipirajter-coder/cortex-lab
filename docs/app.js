@@ -2327,8 +2327,8 @@
         </button>
         <button class="mini-tile duel-tile" data-action="duel" type="button">
           <span class="mini-tile-kicker" style="color:var(--ice);">Соревнование</span>
-          <span class="mini-tile-title">⚔️ Дуэль по сиду</span>
-          <span class="mini-tile-sub">${state.duelStats && state.duelStats.played ? `Сыграно: ${state.duelStats.played}` : "Баттл 1 на 1 по коду"}</span>
+          <span class="mini-tile-title">⚔️ Дуэль-призрак</span>
+          <span class="mini-tile-sub">${state.duelWins ? `Побед: ${state.duelWins} (${state.duelWins % 3}/3)` : "5 раундов 1 на 1"}</span>
         </button>
       </div>
 
@@ -4352,6 +4352,7 @@
     renderFinaleAccuracy,
     renderFinaleSpeed,
     renderVisual,
+    renderFactChart,
     runMixedSession,
     pickRandom,
     addMistakeToBank,
@@ -4379,6 +4380,7 @@
   const launchCorsi = trainersApi.launchCorsi;
   const launchStroopSwitch = trainersApi.launchStroopSwitch;
   const launchSchulte = trainersApi.launchSchulte;
+  const runDuelRound = trainersApi.runDuelRound;
 
   // --- Share Card (extracted to docs/share-card.js) ---
   const shareCardApi = window.Cortex.shareCard.create({
@@ -4400,11 +4402,205 @@
   const shareTextOrUrl = shareCardApi.shareTextOrUrl;
   const openShareCardModal = shareCardApi.openShareCardModal;
 
-  // --- 6. Seeded & Level-Matched Banner Duel ---
+  // --- 6. Ghost Duel v2 (5 mirrored rounds, bit-packed startapp tokens) ---
+  const DUEL_FORMAT_META = {
+    matrix: { short: "Матрица", icon: "◫" },
+    odd: { short: "Поиск сбоя", icon: "⊞" },
+    stroop: { short: "Струп", icon: "◈" },
+    schulte4: { short: "Шульте 4×4", icon: "▦" },
+    gorbov: { short: "Горбов Ч↔К", icon: "◧" },
+    corsi: { short: "Светлячок", icon: "✦" },
+    gonogo: { short: "Анти-приманка", icon: "◎" },
+    chart: { short: "График", icon: "▁▃" },
+    slider: { short: "Оценка %", icon: "↔" }
+  };
+
+  const B64U = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+  function bytesToB64Url(bytes) {
+    let out = "";
+    let bits = 0;
+    let val = 0;
+    for (let i = 0; i < bytes.length; i++) {
+      val = (val << 8) | (bytes[i] & 0xFF);
+      bits += 8;
+      while (bits >= 6) {
+        bits -= 6;
+        out += B64U[(val >> bits) & 63];
+      }
+    }
+    if (bits > 0) out += B64U[(val << (6 - bits)) & 63];
+    return out;
+  }
+
+  function b64UrlToBytesStrict(str) {
+    let bits = 0;
+    let val = 0;
+    const out = [];
+    for (let i = 0; i < str.length; i++) {
+      const idx = B64U.indexOf(str[i]);
+      if (idx < 0) return null;
+      val = (val << 6) | idx;
+      bits += 6;
+      if (bits >= 8) {
+        bits -= 8;
+        out.push((val >> bits) & 0xFF);
+      }
+    }
+    if (bits > 0 && (val & ((1 << bits) - 1)) !== 0) return null;
+    return new Uint8Array(out);
+  }
+
+  function duelCksum(bytes, bitLen, outBits) {
+    const poly = outBits === 7 ? 0x09 : 0x03;
+    const top = 1 << (outBits - 1);
+    const mask = (1 << outBits) - 1;
+    let crc = 0;
+    for (let i = 0; i < bitLen; i++) {
+      const bit = (bytes[i >> 3] >> (7 - (i & 7))) & 1;
+      const msb = (crc & top) ? 1 : 0;
+      crc = ((crc << 1) | bit) & mask;
+      if (msb) crc ^= poly;
+    }
+    for (let i = 0; i < outBits; i++) {
+      const msb = (crc & top) ? 1 : 0;
+      crc = (crc << 1) & mask;
+      if (msb) crc ^= poly;
+    }
+    return (crc ^ (outBits === 7 ? 0x55 : 0x0A)) & mask;
+  }
+
+  function duelWriteBits(bytes, posObj, value, count) {
+    for (let i = count - 1; i >= 0; i--) {
+      const bit = (value >>> i) & 1;
+      const p = posObj.p++;
+      if (bit) bytes[p >> 3] |= (1 << (7 - (p & 7)));
+    }
+  }
+
+  function duelReadBits(bytes, posObj, count) {
+    let v = 0;
+    for (let i = 0; i < count; i++) {
+      const p = posObj.p++;
+      v = (v * 2) + ((bytes[p >> 3] >> (7 - (p & 7))) & 1);
+    }
+    return v;
+  }
+
+  function encodeDuelInvite(seedU32) {
+    const bytes = new Uint8Array(5);
+    const pos = { p: 0 };
+    duelWriteBits(bytes, pos, 2, 3);
+    duelWriteBits(bytes, pos, 0, 1);
+    duelWriteBits(bytes, pos, seedU32 >>> 0, 32);
+    duelWriteBits(bytes, pos, duelCksum(bytes, 36, 4), 4);
+    return bytesToB64Url(bytes);
+  }
+
+  function encodeDuelGhost(seedU32, level, bannerNum, rounds) {
+    const bytes = new Uint8Array(14);
+    const pos = { p: 0 };
+    duelWriteBits(bytes, pos, 2, 3);
+    duelWriteBits(bytes, pos, 1, 1);
+    duelWriteBits(bytes, pos, seedU32 >>> 0, 32);
+    duelWriteBits(bytes, pos, Math.max(0, Math.min(255, Math.floor(level || 1))), 8);
+    duelWriteBits(bytes, pos, Math.max(0, Math.min(63, Math.floor(bannerNum || 0))), 6);
+    for (let i = 0; i < 5; i++) {
+      const r = rounds[i] || { ok: false, ds: 0 };
+      duelWriteBits(bytes, pos, r.ok ? 1 : 0, 1);
+      duelWriteBits(bytes, pos, Math.max(0, Math.min(1023, Math.floor(r.ds || 0))), 10);
+    }
+    duelWriteBits(bytes, pos, duelCksum(bytes, 105, 7), 7);
+    return bytesToB64Url(bytes);
+  }
+
+  function decodeDuelToken(rawInput) {
+    const raw = String(rawInput || "").trim().replace(/^duel_/i, "");
+    if (!raw) return null;
+    if (raw.length === 7 && /^[A-Za-z0-9_-]{7}$/.test(raw)) {
+      const bytes = b64UrlToBytesStrict(raw);
+      if (bytes && bytes.length === 5) {
+        const pos = { p: 0 };
+        const ver = duelReadBits(bytes, pos, 3);
+        const hasScore = duelReadBits(bytes, pos, 1);
+        const seedU32 = duelReadBits(bytes, pos, 32) >>> 0;
+        const ck = duelReadBits(bytes, pos, 4);
+        if (ver === 2 && hasScore === 0 && ck === duelCksum(bytes, 36, 4)) {
+          return { v: 2, hasScore: false, seedU32, seedHex: seedU32.toString(16).padStart(8, "0"), raw };
+        }
+      }
+    }
+    if (raw.length === 19 && /^[A-Za-z0-9_-]{19}$/.test(raw)) {
+      const bytes = b64UrlToBytesStrict(raw);
+      if (bytes && bytes.length === 14) {
+        const pos = { p: 0 };
+        const ver = duelReadBits(bytes, pos, 3);
+        const hasScore = duelReadBits(bytes, pos, 1);
+        const seedU32 = duelReadBits(bytes, pos, 32) >>> 0;
+        const level = duelReadBits(bytes, pos, 8);
+        const bannerNum = duelReadBits(bytes, pos, 6);
+        const rounds = [];
+        for (let i = 0; i < 5; i++) {
+          const ok = duelReadBits(bytes, pos, 1) === 1;
+          const ds = duelReadBits(bytes, pos, 10);
+          rounds.push({ ok, ds });
+        }
+        const ck = duelReadBits(bytes, pos, 7);
+        if (ver === 2 && hasScore === 1 && ck === duelCksum(bytes, 105, 7)) {
+          const score = rounds.reduce((s, r) => s + (r.ok ? 1 : 0), 0);
+          const totalDs = rounds.reduce((s, r) => s + r.ds, 0);
+          return { v: 2, hasScore: true, seedU32, seedHex: seedU32.toString(16).padStart(8, "0"), level, bannerNum, rounds, score, totalDs, raw };
+        }
+      }
+    }
+    const leg = /^([a-z0-9]{4,12})(?:-([0-5])-([0-9]{1,4})(?:-([0-9]{1,3})-([0-9]{1,2}))?)?$/.exec(raw);
+    if (leg) {
+      const seedStr = leg[1];
+      let h = 2166136261 >>> 0;
+      for (let i = 0; i < seedStr.length; i++) {
+        h ^= seedStr.charCodeAt(i);
+        h = Math.imul(h, 16777619) >>> 0;
+      }
+      const hasScore = leg[2] !== undefined;
+      return {
+        v: 1,
+        hasScore,
+        seedU32: h,
+        seedHex: seedStr.slice(0, 8),
+        level: leg[4] ? Number(leg[4]) : null,
+        bannerNum: leg[5] ? Number(leg[5]) : 0,
+        score: hasScore ? Number(leg[2]) : 0,
+        totalDs: hasScore ? Number(leg[3]) * 10 : 0,
+        rounds: null,
+        raw
+      };
+    }
+    return null;
+  }
+
+  function randomDuelSeedU32() {
+    if (window.crypto && window.crypto.getRandomValues) {
+      const a = new Uint32Array(1);
+      window.crypto.getRandomValues(a);
+      return a[0] >>> 0;
+    }
+    return (Math.floor(Math.random() * 0xFFFFFFFF)) >>> 0;
+  }
+
+  function hashTokenShort(str) {
+    let h = 2166136261 >>> 0;
+    const s = String(str || "");
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h.toString(16).padStart(8, "0");
+  }
+
   function duelBannerNum(artId) {
     const n = parseInt(String(artId || "").replace("art-", ""), 10);
     const exists = (DATA.artGallery || []).some((a) => a.id === `art-${n}`);
-    return Number.isFinite(n) && n >= 1 && exists ? n : 0;
+    return Number.isFinite(n) && n >= 1 && n <= 63 && exists ? n : 0;
   }
 
   function submitDuelToApi(seed, score, sec) {
@@ -4427,17 +4623,53 @@
     } catch (_) {}
   }
 
+  function extractDuelToken(raw) {
+    let val = String(raw || "").trim();
+    if (!val) return "";
+    const saMatch = /startapp=duel_([A-Za-z0-9_-]{4,64})/i.exec(val);
+    if (saMatch) val = saMatch[1];
+    else {
+      const sMatch = /[?&]start=duel_([A-Za-z0-9_-]{4,64})/i.exec(val);
+      if (sMatch) val = sMatch[1];
+      else {
+        const qMatch = /[?&]duel=([A-Za-z0-9_-]{4,64})/i.exec(val);
+        if (qMatch) val = qMatch[1];
+      }
+    }
+    val = val.replace(/^duel_/i, "");
+    if (/^[A-Za-z0-9_-]{4,64}$/.test(val) && !/^([A-Za-z0-9_-])\1+$/.test(val)) {
+      return val;
+    }
+    return "";
+  }
+
+  function shareDuelInvite(url, text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(`${text}\n${url}`).catch(() => {});
+      }
+    } catch (_) {}
+    if (tg && tg.openTelegramLink) {
+      try {
+        tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`);
+        return;
+      } catch (_) {}
+    }
+    shareTextOrUrl(text, url);
+  }
+
   function openDuelHub() {
     const myLvl = getOverallLevelInfo().level;
     const myUser = getTelegramUserProfile();
     const apiBase = getApiBase();
-    openModal("АРЕНА ДУЭЛЕЙ", "Баттл с баннером", false);
+    const dw = Math.max(0, Number(state.duelWins) || 0);
+    openModal("ДУЭЛЬ-ПРИЗРАК", "5 раундов 1 на 1", false);
     const pane = setModalScene(`
       <div class="card">
-        <div class="prompt-context" style="margin-bottom:6px;">ТВОЯ КАРТОЧКА В БАТТЛЕ · УР. ${myLvl}</div>
+        <div class="prompt-context" style="margin-bottom:6px;">ТВОЯ КАРТОЧКА · УР. ${myLvl} · ПОБЕД: ${dw} (${dw % 3}/3 до картины)</div>
         ${renderBannerArtMini(state.equippedBanner)}
         <div style="font-size:13px;color:var(--text-2);margin-top:8px;line-height:1.4;">
-          Введи код от друга, создай новый вызов или подбери соперника уровня <strong>${Math.max(1, myLvl - 2)}–${myLvl + 2}</strong>.
+          5 случайных раундов на реакцию, память и логику. Один код — одинаковый набор для обоих.
         </div>
         <div class="duel-code-form">
           <input class="duel-code-input" id="duelCodeInput" type="text" placeholder="Код или ссылка от друга" autocomplete="off" spellcheck="false" />
@@ -4445,35 +4677,21 @@
         </div>
       </div>
       <div id="duelHubStatus"></div>
-      <button class="${apiBase ? "btn-primary" : "btn-secondary"}" id="btnDuelFindMatch" type="button">
-        ${apiBase ? `⚔️ Найти соперника (Ур. ${myLvl} ± 2)` : `⏳ Скоро: автоподбор соперника (Ур. ${myLvl} ± 2)`}
-      </button>
-      <button class="${apiBase ? "btn-secondary" : "btn-primary"}" id="btnDuelNewFriend" type="button">🔗 Бросить вызов другу (новый код)</button>
+      <button class="btn-primary" id="btnDuelNewFriend" type="button">Создать дуэль (5 раундов)</button>
+      ${apiBase
+        ? `<button class="btn-secondary" id="btnDuelFindMatch" type="button">Найти соперника (Ур. ${myLvl} ± 2)</button>`
+        : `<button class="duel-muted-link" id="btnDuelFindMatch" type="button">⏳ Скоро: автоподбор соперника</button>`}
     `, false);
 
     const statusBox = pane.querySelector("#duelHubStatus");
     const codeInput = pane.querySelector("#duelCodeInput");
     const acceptCodeBtn = pane.querySelector("#btnDuelAcceptCode");
 
-    function extractDuelToken(raw) {
-      let val = String(raw || "").trim();
-      if (!val) return "";
-      const saMatch = /startapp=duel_([^&\s]+)/i.exec(val);
-      if (saMatch) val = decodeURIComponent(saMatch[1]);
-      else {
-        const qMatch = /[?&]duel=([^&\s]+)/i.exec(val);
-        if (qMatch) val = decodeURIComponent(qMatch[1]);
-      }
-      if (/^[a-z0-9]{4,12}(?:-[0-5]-[0-9]{1,4}(?:-[0-9]{1,3}-[0-9]{1,2})?)?$/i.test(val) && !/^([a-z0-9])\1+$/i.test(val)) {
-        return val;
-      }
-      return "";
-    }
-
     const submitManualCode = () => {
       const rawVal = (codeInput.value || "").trim();
       const token = extractDuelToken(rawVal);
-      if (!token) {
+      const parsed = token ? decodeDuelToken(token) : null;
+      if (!token || !parsed) {
         sfx("err");
         haptic("error");
         statusBox.innerHTML = `
@@ -4481,11 +4699,11 @@
             <div style="font-size:12.5px;color:var(--err);line-height:1.4;">
               ${!rawVal
                 ? "Вставь код или ссылку на дуэль от друга."
-                : "Неверный формат. Нужен код от друга (например, <code>5ur3r9b</code>) или полная ссылка."}
+                : "Код повреждён или неверного формата. Попроси друга прислать ссылку заново."}
             </div>
           </div>
         `;
-        showToast(!rawVal ? "Вставь код дуэли" : "Проверь формат кода");
+        showToast(!rawVal ? "Вставь код дуэли" : "Код повреждён");
         return;
       }
       sfx("tap");
@@ -4506,14 +4724,7 @@
       sfx("tap");
       haptic("light");
       if (!apiBase) {
-        showToast("Автоподбор откроется после запуска сервера");
-        statusBox.innerHTML = `
-          <div class="card" style="border-color:rgba(242,184,75,0.45);padding:11px 13px;">
-            <div style="font-size:12.5px;color:var(--text-2);line-height:1.4;">
-              Автоматический подбор соперника по уровню появится после запуска онлайн-арены. Сейчас уже работает вызов друга и вход по коду выше — твой <strong>Уровень ${myLvl}</strong> и баннер видны сопернику!
-            </div>
-          </div>
-        `;
+        showToast("Автоподбор откроется после подключения сервера");
         return;
       }
       findBtn.disabled = true;
@@ -4526,139 +4737,262 @@
           launchDuel(data.opponent.seed, data.opponent);
           return;
         }
-        statusBox.innerHTML = `
-          <div class="card" style="padding:11px 13px;">
-            <div style="font-size:12.5px;color:var(--text-2);line-height:1.4;">
-              Пока нет записанных баттлов уровня ${myLvl} ± 2. Сыграй первый раунд — твой баннер и результат сразу попадут в подбор!
-            </div>
-          </div>
-        `;
+        statusBox.innerHTML = `<div class="card" style="padding:11px 13px;"><div style="font-size:12.5px;color:var(--text-2);">Пока нет дуэлей уровня ${myLvl} ± 2.</div></div>`;
       } catch (_) {
-        statusBox.innerHTML = `
-          <div class="card" style="border-color:var(--err);padding:11px 13px;">
-            <div style="font-size:12.5px;color:var(--err);">Сервер подбора временно недоступен — попробуй вызов по ссылке.</div>
-          </div>
-        `;
+        statusBox.innerHTML = `<div class="card" style="border-color:var(--err);padding:11px 13px;"><div style="font-size:12.5px;color:var(--err);">Сервер подбора недоступен — играй по ссылке.</div></div>`;
       }
       findBtn.disabled = false;
-      findBtn.textContent = `⚔️ Найти соперника (Ур. ${myLvl} ± 2)`;
+      findBtn.textContent = `Найти соперника (Ур. ${myLvl} ± 2)`;
     };
   }
 
-  function launchDuel(incomingSeed, serverOpponent) {
+  function launchDuel(incomingToken, serverOpponent) {
     const myLvl = getOverallLevelInfo().level;
-    const raw = String(incomingSeed || "").trim();
-    let seed = raw;
-    let opp = serverOpponent ? {
-      name: serverOpponent.first_name || "Соперник",
-      level: Number(serverOpponent.level) || 1,
-      bannerId: serverOpponent.banner_id || "",
-      score: Number(serverOpponent.score),
-      sec: Number(serverOpponent.sec)
-    } : null;
-
-    const match = /^([a-z0-9]{4,12})-([0-5])-([0-9]{1,4})(?:-([0-9]{1,3})-([0-9]{1,2}))?$/i.exec(raw);
-    if (!opp && match) {
-      seed = match[1];
-      const bn = match[5] ? Number(match[5]) : 0;
-      opp = {
-        name: "Соперник",
-        level: match[4] ? Number(match[4]) : null,
-        bannerId: bn >= 1 && (DATA.artGallery || []).some((a) => a.id === `art-${bn}`) ? `art-${bn}` : "",
-        score: Number(match[2]),
-        sec: Number(match[3])
-      };
-    } else if (!seed) {
-      seed = Math.random().toString(36).slice(2, 9);
+    const rawClean = extractDuelToken(incomingToken || "");
+    const decoded = rawClean ? decodeDuelToken(rawClean) : null;
+    if (incomingToken && !decoded) {
+      openDuelHub();
+      showToast("Код дуэли повреждён");
+      return;
     }
 
-    const rng = GEN.createRng("duel-" + seed);
-    const mats = GEN.generateMatrixSet(2, "dmat-" + seed);
-    const calcs = shuffleArray(DATA.calcScenarios, rng).slice(0, 2);
-    const facts = shuffleArray(DATA.factScenarios, rng).slice(0, 1);
-    const rounds = [
-      { kind: "quiz", track: "calc", label: `ДУЭЛЬ ${seed} · 1/5`, item: calcs[0] },
-      { kind: "quiz", track: "fact", label: `ДУЭЛЬ ${seed} · 2/5`, item: facts[0] },
-      { kind: "matrix", track: "focus", label: `ДУЭЛЬ ${seed} · 3/5`, item: mats[0] },
-      { kind: "quiz", track: "calc", label: `ДУЭЛЬ ${seed} · 4/5`, item: calcs[1] },
-      { kind: "matrix", track: "focus", label: `ДУЭЛЬ ${seed} · 5/5`, item: mats[1] }
-    ];
+    const seedU32 = decoded ? decoded.seedU32 : randomDuelSeedU32();
+    const seedHex = decoded ? decoded.seedHex : seedU32.toString(16).padStart(8, "0");
+    const shortCode = seedHex.slice(0, 6).toUpperCase();
+    const inviteToken = encodeDuelInvite(seedU32);
+    const formats = GEN.pickDuelFormats(seedHex);
 
-    function startDuelRounds() {
-      const startedAt = Date.now();
-      const modalSub = opp
-        ? `Цель: ${opp.score}/5 за ${opp.sec} с · Код ${seed}`
-        : `Код: ${seed}`;
-      runMixedSession("ДУЭЛЬ", modalSub, rounds, (stats) => {
-        const sec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
-        const boxes = stats.pattern.map((x) => (x ? "🟩" : "🟥")).join(" ");
-        let compareHtml = "";
-        if (opp) {
-          const myWon = stats.correctCount > opp.score || (stats.correctCount === opp.score && sec < opp.sec);
-          const isTie = stats.correctCount === opp.score && sec === opp.sec;
-          const cls = myWon ? "win" : (isTie ? "tie" : "lose");
-          const badge = myWon ? "ПОБЕДА НАД СОПЕРНИКОМ" : (isTie ? "РОВНАЯ НИЧЬЯ" : "СОПЕРНИК ВПЕРЕДИ");
-          compareHtml = `
-            <div class="duel-compare-banner ${cls}">
-              <div class="duel-compare-tag">${badge}</div>
-              <div class="duel-vs-row">
-                <div class="duel-side">
-                  ${renderBannerArtMini(state.equippedBanner)}
-                  <div class="duel-side-meta">Ты (Ур. ${myLvl}): <strong>${stats.correctCount}/5</strong> (${sec} с)</div>
-                </div>
-                <div class="duel-side">
-                  ${renderBannerArtMini(opp.bannerId)}
-                  <div class="duel-side-meta">${escapeHtml(opp.name)}${opp.level ? ` (Ур. ${escapeHtml(opp.level)})` : ""}: <strong>${escapeHtml(opp.score)}/5</strong> (${escapeHtml(opp.sec)} с)</div>
-                </div>
+    let opp = null;
+    if (serverOpponent) {
+      opp = {
+        name: serverOpponent.first_name || "Соперник",
+        level: Number(serverOpponent.level) || 1,
+        bannerId: serverOpponent.banner_id || "",
+        score: Number(serverOpponent.score) || 0,
+        totalDs: Math.max(0, Math.round((Number(serverOpponent.sec) || 0) * 10)),
+        rounds: null,
+        tokenHash: hashTokenShort(serverOpponent.seed + "-" + serverOpponent.score + "-" + serverOpponent.sec)
+      };
+    } else if (decoded && decoded.hasScore) {
+      const bn = decoded.bannerNum;
+      opp = {
+        name: "Соперник",
+        level: decoded.level || 1,
+        bannerId: bn >= 1 && (DATA.artGallery || []).some((a) => a.id === `art-${bn}`) ? `art-${bn}` : "",
+        score: decoded.score,
+        totalDs: decoded.totalDs,
+        rounds: decoded.rounds,
+        tokenHash: hashTokenShort(decoded.raw)
+      };
+    }
+
+    const duelPoint = (myR, oppR) => {
+      if (myR.ok && !oppR.ok) return [1, 0];
+      if (!myR.ok && oppR.ok) return [0, 1];
+      if (myR.ok && oppR.ok) return myR.ds < oppR.ds ? [1, 0] : (myR.ds > oppR.ds ? [0, 1] : [0, 0]);
+      return [0, 0];
+    };
+
+    const myRounds = [];
+    let myPts = 0;
+    let oppPts = 0;
+
+    function runStep(idx) {
+      if (idx >= 5) { finishDuel(); return; }
+      const fmt = formats[idx];
+      const meta = DUEL_FORMAT_META[fmt] || { short: fmt, icon: "•" };
+      setModalProgress(idx / 5, idx > 0);
+      const mTitle = document.getElementById("modalTitle");
+      if (mTitle) mTitle.textContent = `Раунд ${idx + 1}/5 · ${meta.short}`;
+
+      const oppR = opp && opp.rounds ? opp.rounds[idx] : null;
+      const ghostHtml = oppR
+        ? `<div class="duel-ghost-bar"><span>Р. ${idx + 1}/5 · Соперник: ${oppR.ok ? "✓" : "✕"} ${(oppR.ds / 10).toFixed(1)} с</span><span class="dgb-score">Счёт ${myPts}–${oppPts}</span></div>`
+        : "";
+
+      const pane = setModalScene(`
+        ${ghostHtml}
+        <div id="duelRoundMount" style="display:flex;flex-direction:column;gap:12px;"></div>
+      `, idx > 0);
+      const mount = pane.querySelector("#duelRoundMount");
+
+      runDuelRound(fmt, `${seedHex}-r${idx}`, mount, ({ ok, ms }) => {
+        const ds = Math.max(1, Math.min(1023, Math.round(ms / 100)));
+        const myR = { ok: !!ok, ds, type: fmt };
+        myRounds.push(myR);
+        setModalProgress((idx + 1) / 5, ok);
+
+        if (oppR) {
+          const [dpM, dpO] = duelPoint(myR, oppR);
+          myPts += dpM;
+          oppPts += dpO;
+          const status = myPts > oppPts
+            ? { cls: "win", txt: `Ведёшь ${myPts}–${oppPts}` }
+            : (myPts < oppPts ? { cls: "lose", txt: `Отстаёшь ${myPts}–${oppPts}, жми!` } : { cls: "", txt: `Ровно ${myPts}–${oppPts}` });
+          const betweenPane = setModalScene(`
+            <div class="duel-between-card">
+              <div class="duel-between-status ${status.cls}">${status.txt}</div>
+              <div style="font-size:15px;font-weight:800;">
+                Ты ${myR.ok ? `<span style="color:var(--ok);">✓</span>` : `<span style="color:var(--err);">✕</span>`} ${(myR.ds / 10).toFixed(1)} с
+                <span style="color:var(--text-3);margin:0 6px;">vs</span>
+                Соперник ${oppR.ok ? `<span style="color:var(--ok);">✓</span>` : `<span style="color:var(--err);">✕</span>`} ${(oppR.ds / 10).toFixed(1)} с
               </div>
+              <button class="btn-secondary" id="btnDuelNextRound" type="button">${idx + 1 < 5 ? "Дальше →" : "К итогу →"}</button>
             </div>
-          `;
+          `, true);
+          let advanced = false;
+          const goNext = () => {
+            if (advanced) return;
+            advanced = true;
+            runStep(idx + 1);
+          };
+          betweenPane.querySelector("#btnDuelNextRound").onclick = () => { sfx("tap"); goNext(); };
+          regTimeout(goNext, 1100);
+        } else {
+          regTimeout(() => runStep(idx + 1), 220);
         }
-        const bNum = duelBannerNum(state.equippedBanner);
-        const encodedSeed = `${seed}-${stats.correctCount}-${sec}-${myLvl}-${bNum}`;
-        const msg = `Cortex · Дуэль ${seed} (Ур. ${myLvl})\n${boxes} · ${stats.correctCount}/5 за ${sec} сек\nПопробуй побить мой результат и баннер:`;
-        const shareUrl = getShareUrl(encodedSeed);
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(`${msg}\n${shareUrl}`).catch(() => {});
-        }
-        showToast(`Дуэль ${seed} (${sec}с): итог скопирован`);
-        trackEvent("duel_done", { seed, score: stats.correctCount, level: myLvl });
-        submitDuelToApi(seed, stats.correctCount, sec);
-        const passed = opp
-          ? (stats.correctCount > opp.score || (stats.correctCount === opp.score && sec < opp.sec) || (stats.correctCount === opp.score && sec === opp.sec && stats.accPct >= 50))
-          : stats.accPct >= 50;
-        const myWon = opp ? (stats.correctCount > opp.score || (stats.correctCount === opp.score && sec < opp.sec)) : null;
-        const isTie = opp ? (stats.correctCount === opp.score && sec === opp.sec) : null;
-        return {
-          passed,
-          passTag: "ДУЭЛЬ ЗАВЕРШЕНА",
-          failTag: opp && !myWon && !isTie ? "СОПЕРНИК ВПЕРЕДИ" : "ДУЭЛЬ ЗАВЕРШЕНА",
-          failSub: opp && !myWon && !isTie && stats.accPct >= 50
-            ? `Счёт ${stats.correctCount}/5 — соперник оказался быстрее или точнее. Можно взять реванш.`
-            : `Набрано ${stats.accPct}% — для награды и серии нужно минимум 50%.`,
-          extraHtml: compareHtml,
-          shareLabel: opp ? "Карточка и счёт в ответ" : "Карточка дуэли",
-          shareText: msg,
-          shareUrl,
-          cardMeta: {
-            mode: "duel",
-            seed,
-            score: stats.correctCount,
-            total: 5,
-            sec,
-            pattern: stats.pattern.slice(),
-            opp,
-            won: myWon,
-            tie: isTie
-          },
-          rematchLabel: serverOpponent ? "Следующий соперник" : "Реванш (новый код)",
-          rematchFn: () => (serverOpponent ? openDuelHub() : launchDuel(null))
-        };
       });
     }
 
+    function finishDuel() {
+      setModalProgress(1, false);
+      const mTitle = document.getElementById("modalTitle");
+      if (mTitle) mTitle.textContent = "Итог дуэли";
+
+      const myScore = myRounds.reduce((s, r) => s + (r.ok ? 1 : 0), 0);
+      const myTotalDs = myRounds.reduce((s, r) => s + r.ds, 0);
+      const mySecNum = Math.round(myTotalDs / 10);
+      const mySecStr = (myTotalDs / 10).toFixed(1);
+      const oppSecStr = opp ? (opp.totalDs / 10).toFixed(1) : "";
+
+      const bNum = duelBannerNum(state.equippedBanner);
+      const ghostToken = encodeDuelGhost(seedU32, myLvl, bNum, myRounds);
+      const ghostUrl = getShareUrl(ghostToken);
+
+      const myWon = opp ? (myScore > opp.score || (myScore === opp.score && myTotalDs < opp.totalDs)) : null;
+      const isTie = opp ? (myScore === opp.score && myTotalDs === opp.totalDs) : null;
+
+      let grantedDuelChest = false;
+      if (opp && myWon && opp.tokenHash && opp.tokenHash !== state.lastDuelToken) {
+        state.duelWins = Math.max(0, Number(state.duelWins) || 0) + 1;
+        state.lastDuelToken = opp.tokenHash;
+        if (state.duelWins % 3 === 0) grantedDuelChest = true;
+      }
+
+      const xpGain = awardBonusXp("focus", Math.max(10, myScore * 8)) + awardBonusXp("speed", Math.max(5, myScore * 4));
+      const passed = opp ? (myWon || isTie || myScore >= 3) : myScore >= 2;
+      if (passed) state.sparks = (state.sparks || 0) + 5;
+      const streakRes = passed
+        ? markDailyExerciseDone({ xp: xpGain, correct: myScore, perfect: myScore === 5, isPolygon: true, isMetricTrainer: false })
+        : { extended: false, prevStreak: state.streak, newStreak: state.streak, newlyDoneQuests: [], contractCompleted: null };
+      saveState();
+
+      trackEvent("duel_done", { seed: seedHex, score: myScore, level: myLvl });
+      submitDuelToApi(ghostToken, myScore, Math.max(1, mySecNum));
+
+      if (myWon || (!opp && myScore >= 3)) { sfx("win"); launchConfetti(); haptic("success"); }
+      else { sfx(isTie ? "ok" : "err"); haptic(isTie ? "medium" : "error"); }
+
+      const dw = Math.max(0, Number(state.duelWins) || 0);
+      const tableRows = myRounds.map((mr, i) => {
+        const meta = DUEL_FORMAT_META[formats[i]] || { short: formats[i] };
+        const or = opp && opp.rounds ? opp.rounds[i] : null;
+        return `
+          <tr>
+            <td>${i + 1}. ${meta.short}</td>
+            <td class="${mr.ok ? "ok" : "err"}">${mr.ok ? "✓" : "✕"} ${(mr.ds / 10).toFixed(1)} с</td>
+            ${opp && opp.rounds ? `<td class="${or.ok ? "ok" : "err"}">${or.ok ? "✓" : "✕"} ${(or.ds / 10).toFixed(1)} с</td>` : ""}
+          </tr>
+        `;
+      }).join("");
+
+      const badge = !opp
+        ? `РЕЗУЛЬТАТ ВЫЗОВА · +${passed ? 5 : 0} ✦`
+        : (myWon ? "ПОБЕДА В ДУЭЛИ" : (isTie ? "РОВНАЯ НИЧЬЯ" : "СОПЕРНИК ВПЕРЕДИ"));
+      const shareLabel = opp ? "Отправить ответный счёт" : "Отправить вызов со счётом";
+      const shareMsg = opp
+        ? `Cortex · Ответный счёт в дуэли ${shortCode}: ${myScore}/5 за ${mySecStr} с (против ${opp.score}/5 за ${oppSecStr} с)`
+        : `Cortex · Дуэль ${shortCode}: ${myScore}/5 за ${mySecStr} с. Попробуй побить мой счёт!`;
+      const patternArr = myRounds.map((r) => r.ok);
+
+      const pane = setModalScene(`
+        ${passed ? renderStreakFlameScene(streakRes) : ""}
+        ${passed ? renderNewlyDoneQuestsHtml(streakRes) : ""}
+        <div class="hero-card" ${myWon ? 'style="border-color:var(--ok);"' : (!myWon && opp && !isTie ? 'style="border-color:var(--err);"' : "")}>
+          <div class="hero-tag" ${myWon ? 'style="color:var(--ok);"' : (!myWon && opp && !isTie ? 'style="color:var(--err);"' : "")}>${badge}</div>
+          <div class="big-num">${myScore} <span style="font-size:18px;color:var(--text-2);">/ 5 · ${mySecStr} с</span></div>
+          ${opp ? `<p class="hero-lead" style="margin-top:4px;">${escapeHtml(opp.name)}: <strong>${opp.score}/5</strong> за <strong>${oppSecStr} с</strong> · Побед до картины: <strong>${grantedDuelChest ? "3/3" : `${dw % 3}/3`}</strong></p>` : ""}
+        </div>
+        <div class="card" style="padding:10px 12px;">
+          <table class="duel-table">
+            <thead>
+              <tr><th>Раунд</th><th>Ты</th>${opp && opp.rounds ? `<th>Соперник</th>` : ""}</tr>
+            </thead>
+            <tbody>${tableRows}</tbody>
+          </table>
+        </div>
+        ${grantedDuelChest ? `<button class="btn-primary ok-btn" id="btnDuelChest" type="button">Открыть картину за 3 победы</button>` : ""}
+        <button class="${grantedDuelChest ? "btn-secondary" : "btn-primary"}" id="btnDuelShareGhost" type="button">${shareLabel}</button>
+        <div class="duel-row-actions">
+          <button class="btn-secondary" id="btnDuelPng" type="button">PNG-карточка</button>
+          <button class="btn-secondary" id="btnDuelRematch" type="button">Новая дуэль</button>
+        </div>
+        <button class="btn-secondary" id="btnDuelClose" type="button">Закрыть</button>
+      `, true);
+
+      if (passed) bindFinaleQuestButtons(pane);
+      const chestBtn = pane.querySelector("#btnDuelChest");
+      if (chestBtn) {
+        chestBtn.onclick = () => { sfx("tap"); launchChestModal("duel", dw); };
+      }
+      pane.querySelector("#btnDuelShareGhost").onclick = () => {
+        sfx("tap");
+        haptic("light");
+        shareDuelInvite(ghostUrl, shareMsg);
+        showToast("Ссылка со счётом скопирована");
+      };
+      pane.querySelector("#btnDuelPng").onclick = () => {
+        sfx("tap");
+        haptic("light");
+        openShareCardModal({
+          modalTitle: "Карточка дуэли",
+          cardOpts: {
+            mode: "duel",
+            seed: ghostToken,
+            displaySeed: shortCode,
+            score: myScore,
+            total: 5,
+            sec: mySecStr,
+            pattern: patternArr,
+            opp: opp ? { name: opp.name, level: opp.level, bannerId: opp.bannerId, score: opp.score, sec: oppSecStr } : null,
+            won: myWon,
+            tie: isTie
+          },
+          shareText: shareMsg,
+          shareUrl: ghostUrl
+        });
+      };
+      pane.querySelector("#btnDuelRematch").onclick = () => {
+        sfx("tap");
+        haptic("medium");
+        launchDuel(null);
+      };
+      pane.querySelector("#btnDuelClose").onclick = () => { sfx("tap"); closeModal(); };
+    }
+
+    // Pre-duel Lobby (Player A: invite link + format preview; Player B: VS card + target)
+    openModal(opp ? "ВЫЗОВ НА ДУЭЛЬ" : "ДУЭЛЬ · 5 РАУНДОВ", opp ? `Код ${shortCode}` : `Лобби · ${shortCode}`, true);
+    const chipsHtml = `
+      <div class="duel-rounds-chips">
+        ${formats.map((f, i) => {
+          const m = DUEL_FORMAT_META[f] || { short: f, icon: "•" };
+          return `<span class="duel-round-chip">${i + 1}. ${m.icon} ${m.short}</span>`;
+        }).join("")}
+      </div>
+    `;
+
     if (opp) {
-      openModal("ВЫЗОВ НА БАТТЛ", `Код ${seed}`, true);
+      const oppSecStr = (opp.totalDs / 10).toFixed(1);
       const vsPane = setModalScene(`
         <div class="vs-card">
           <div class="duel-vs-col">
@@ -4672,18 +5006,52 @@
           </div>
         </div>
         <div class="hero-card" style="padding:13px 15px;">
-          <div class="hero-tag" style="margin-bottom:4px;">ЦЕЛЬ БАТТЛА</div>
-          <div style="font-size:15px;font-weight:800;">Нужно набрать лучше <strong>${escapeHtml(opp.score)}/5</strong> (быстрее <strong>${escapeHtml(opp.sec)} с</strong>)</div>
+          <div class="hero-tag" style="margin-bottom:4px;">ЦЕЛЬ ДУЭЛИ</div>
+          <div style="font-size:15px;font-weight:800;">Цель: <strong>${opp.score}/5</strong> за <strong>${oppSecStr} с</strong></div>
+          ${chipsHtml}
         </div>
-        <button class="btn-primary" id="btnStartDuelRounds" type="button">Принять баттл →</button>
+        <button class="btn-primary" id="btnStartDuelRounds" type="button">Принять дуэль →</button>
       `, false);
       vsPane.querySelector("#btnStartDuelRounds").onclick = () => {
         sfx("tap");
         haptic("medium");
-        startDuelRounds();
+        runStep(0);
       };
     } else {
-      startDuelRounds();
+      const inviteUrl = getShareUrl(inviteToken);
+      const inviteMsg = `Вызов в Cortex (${shortCode}): 5 случайных раундов на реакцию, память и логику!`;
+      const lobbyPane = setModalScene(`
+        <div class="card">
+          <div class="prompt-context">КОД ДУЭЛИ · ${shortCode}</div>
+          <div style="font-size:13.5px;color:var(--text-2);line-height:1.4;margin-top:4px;">
+            Пригласи друга до старта или начни сразу — после финиша сможешь отправить ссылку со своим счётом.
+          </div>
+          ${chipsHtml}
+        </div>
+        <div class="duel-row-actions">
+          <button class="btn-secondary" id="btnLobbyCopy" type="button">Копировать ссылку</button>
+          <button class="btn-secondary" id="btnLobbyShare" type="button">Отправить другу</button>
+        </div>
+        <button class="btn-primary" id="btnStartDuelRounds" type="button">Начать 5 раундов →</button>
+      `, false);
+      lobbyPane.querySelector("#btnLobbyCopy").onclick = () => {
+        sfx("tap");
+        haptic("light");
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(inviteUrl).catch(() => {});
+        }
+        showToast("Ссылка на дуэль скопирована");
+      };
+      lobbyPane.querySelector("#btnLobbyShare").onclick = () => {
+        sfx("tap");
+        haptic("light");
+        shareDuelInvite(inviteUrl, inviteMsg);
+      };
+      lobbyPane.querySelector("#btnStartDuelRounds").onclick = () => {
+        sfx("tap");
+        haptic("medium");
+        runStep(0);
+      };
     }
   }
 

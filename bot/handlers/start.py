@@ -1,4 +1,5 @@
 import html
+import re
 import secrets
 from aiogram import F, Router
 from aiogram.filters import Command, CommandObject, CommandStart
@@ -40,12 +41,18 @@ async def cmd_start(
     webapp_url = load_webapp_url()
 
     if args.startswith("duel_"):
-        seed = args.removeprefix("duel_")[:32]
+        raw_seed = args.removeprefix("duel_").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{4,64}", raw_seed):
+            await message.answer(
+                "Код дуэли повреждён или устарел. Попроси друга прислать новую ссылку.",
+                reply_markup=get_main_keyboard(webapp_url, bot_username=bot_username),
+            )
+            return
         await message.answer(
             "⚔️ <b>Тебе бросили дуэль в Cortex!</b>\n\n"
-            "Одинаковый набор из 5 раундов: расчёт, факты и визуальная логика. "
+            "5 случайных раундов на реакцию, память и логику. "
             "Жми кнопку ниже и проверь свой счёт:",
-            reply_markup=get_main_keyboard(webapp_url, duel_seed=seed, bot_username=bot_username),
+            reply_markup=get_main_keyboard(webapp_url, duel_seed=raw_seed, bot_username=bot_username),
             parse_mode="HTML",
         )
         return

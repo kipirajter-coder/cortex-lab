@@ -80,7 +80,7 @@ def get_duel_share_keyboard(bot_username: str, duel_seed: str, webapp_url: str) 
             [
                 InlineKeyboardButton(
                     text="Отправить другу в чат",
-                    url=f"https://t.me/share/url?url={quote(duel_link)}&text={quote('Вызов в Cortex: одинаковые 5 раундов на расчёт и логику!')}",
+                    url=f"https://t.me/share/url?url={quote(duel_link)}&text={quote('Вызов в Cortex: 5 случайных раундов на реакцию, память и логику!')}",
                 )
             ],
         ]

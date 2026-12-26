@@ -30,6 +30,7 @@
         renderFinaleAccuracy,
         renderFinaleSpeed,
         renderVisual,
+        renderFactChart,
         runMixedSession,
         pickRandom,
         addMistakeToBank,
@@ -1265,6 +1266,447 @@
   }
 
 
+  // --- 11. Embedded Ghost Duel v2 Round Runner (no XP / records / modal close) ---
+  function runDuelRound(type, seedStr, container, onFinish) {
+    let finished = false;
+    const localTimers = [];
+    const localIntervals = [];
+    const localRafs = [];
+    const tStart = performance.now();
+
+    const later = (fn, ms) => {
+      const id = setTimeout(() => {
+        const i = localTimers.indexOf(id);
+        if (i >= 0) localTimers.splice(i, 1);
+        if (!finished && container.isConnected) fn();
+      }, ms);
+      localTimers.push(id);
+      return id;
+    };
+    const clearLater = (id) => {
+      clearTimeout(id);
+      const i = localTimers.indexOf(id);
+      if (i >= 0) localTimers.splice(i, 1);
+    };
+    const every = (fn, ms) => {
+      const id = setInterval(() => {
+        if (!finished && container.isConnected) fn();
+      }, ms);
+      localIntervals.push(id);
+      return id;
+    };
+    const raf = (fn) => {
+      const id = requestAnimationFrame(() => {
+        const i = localRafs.indexOf(id);
+        if (i >= 0) localRafs.splice(i, 1);
+        if (!finished && container.isConnected) fn();
+      });
+      localRafs.push(id);
+      return id;
+    };
+    const cleanup = () => {
+      finished = true;
+      localTimers.forEach(clearTimeout);
+      localTimers.length = 0;
+      localIntervals.forEach(clearInterval);
+      localIntervals.length = 0;
+      localRafs.forEach(cancelAnimationFrame);
+      localRafs.length = 0;
+    };
+    registerCleanup(cleanup);
+
+    const done = (ok, penaltyMs) => {
+      if (finished) return;
+      const ms = Math.max(100, Math.min(102300, Math.round(performance.now() - tStart + (penaltyMs || 0))));
+      cleanup();
+      onFinish({ ok: !!ok, ms });
+    };
+
+    const rng = GEN.createRng("dround-" + type + "-" + seedStr);
+
+    if (type === "matrix") {
+      const tier = rng() < 0.5 ? 2 : 3;
+      const p = GEN.generateMatrixSet(1, "dmat-" + seedStr, tier)[0];
+      container.innerHTML = `
+        <div class="prompt-context">МАТРИЦА 3×3 · НАЙДИ ФИГУРУ</div>
+        <div class="matrix-grid">
+          ${p.cells.map((c) => `<div class="matrix-cell ${c === null ? "missing" : ""}">${GEN.renderCellSvg(c)}</div>`).join("")}
+        </div>
+        <div class="options-grid-4">
+          ${p.options.map((opt, oi) => `<button type="button" class="option-svg-btn" data-dopt="${oi}" aria-label="Вариант ${oi + 1}">${GEN.renderCellSvg(opt)}</button>`).join("")}
+        </div>
+      `;
+      let locked = false;
+      container.querySelectorAll("[data-dopt]").forEach((btn) => {
+        btn.onclick = () => {
+          if (locked || finished) return;
+          locked = true;
+          const ok = parseInt(btn.getAttribute("data-dopt"), 10) === p.correct;
+          btn.classList.add(ok ? "correct" : "wrong");
+          if (!ok) {
+            const rBtn = container.querySelector(`[data-dopt="${p.correct}"]`);
+            if (rBtn) rBtn.classList.add("correct");
+            triggerShake(btn);
+          } else triggerPop(btn);
+          sfx(ok ? "ok" : "err", 1);
+          haptic(ok ? "light" : "error");
+          later(() => done(ok, 0), 260);
+        };
+      });
+      return cleanup;
+    }
+
+    if (type === "odd") {
+      const r = GEN.generateOddOneOut(1, "dodd-" + seedStr)[0];
+      container.innerHTML = `
+        <div class="prompt-context">ПОИСК СБОЯ 4×4 · НАЙДИ 1 ЛИШНИЙ</div>
+        <div class="odd-grid">
+          ${r.cells.map((c, ci) => `<button type="button" class="odd-cell" data-dci="${ci}" aria-label="Клетка ${ci + 1}">${GEN.renderCellSvg(c)}</button>`).join("")}
+        </div>
+      `;
+      let locked = false;
+      container.querySelectorAll("[data-dci]").forEach((btn) => {
+        btn.onclick = () => {
+          if (locked || finished) return;
+          locked = true;
+          const ok = parseInt(btn.getAttribute("data-dci"), 10) === r.oddIdx;
+          btn.classList.add(ok ? "flash-ok" : "flash-err");
+          if (!ok) {
+            const real = container.querySelector(`[data-dci="${r.oddIdx}"]`);
+            if (real) real.classList.add("flash-ok");
+            triggerShake(btn);
+          } else triggerPop(btn);
+          sfx(ok ? "ok" : "err", 1);
+          haptic(ok ? "light" : "error");
+          later(() => done(ok, 0), 280);
+        };
+      });
+      return cleanup;
+    }
+
+    if (type === "stroop") {
+      const total = 8;
+      const flipAt = rng() < 0.5 ? 3 : 4; // 0-indexed: card 4 or 5
+      const initRule = rng() < 0.5 ? "ink" : "word";
+      let step = 0;
+      let hits = 0;
+      let stepTimer = null;
+
+      function showStroop() {
+        if (finished) return;
+        if (step >= total) { done(hits >= 6, 0); return; }
+        const rule = step >= flipAt ? (initRule === "ink" ? "word" : "ink") : initRule;
+        const switched = step === flipAt;
+        const card = GEN.generateStroopCard(`dstr-${seedStr}-${step}`, rule);
+        const limitMs = 3000;
+        container.innerHTML = `
+          <div class="prompt-context">СТРУП ${step + 1}/${total} · ПОПАДАНИЙ: ${hits}</div>
+          <div class="stroop-rule-pill ${rule} ${switched ? "rule-flip" : ""}">
+            ${switched ? "⚡ СМЕНА: " : ""}${card.ruleLabel}
+          </div>
+          <div class="prompt-card stroop-stage">
+            <div class="stroop-word" style="color:${card.displayHex};">${card.displayWord}</div>
+            <div class="stroop-timer-track"><div class="stroop-timer-fill" id="dstTimerBar"></div></div>
+          </div>
+          <div class="stroop-grid-4">
+            ${card.colors.map((c) => `
+              <button type="button" class="stroop-color-btn" data-dsk="${c.key}">
+                <span class="stroop-dot" style="background:${c.hex};"></span>
+                <span>${c.word}</span>
+              </button>
+            `).join("")}
+          </div>
+        `;
+        let locked = false;
+        const barEl = container.querySelector("#dstTimerBar");
+        if (barEl) {
+          barEl.style.transition = "none";
+          barEl.style.width = "100%";
+          if (!reducedMotion()) {
+            raf(() => {
+              if (locked || !barEl.isConnected) return;
+              barEl.style.transition = `width ${limitMs}ms linear`;
+              barEl.style.width = "0%";
+            });
+          } else {
+            barEl.style.width = "0%";
+          }
+        }
+        const resolve = (ok, btn) => {
+          if (locked || finished) return;
+          locked = true;
+          if (stepTimer) { clearLater(stepTimer); stepTimer = null; }
+          if (ok) {
+            hits += 1;
+            if (btn) { btn.classList.add("flash-ok"); triggerPop(btn); }
+            sfx("ok", hits);
+            haptic("light");
+          } else {
+            if (btn) { btn.classList.add("flash-err"); triggerShake(btn); }
+            else triggerShake(container.querySelector(".stroop-stage"));
+            sfx("err");
+            haptic("error");
+          }
+          step += 1;
+          later(showStroop, 220);
+        };
+        stepTimer = later(() => resolve(false, null), limitMs);
+        container.querySelectorAll("[data-dsk]").forEach((btn) => {
+          btn.onclick = () => resolve(btn.getAttribute("data-dsk") === card.answerKey, btn);
+        });
+      }
+      showStroop();
+      return cleanup;
+    }
+
+    if (type === "schulte4" || type === "gorbov") {
+      const mode = type === "gorbov" ? "gorbov" : "4";
+      const { cellsData, targets } = GEN.generateSchulteBoard(seedStr, mode);
+      let step = 0;
+      let mistakes = 0;
+      container.innerHTML = `
+        <div class="schulte-hud">
+          <div class="schulte-target-box">
+            <span style="font-size:11px;color:var(--text-2);font-family:var(--mono);">ИЩИ:</span>
+            <strong class="schulte-target-val" id="dscTarget"></strong>
+          </div>
+          <div class="schulte-clock" id="dscClock">0.0 с</div>
+        </div>
+        <div class="schulte-grid dim-4">
+          ${cellsData.map((c, idx) => `<button type="button" class="schulte-cell ${c.col}" data-dsci="${idx}">${c.n}</button>`).join("")}
+        </div>
+      `;
+      const targetEl = container.querySelector("#dscTarget");
+      const clockEl = container.querySelector("#dscClock");
+      const updateTarget = () => {
+        const t = targets[step];
+        if (!t || !targetEl) return;
+        if (t.col === "red") {
+          targetEl.textContent = `Красное ${t.n}`;
+          targetEl.style.color = "var(--err)";
+        } else if (t.col === "black") {
+          targetEl.textContent = `Чёрное ${t.n}`;
+          targetEl.style.color = "#F4F2ED";
+        } else {
+          targetEl.textContent = String(t.n);
+          targetEl.style.color = "var(--accent)";
+        }
+      };
+      updateTarget();
+      every(() => {
+        if (clockEl) clockEl.textContent = `${(((performance.now() - tStart) + mistakes * 2000) / 1000).toFixed(1)} с`;
+      }, 100);
+      container.querySelectorAll("[data-dsci]").forEach((btn) => {
+        btn.onclick = () => {
+          if (finished) return;
+          const idx = parseInt(btn.getAttribute("data-dsci"), 10);
+          const cell = cellsData[idx];
+          const t = targets[step];
+          if (!t) return;
+          if (cell.n === t.n && cell.col === t.col) {
+            btn.classList.add("done-cell");
+            btn.disabled = true;
+            if (getState().soundEnabled) playTone(380 + step * 18, 40, "sine", 0.055, 0);
+            haptic("light");
+            step += 1;
+            if (step >= targets.length) done(true, mistakes * 2000);
+            else updateTarget();
+          } else {
+            mistakes += 1;
+            sfx("err");
+            haptic("error");
+            triggerShake(btn);
+          }
+        };
+      });
+      return cleanup;
+    }
+
+    if (type === "corsi") {
+      const { len, reverse, seq } = GEN.generateCorsiSeq(seedStr);
+      const notes = [261.6, 293.6, 329.6, 392.0, 440.0, 523.2, 587.3, 659.2, 783.9];
+      let canTap = false;
+      const tapped = [];
+      container.innerHTML = `
+        <div class="prompt-context" id="dcorsiStatus">СВЕТЛЯЧОК (${len} ПЛ. · ${reverse ? "ОБРАТНО" : "ПО ПОРЯДКУ"}) · СМОТРИ</div>
+        <div class="corsi-grid">
+          ${Array.from({ length: 9 }).map((_, i) => `<button type="button" class="corsi-cell" data-dcc="${i}" aria-label="Плитка ${i + 1}"></button>`).join("")}
+        </div>
+      `;
+      const statusEl = container.querySelector("#dcorsiStatus");
+      const cells = Array.from(container.querySelectorAll("[data-dcc]"));
+      seq.forEach((cellIdx, stepIdx) => {
+        later(() => {
+          const el = cells[cellIdx];
+          if (!el) return;
+          el.classList.add("lit");
+          if (getState().soundEnabled) playTone(notes[cellIdx % notes.length], 180, "sine", 0.08, 0);
+          later(() => el.classList.remove("lit"), 420);
+        }, 320 + stepIdx * 580);
+      });
+      later(() => {
+        canTap = true;
+        if (statusEl) statusEl.textContent = reverse ? `ПОВТОРИ ЗАДОМ НАПЕРЁД (0/${len})` : `ПОВТОРИ ПОРЯДОК (0/${len})`;
+      }, 320 + seq.length * 580 + 50);
+      cells.forEach((btn) => {
+        btn.onclick = () => {
+          if (!canTap || finished) return;
+          const pick = parseInt(btn.getAttribute("data-dcc"), 10);
+          const expected = reverse ? seq[seq.length - 1 - tapped.length] : seq[tapped.length];
+          if (pick === expected) {
+            tapped.push(pick);
+            btn.classList.add("picked-ok");
+            if (getState().soundEnabled) playTone(notes[pick % notes.length], 130, "sine", 0.08, 0);
+            haptic("light");
+            if (statusEl) statusEl.textContent = `${reverse ? "ОБРАТНО" : "ПОРЯДОК"} · ${tapped.length}/${len}`;
+            if (tapped.length === seq.length) {
+              canTap = false;
+              sfx("ok", 2);
+              later(() => done(true, 0), 260);
+            }
+          } else {
+            canTap = false;
+            btn.classList.add("picked-err");
+            const missed = cells[expected];
+            if (missed) missed.classList.add("lit");
+            triggerShake(btn);
+            sfx("err");
+            haptic("error");
+            later(() => done(false, 0), 420);
+          }
+        };
+      });
+      return cleanup;
+    }
+
+    if (type === "gonogo") {
+      const signals = GEN.generateGoNoGoSeq(seedStr, 9);
+      let step = 0;
+      let hits = 0;
+      let baitClicks = 0;
+      let misses = 0;
+      let responded = false;
+
+      function nextSig() {
+        if (finished) return;
+        if (step >= signals.length) {
+          done(baitClicks === 0 && misses <= 1, 0);
+          return;
+        }
+        responded = false;
+        const sig = signals[step];
+        container.innerHTML = `
+          <div class="prompt-context">АНТИ-ПРИМАНКА ${step + 1}/${signals.length} · ПОПАДАНИЙ: ${hits} · СРЫВОВ: ${baitClicks}</div>
+          <button type="button" id="dabPad" class="pvt-pad ${sig.isBait ? "bait" : "go"}" aria-label="${sig.isBait ? "Приманка — не нажимай" : "Цель — нажми"}">
+            <div style="font-size:24px;font-weight:800;color:${sig.isBait ? "var(--accent)" : "var(--ok)"};">${sig.label}</div>
+            <div style="font-size:12px;color:var(--text-2);margin-top:6px;">${sig.isBait ? "Не нажимай — приманка" : "Жми!"}</div>
+          </button>
+        `;
+        const pad = container.querySelector("#dabPad");
+        if (pad) {
+          pad.addEventListener("pointerdown", () => {
+            if (responded || finished) return;
+            responded = true;
+            if (!sig.isBait) {
+              hits += 1;
+              sfx("ok", hits);
+              haptic("light");
+              pad.innerHTML = `<div style="font-size:22px;font-weight:800;color:var(--ok);">ЕСТЬ</div>`;
+            } else {
+              baitClicks += 1;
+              sfx("err");
+              haptic("error");
+              pad.className = "pvt-pad early";
+              triggerShake(pad);
+              pad.innerHTML = `<div style="font-size:20px;font-weight:800;color:var(--err);">СРЫВ!</div>`;
+            }
+          });
+        }
+        later(() => {
+          if (!responded && !sig.isBait) misses += 1;
+          step += 1;
+          nextSig();
+        }, 1350);
+      }
+      nextSig();
+      return cleanup;
+    }
+
+    if (type === "chart") {
+      const cf = GEN.generateChartFix("dcf-" + seedStr);
+      let curMin = cf.startMin;
+      let locked = false;
+      container.innerHTML = `
+        <div class="prompt-context">ПОЧИНИ ГРАФИК · ОПУСТИ ОСЬ К НУЛЮ</div>
+        <div class="prompt-card">
+          <div id="dcfWrap">${renderFactChart({ title: cf.chartTitle, labels: cf.labels, values: cf.values, yMin: curMin })}</div>
+        </div>
+        <div class="slider-box">
+          <div class="slider-head">
+            <span class="slider-label">Начало шкалы слева</span>
+            <span class="slider-val" id="dcfVal">${curMin}</span>
+          </div>
+          <input type="range" id="dcfRange" min="0" max="${cf.startMin}" step="1" value="${curMin}" />
+        </div>
+        <button class="btn-primary" id="dcfOk" type="button">Зафиксировать</button>
+      `;
+      const rngEl = container.querySelector("#dcfRange");
+      rngEl.addEventListener("input", () => {
+        if (locked || finished) return;
+        curMin = parseInt(rngEl.value, 10);
+        container.querySelector("#dcfVal").textContent = String(curMin);
+        container.querySelector("#dcfWrap").innerHTML = renderFactChart({
+          title: cf.chartTitle, labels: cf.labels, values: cf.values, yMin: curMin
+        });
+      });
+      container.querySelector("#dcfOk").onclick = () => {
+        if (locked || finished) return;
+        locked = true;
+        const ok = curMin <= cf.targetMax;
+        sfx(ok ? "ok" : "err", 1);
+        haptic(ok ? "light" : "error");
+        later(() => done(ok, 0), 180);
+      };
+      return cleanup;
+    }
+
+    // Default / "slider"
+    const sg = GEN.generateSliderGuess("dslf-" + seedStr, true);
+    let guess = sg.initial;
+    let locked = false;
+    const fmt = (v) => sg.unit === " ₽" ? `${Number(v).toLocaleString("ru-RU")} ₽` : `${v}${sg.unit}`;
+    container.innerHTML = `
+      <div class="prompt-context">ОЦЕНКА НА ГЛАЗ · ${sg.tag}</div>
+      <div class="prompt-card">
+        <p class="prompt-main">${sg.prompt}</p>
+        ${renderVisual(sg.visual)}
+      </div>
+      <div class="slider-box">
+        <div class="slider-head">
+          <span class="slider-label">Твоя оценка</span>
+          <span class="slider-val" id="dsgVal">${fmt(guess)}</span>
+        </div>
+        <input type="range" id="dsgRange" min="${sg.min}" max="${sg.max}" step="${sg.step}" value="${guess}" />
+      </div>
+      <button class="btn-primary" id="dsgOk" type="button">Ответить</button>
+    `;
+    const rngEl = container.querySelector("#dsgRange");
+    rngEl.addEventListener("input", () => {
+      if (locked || finished) return;
+      guess = parseFloat(rngEl.value);
+      container.querySelector("#dsgVal").textContent = fmt(guess);
+    });
+    container.querySelector("#dsgOk").onclick = () => {
+      if (locked || finished) return;
+      locked = true;
+      const ok = Math.abs(guess - sg.answer) <= sg.tolerance;
+      sfx(ok ? "ok" : "err", 1);
+      haptic(ok ? "light" : "error");
+      later(() => done(ok, 0), 180);
+    };
+    return cleanup;
+  }
+
       return {
         renderTrainerFinale,
         launchBlitz,
@@ -1275,7 +1717,8 @@
         launchNBack,
         launchCorsi,
         launchStroopSwitch,
-        launchSchulte
+        launchSchulte,
+        runDuelRound
       };
     }
   };

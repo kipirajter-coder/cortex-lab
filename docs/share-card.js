@@ -154,8 +154,9 @@
     ctx.textAlign = "center";
     ctx.fillText("CORTEX", 48 + 92, 78);
 
+    const shortSeed = String(opts.displaySeed || opts.seed || "").slice(0, 6).toUpperCase();
     const rightTag = opts.mode === "duel"
-      ? `ДУЭЛЬ · ${String(opts.seed || "").toUpperCase()}`
+      ? `ДУЭЛЬ · ${shortSeed}`
       : (opts.mode === "session" ? "ТРЕНИРОВКА" : "ПРОФИЛЬ");
     ctx.fillStyle = "rgba(15, 17, 23, 0.84)";
     canvasRoundRectPath(ctx, W - 320, 44, 272, 52, 26);
@@ -299,7 +300,7 @@
         ctx.fillText("Попробуй побить мой результат", W / 2, 954);
         ctx.fillStyle = "#F2B84B";
         ctx.font = "800 44px monospace";
-        ctx.fillText(`КОД: ${String(opts.seed || "").toUpperCase()}`, W / 2, 1024);
+        ctx.fillText(`КОД: ${shortSeed}`, W / 2, 1024);
       }
     } else if (opts.mode === "session") {
       const heroCol = opts.accPct === 100 ? "#F2B84B" : "#36B37E";
