@@ -144,15 +144,15 @@
 
     // Top brand stamp + right tag
     ctx.fillStyle = "rgba(15, 17, 23, 0.84)";
-    canvasRoundRectPath(ctx, 48, 44, 252, 52, 26);
+    canvasRoundRectPath(ctx, 48, 44, 184, 52, 26);
     ctx.fill();
     ctx.strokeStyle = "rgba(235, 106, 66, 0.72)";
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.fillStyle = "#EB6A42";
     ctx.font = "800 24px monospace";
-    ctx.textAlign = "left";
-    ctx.fillText("CORTEX · LAB", 76, 78);
+    ctx.textAlign = "center";
+    ctx.fillText("CORTEX", 48 + 92, 78);
 
     const rightTag = opts.mode === "duel"
       ? `ДУЭЛЬ · ${String(opts.seed || "").toUpperCase()}`
@@ -347,10 +347,11 @@
       });
     } else {
       // Progress / Radar Mode
+      const pvtDisplay = opts.bestPvt ? String(opts.bestPvt).replace(/\s*мс/gi, " мс") : "—";
       const kpis = [
         { k: "ВСЕГО XP", v: String(totalXp(getState())), col: "#EB6A42" },
         { k: "ИДЕАЛЬНО", v: String(getState().campaign.perfect.length), col: "#F2B84B" },
-        { k: "РЕАКЦИЯ", v: String(opts.bestPvt || "—"), col: "#4FA8E8" }
+        { k: "РЕАКЦИЯ", v: pvtDisplay, col: "#4FA8E8" }
       ];
       kpis.forEach((c, idx) => {
         const cx = 48 + idx * 274;
@@ -360,16 +361,30 @@
         ctx.font = "800 24px monospace";
         ctx.fillText(c.k, cx + 128, 502);
         ctx.fillStyle = c.col;
-        ctx.font = "800 56px monospace";
-        ctx.fillText(c.v, cx + 128, 582);
+        const pvtMatch = idx === 2 ? String(c.v).match(/^(\d+)\s*(мс)$/i) : null;
+        if (pvtMatch) {
+          ctx.textAlign = "left";
+          ctx.font = "800 54px monospace";
+          const wNum = ctx.measureText(pvtMatch[1]).width;
+          ctx.font = "700 30px sans-serif";
+          const wUnit = ctx.measureText(" мс").width;
+          const sx = cx + 128 - (wNum + wUnit) / 2;
+          ctx.font = "800 54px monospace";
+          ctx.fillText(pvtMatch[1], sx, 582);
+          ctx.font = "700 30px sans-serif";
+          ctx.fillText(" мс", sx + wNum, 580);
+        } else {
+          ctx.font = "800 56px monospace";
+          ctx.fillText(c.v, cx + 128, 582);
+        }
       });
 
       // Radar block (clean flat surface)
       drawCard(48, 650, W - 96, 524, 26, "#343B4D");
 
       const cx = W / 2;
-      const cy = 934;
-      const maxR = 128;
+      const cy = 944;
+      const maxR = 146;
 
       ctx.textAlign = "left";
       ctx.fillStyle = "#FFFFFF";
@@ -489,12 +504,14 @@
 
   function openShareCardModal({ modalTitle, cardOpts, shareText, shareUrl }) {
     openModal("ШЕРИНГ · PNG", modalTitle || "Карточка результата", false);
+    const modalSndBtn = document.getElementById("btnModalSound");
+    if (modalSndBtn) modalSndBtn.classList.add("hidden");
     const pane = setModalScene(`
       <div class="share-card-wrap">
         <div class="share-card-skeleton" id="shareCardSkeleton">Собираем PNG-карточку…</div>
         <img class="share-card-img hidden" id="shareCardPreview" alt="Карточка Cortex" />
       </div>
-      <button class="btn-primary" id="btnShareCardNative" type="button" disabled>Отправить картинку (Stories / чат)</button>
+      <button class="btn-primary" id="btnShareCardNative" type="button" style="text-transform:none;" disabled>Отправить картинку (Stories / чат)</button>
       <button class="btn-secondary" id="btnShareCardSave" type="button" disabled>Сохранить PNG</button>
       <button class="btn-secondary" id="btnShareCardLink" type="button">Отправить текстом и ссылкой</button>
     `, false);

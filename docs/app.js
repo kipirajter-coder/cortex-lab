@@ -1032,11 +1032,12 @@
     const key = state.xp[trackKey] !== undefined ? trackKey : "calc";
     const prevLvl = getLevelInfo(state.xp[key]).level;
     const bonus = ok ? Math.min(Math.max(0, (comboCount || 1) - 1), 4) * 2 : 0;
-    const gain = ok ? 10 + bonus : 3;
+    const gain = ok ? 10 + bonus : 0;
     state.xp[key] = (state.xp[key] || 0) + gain;
     saveState();
     const newLvl = getLevelInfo(state.xp[key]).level;
-    return { gain, levelUp: newLvl > prevLvl ? newLvl : 0 };
+    const axisObj = RADAR_AXES.find((a) => a.key === key);
+    return { gain, levelUp: newLvl > prevLvl ? newLvl : 0, axisLabel: axisObj ? axisObj.label : "" };
   }
 
   function awardBonusXp(trackKey, amount) {
@@ -1466,7 +1467,7 @@
 
     return `
       <div class="vis-box" style="padding:9px 9px 5px;">
-        <div style="font-family:var(--mono);font-size:10px;color:var(--text-2);margin-bottom:4px;">${escapeHtml(chart.title)} (старт оси: ${min})</div>
+        <div style="font-family:var(--mono);font-size:10px;color:var(--text-2);margin-bottom:4px;">${escapeHtml(chart.title)} · старт оси: ${min}</div>
         <svg viewBox="0 0 ${w} ${h}" width="100%" height="110" style="display:block;">
           <defs>
             <linearGradient id="barHotGrad" x1="0" y1="0" x2="0" y2="1">
@@ -1778,7 +1779,7 @@
     }
     if (lessonId === "3-1") {
       return [
-        ...DATA.trimTextTasks.slice(0, 4).map((item, i) => ({ kind: "trim-text", track: "speech", label: `${i + 1}/5 · УБРАТЬ ВОДУ`, item })),
+        ...byId(DATA.trimTextTasks, ["tt-2", "tt-3", "tt-4", "tt-6"]).map((item, i) => ({ kind: "trim-text", track: "speech", label: `${i + 1}/5 · УБРАТЬ ВОДУ`, item })),
         { kind: "quiz", track: "speech", label: "5/5 · ЖИВАЯ РЕЧЬ", item: DATA.speechScenarios[1] }
       ];
     }
@@ -1802,9 +1803,9 @@
     if (lessonId === "6-1") {
       return [
         { kind: "quiz", track: "calc", label: "1/4 · БАЗОВАЯ ДОЛЯ", item: DATA.calcScenarios.find((x) => x.id === "calc-3") },
-        { kind: "slider-guess", track: "calc", label: "2/4 · ПОЛЗУНОК ШАНСА", item: DATA.sliderGuessTasks.find((x) => x.id === "sg-1") },
-        { kind: "quiz", track: "calc", label: "3/4 · СЕРИЯ МОНЕТЫ", item: DATA.calcScenarios[7] },
-        { kind: "truth-trap", track: "calc", label: "4/4 · ИЛЛЮЗИЯ СЕРИИ", item: DATA.truthTrapTasks[1] }
+        { kind: "slider-guess", track: "calc", label: "2/4 · ПАДЕНИЕ И РОСТ", item: one(DATA.sliderGuessTasks, "sg-3", 2) },
+        { kind: "quiz", track: "calc", label: "3/4 · СЕРИЯ МОНЕТЫ", item: one(DATA.calcScenarios, "calc-8", 7) },
+        { kind: "truth-trap", track: "calc", label: "4/4 · СОВПАДЕНИЕ ДАТ", item: one(DATA.truthTrapTasks, "tf-24", 23) }
       ];
     }
 
@@ -1934,7 +1935,7 @@
     if (chNum === 8) {
       return [
         { kind: "quiz", track: "calc", label: "1/5 · ПРОФИ-РАСЧЁТ", item: GEN.generateCalcScenario("c84-c-" + lessonId, 4) },
-        { kind: "quiz", track: "fact", label: "2/5 · ПОДБОР ФАКТОВ", item: one(DATA.factScenarios, "fact-27", 0) },
+        { kind: "quiz", track: "fact", label: "2/5 · РАЗБОР НОВОСТИ", item: one(DATA.factScenarios, "fact-27", 0) },
         { kind: "quiz", track: "speech", label: "3/5 · РАБОЧИЙ ОТВЕТ", item: one(DATA.speechScenarios, "sp-25", 0) },
         { kind: "matrix", track: "focus", label: "4/5 · МАТРИЦА ПРОФИ", item: GEN.generateMatrixSet(1, "c84-m-" + lessonId, 4)[0] },
         { kind: "truth-trap", track: "calc", label: "5/5 · ФИНАЛЬНЫЙ ТЕЗИС", item: one(DATA.truthTrapTasks, "tf-24", 0) }
@@ -2080,7 +2081,7 @@
         <section class="hero-card">
           <div class="hero-tag">БЫСТРАЯ ПРОВЕРКА · 45 СЕК</div>
           <h1 class="hero-title">Замерь скорость и внимание прямо сейчас</h1>
-          <p class="hero-lead">3 коротких шага без скучных анкет: скорость реакции, визуальная логика и один бытовой расчёт.</p>
+          <p class="hero-lead">3 коротких шага без скучных анкет: скорость реакции, визуальная логика и один кейс на расчёт или логику.</p>
           <button class="btn-primary" id="btnStartFtue" type="button">Пройти проверку (45 сек)</button>
         </section>
         <button class="btn-secondary" id="btnSkipFtue" type="button">Пропустить → сразу на трассу</button>
@@ -2248,6 +2249,7 @@
   function renderPolygonTab() {
     const recCorsiD = state.records.corsiDirect ? `${state.records.corsiDirect} пл.` : "—";
     const recCorsiR = state.records.corsiReverse ? `${state.records.corsiReverse} пл.` : "—";
+    const recSchulte4 = state.records.schulte4Ms ? `${(state.records.schulte4Ms / 1000).toFixed(1)} с` : "—";
     const recSchulte5 = state.records.schulte5Ms ? `${(state.records.schulte5Ms / 1000).toFixed(1)} с` : "—";
     const recGorbov = state.records.gorbovMs ? `${(state.records.gorbovMs / 1000).toFixed(1)} с` : "—";
 
@@ -2259,7 +2261,7 @@
       { key: "focus", axisLabel: "Выдержка", attr: "focus-menu", name: "Выдержка и память", payoff: "Поиск сбоя 4×4, Анти-приманка, Матрицы 3×3 и Dual N-Back со звуком.", foot: "4 РЕЖИМА НА ВЫБОР", cta: "ОТКРЫТЬ →" },
       { key: "focus", axisLabel: "Выдержка", attr: "corsi", name: "Светлячок (Corsi)", payoff: "Пространственная память: повторяй вспышки плиток по порядку или задом наперёд.", foot: `РЕКОРД: ${recCorsiD} / ${recCorsiR}`, cta: "ЗАПУСТИТЬ →" },
       { key: "focus", axisLabel: "Выдержка", attr: "stroop", name: "Струп-переключатель", payoff: "Торможение импульса: правило резко переключается между цветом букв и словом.", foot: `РЕКОРД: ${state.records.stroopScore ? `${state.records.stroopScore} ОЧК.` : "ПОКА НЕТ"} · 20 ШАГОВ`, cta: "СТАРТ →" },
-      { key: "speed", axisLabel: "Скорость", attr: "schulte", name: "Таблица Шульте / Горбова", payoff: "Скорость поиска чисел периферийным зрением (качает навык «Скорость» + внимание).", foot: `5×5: ${recSchulte5} · ГОРБОВ: ${recGorbov}`, cta: "НА РЕКОРД →" }
+      { key: "speed", axisLabel: "Скорость", attr: "schulte", name: "Таблица Шульте / Горбова", payoff: "Скорость поиска чисел периферийным зрением (качает навык «Скорость» + внимание).", foot: `4×4: ${recSchulte4} · 5×5: ${recSchulte5} · ГОРБОВ: ${recGorbov}`, cta: "НА РЕКОРД →" }
     ];
 
     const lastPvt = state.pvtHistory[state.pvtHistory.length - 1];
@@ -3229,13 +3231,16 @@
     }
   }
 
-  function showFeedbackSheet({ ok, xpGain, levelUp, lead, explain, visual, btnLabel, onNext }) {
+  let modalBackOverride = null;
+
+  function showFeedbackSheet({ ok, xpGain, levelUp, axisLabel, lead, explain, visual, btnLabel, onNext }) {
     const sheet = document.getElementById("feedbackSheet");
     const bd = document.getElementById("modalBackdrop");
     if (bd) bd.classList.remove("hidden");
     if (!sheet) return;
     const tone = ok ? "ok" : "err";
-    const xpText = xpGain > 0 ? `+${xpGain} XP${levelUp ? ` · УР. ${levelUp}!` : ""}` : "";
+    const lvlStr = levelUp ? ` · ${axisLabel ? `${axisLabel} ` : ""}Ур. ${levelUp}!` : "";
+    const xpText = xpGain > 0 ? `+${xpGain} XP${lvlStr}` : "";
     sheet.className = `feedback-sheet ${tone}`;
     sheet.innerHTML = `
       <div class="feedback-head ${tone}">
@@ -3254,6 +3259,7 @@
   }
 
   function openModal(kicker, title, showProgress) {
+    modalBackOverride = null;
     clearActiveTimers();
     clearFeedbackSheet();
     setComboBadge(0);
@@ -3267,7 +3273,9 @@
     pBar.style.width = "0%";
     const modalSndBtn = document.getElementById("btnModalSound");
     if (modalSndBtn) modalSndBtn.classList.remove("hidden");
-    document.getElementById("modalBody").innerHTML = "";
+    const mb = document.getElementById("modalBody");
+    mb.classList.remove("is-3d-body");
+    mb.innerHTML = "";
     document.getElementById("modalOverlay").classList.remove("hidden");
     if (tg) {
       try {
@@ -3276,7 +3284,7 @@
         else if (!showProgress && tg.disableClosingConfirmation) tg.disableClosingConfirmation();
       } catch (_) {}
     }
-    return document.getElementById("modalBody");
+    return mb;
   }
 
   function setModalProgress(frac, withSpark) {
@@ -3292,14 +3300,27 @@
     }
   }
 
+  function handleModalClose() {
+    if (typeof modalBackOverride === "function") {
+      const fn = modalBackOverride;
+      modalBackOverride = null;
+      fn();
+      return;
+    }
+    closeModal();
+  }
+
   function closeModal() {
+    modalBackOverride = null;
     clearActiveTimers();
     clearFeedbackSheet();
     setComboBadge(0);
     setBlitzTimer(null);
     try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (_) {}
     document.getElementById("modalOverlay").classList.add("hidden");
-    document.getElementById("modalBody").innerHTML = "";
+    const mb = document.getElementById("modalBody");
+    mb.classList.remove("is-3d-body");
+    mb.innerHTML = "";
     if (tg) {
       try {
         if (tg.BackButton) tg.BackButton.hide();
@@ -3411,19 +3432,38 @@
       const p = GEN.generateMatrixSet(1, "ftue-" + Date.now())[0];
       const pane = setModalScene(`
         <div class="prompt-context">ШАГ 2/3 · ПОИСК ЗАКОНОМЕРНОСТИ</div>
+        <div style="font-size:12.5px;color:var(--text-2);text-align:center;line-height:1.35;">Найди фигуру на место «?» по правилу строк и столбцов</div>
         <div class="matrix-grid">
           ${p.cells.map((c) => `<div class="matrix-cell ${c === null ? "missing" : ""}">${GEN.renderCellSvg(c)}</div>`).join("")}
         </div>
         <div class="options-grid-4">
           ${p.options.map((opt, oi) => `<button class="option-svg-btn" data-opt="${oi}" aria-label="Вариант ${String.fromCharCode(65 + oi)}">${GEN.renderCellSvg(opt)}</button>`).join("")}
         </div>
+        <div id="ftueMatFb" style="min-height:20px;text-align:center;font-family:var(--mono);font-size:13px;font-weight:800;"></div>
       `, true);
+      let locked = false;
       pane.querySelectorAll("[data-opt]").forEach((btn) => {
         btn.onclick = () => {
-          matrixOk = parseInt(btn.getAttribute("data-opt"), 10) === p.correct;
+          if (locked) return;
+          locked = true;
+          const pickIdx = parseInt(btn.getAttribute("data-opt"), 10);
+          matrixOk = pickIdx === p.correct;
+          btn.classList.add(matrixOk ? "correct" : "wrong");
+          if (!matrixOk) {
+            const rightBtn = pane.querySelector(`[data-opt="${p.correct}"]`);
+            if (rightBtn) rightBtn.classList.add("correct");
+            triggerShake(btn);
+          } else {
+            triggerPop(btn);
+          }
+          const fb = pane.querySelector("#ftueMatFb");
+          if (fb) {
+            fb.style.color = matrixOk ? "var(--ok)" : "var(--err)";
+            fb.textContent = matrixOk ? "✓ Верно" : "✕ Мимо";
+          }
           sfx(matrixOk ? "ok" : "err", 1);
           haptic(matrixOk ? "light" : "medium");
-          runTrapStep();
+          regTimeout(runTrapStep, 350);
         };
       });
     }
@@ -3694,6 +3734,7 @@
         ok,
         xpGain: res.gain,
         levelUp: res.levelUp,
+        axisLabel: res.axisLabel,
         lead,
         explain,
         visual,
@@ -3751,7 +3792,8 @@
 
         const grid = pattern.map((ok) => (ok ? "🟩" : "🟥")).join(" ");
         const isGolden = passed && accPct === 100 && allClean;
-        const passTagText = completeMeta && completeMeta.passTag ? completeMeta.passTag : "УРОК ПРОЙДЕН";
+        const passTagCustom = completeMeta && completeMeta.passTag ? completeMeta.passTag : "";
+        const passTagText = passTagCustom || (accPct === 100 && !allClean ? "100% (была неточность)" : "УРОК ПРОЙДЕН");
         const heroTag = passed
           ? `${isGolden ? "👑 ИДЕАЛЬНО (100%)" : passTagText} · +${bonusSparks} ✦`
           : (completeMeta && completeMeta.failTag ? completeMeta.failTag : "НУЖНО ТОЧНЕЕ");
@@ -4075,11 +4117,12 @@
           pane.querySelector("#sgCheckBtn").classList.add("hidden");
           const diff = Math.abs(guess - sg.answer);
           const ok = diff <= sg.tolerance;
+          const fmtSg = (v) => sg.unit === " ₽" ? `${Number(v).toLocaleString("ru-RU")} ₽` : `${v}${sg.unit}`;
           const slot = pane.querySelector("#sgCompareSlot");
           slot.innerHTML = `
             <div class="guess-compare">
-              <div class="guess-row"><span>Твоя оценка:</span><strong>${guess}${sg.unit}</strong></div>
-              <div class="guess-row"><span>Точный ответ:</span><strong style="color:var(--ok);">${sg.answer}${sg.unit}</strong></div>
+              <div class="guess-row"><span>Твоя оценка:</span> <strong>${fmtSg(guess)}</strong></div>
+              <div class="guess-row"><span>Точный ответ:</span> <strong style="color:var(--ok);">${fmtSg(sg.answer)}</strong></div>
             </div>
           `;
           if (!ok) triggerShake(slot);
@@ -4827,6 +4870,7 @@
       const titleInp = pane.querySelector("#pbTitleInput");
       titleInp.oninput = () => {
         draft.title = titleInp.value.slice(0, 32);
+        titleInp.style.borderColor = "";
         const prev = pane.querySelector("#pbPreviewTitle");
         if (prev) prev.textContent = draft.title || "Без названия";
       };
@@ -4911,7 +4955,16 @@
       });
 
       pane.querySelector("#pbSave").onclick = () => {
-        const baseTitle = (draft.title || "").trim() || "Моя программа";
+        const baseTitle = (draft.title || "").trim();
+        if (!baseTitle) {
+          titleInp.style.borderColor = "var(--err)";
+          titleInp.focus();
+          triggerShake(titleInp);
+          sfx("err");
+          haptic("error");
+          showToast("Введи название программы");
+          return;
+        }
         if (!state.programs) state.programs = [];
         let cleanTitle = baseTitle;
         const usedLower = new Set(state.programs.filter((p) => p.id !== draft.id).map((p) => String(p.title || "").trim().toLowerCase()));
@@ -4951,7 +5004,19 @@
 
       const delBtn = pane.querySelector("#pbDelete");
       if (delBtn) {
+        let delArmed = false;
         delBtn.onclick = () => {
+          if (!delArmed) {
+            delArmed = true;
+            delBtn.textContent = "Точно удалить? Нажми ещё раз";
+            sfx("tap");
+            haptic("light");
+            regTimeout(() => {
+              delArmed = false;
+              if (delBtn.isConnected) delBtn.textContent = "Удалить программу";
+            }, 4000);
+            return;
+          }
           state.programs = (state.programs || []).filter((p) => p.id !== draft.id);
           removeCustomCover(draft.id);
           saveState();
@@ -5221,57 +5286,62 @@
         regTimeout(() => haptic("light"), 120);
 
         regTimeout(() => {
-          const rev = setModalScene(`
-            <div class="reward-reveal">
-              ${sparksWon > 0 ? `
-                <div class="hero-card" style="border-color:rgba(216,169,75,0.34);box-shadow:0 0 22px rgba(216,169,75,0.14), 0 5px 0 #08090C;">
-                  <div class="hero-tag" style="color:var(--gold);">${allCollected ? "КОЛЛЕКЦИЯ 42/42 ОТКРЫТА" : "НАГРАДА ПОЛУЧЕНА"}</div>
-                  <div class="big-num" style="color:var(--gold);">+<span id="chestSparksAnim">${sparksWon}</span> ✦ ${pluralSparks(sparksWon)}</div>
-                  ${allCollected ? `<p class="hero-lead" style="margin-top:6px;">Вся коллекция ${gallery.length}/${gallery.length} открыта · бонус +40 ✦</p>` : ""}
-                </div>
-              ` : ""}
-              ${rolledArt ? `
-                <div class="card art-reveal-card" id="chestArtPreview" style="padding:0;overflow:hidden;cursor:pointer;border:1px solid rgba(255,255,255,0.14);">
-                  <div class="chapter-media art-img-wrap is-loading" style="position:relative;">
-                    <div class="chapter-bg" style="background-image:url('${rolledArt.img}');"></div>
-                    <img class="chapter-img art-fade-img" src="${rolledArt.img}" alt="${escapeHtml(rolledArt.title)}" decoding="async" fetchpriority="high" />
-                    <span class="art-flip-chip">↻ 3D</span>
+          const chestModalTitle = isDaily ? "Сундук дня" : (isArena ? `Сундук Арены · Ур. ${chNum}` : (isDuel ? "Награда за дуэль" : `Сундук главы ${chNum}`));
+          const drawRewardReveal = (fromBack) => {
+            if (fromBack) openModal("НАГРАДА", chestModalTitle, false);
+            const rev = setModalScene(`
+              <div class="reward-reveal">
+                ${sparksWon > 0 ? `
+                  <div class="hero-card" style="border-color:rgba(216,169,75,0.34);box-shadow:0 0 22px rgba(216,169,75,0.14), 0 5px 0 #08090C;">
+                    <div class="hero-tag" style="color:var(--gold);">${allCollected ? "КОЛЛЕКЦИЯ 42/42 ОТКРЫТА" : "НАГРАДА ПОЛУЧЕНА"}</div>
+                    <div class="big-num${!fromBack ? " pop-ok" : ""}" style="color:var(--gold);">+<span id="chestSparksAnim">${sparksWon}</span> ✦ ${pluralSparks(sparksWon)}</div>
+                    ${allCollected ? `<p class="hero-lead" style="margin-top:6px;">Вся коллекция ${gallery.length}/${gallery.length} открыта · бонус +40 ✦</p>` : ""}
                   </div>
-                  <div style="padding:13px 14px;">
-                    <div style="font-family:var(--mono);font-size:10px;color:var(--ok);text-transform:uppercase;font-weight:700;margin-bottom:4px;">Новая в коллекции!</div>
-                    <h3 style="font-size:16.5px;font-weight:800;margin:4px 0 2px;">${escapeHtml(rolledArt.title)}</h3>
-                    <div style="font-size:12px;color:var(--text-2);margin-bottom:8px;">${escapeHtml(rolledArt.author)} · ${getOwnedArtCount()} / ${gallery.length} в коллекции</div>
-                    <p style="font-size:13px;color:var(--text);line-height:1.45;margin:0 0 11px;">${escapeHtml(rolledArt.insight)}</p>
-                    <button class="btn-secondary" id="btnChestInspect3d" type="button" style="min-height:42px;font-size:13px;">Осмотреть картину в 3D</button>
+                ` : ""}
+                ${rolledArt ? `
+                  <div class="card art-reveal-card" id="chestArtPreview" style="padding:0;overflow:hidden;cursor:pointer;border:1px solid rgba(255,255,255,0.14);">
+                    <div class="chapter-media art-img-wrap is-loading" style="position:relative;">
+                      <div class="chapter-bg" style="background-image:url('${rolledArt.img}');"></div>
+                      <img class="chapter-img art-fade-img" src="${rolledArt.img}" alt="${escapeHtml(rolledArt.title)}" decoding="async" fetchpriority="high" />
+                      <span class="art-flip-chip">↻ 3D</span>
+                    </div>
+                    <div style="padding:13px 14px;">
+                      <div style="font-family:var(--mono);font-size:10px;color:var(--ok);text-transform:uppercase;font-weight:700;margin-bottom:4px;">Новая в коллекции!</div>
+                      <h3 style="font-size:16.5px;font-weight:800;margin:4px 0 2px;">${escapeHtml(rolledArt.title)}</h3>
+                      <div style="font-size:12px;color:var(--text-2);margin-bottom:8px;">${escapeHtml(rolledArt.author)} · ${getOwnedArtCount()} / ${gallery.length} в коллекции</div>
+                      <p style="font-size:13px;color:var(--text);line-height:1.45;margin:0 0 11px;">${escapeHtml(rolledArt.insight)}</p>
+                      <button class="btn-secondary" id="btnChestInspect3d" type="button" style="min-height:42px;font-size:13px;">Осмотреть картину в 3D</button>
+                    </div>
                   </div>
-                </div>
-              ` : ""}
-              <button class="btn-primary ok-btn" id="btnChestCollect" type="button">${allCollected ? "Отлично" : "Забрать в коллекцию"}</button>
-            </div>
-          `, true);
-          const openChestArt = () => {
-            if (!rolledArt) return;
-            sfx("tap");
-            haptic("light");
-            shouldScrollActive = true;
-            openArtModal(rolledArt);
+                ` : ""}
+                <button class="btn-primary ok-btn" id="btnChestCollect" type="button">${allCollected ? "Отлично" : "Забрать в коллекцию"}</button>
+              </div>
+            `, !fromBack);
+            const openChestArt = () => {
+              if (!rolledArt) return;
+              sfx("tap");
+              haptic("light");
+              shouldScrollActive = true;
+              openArtModal(rolledArt, { onClose: () => drawRewardReveal(true) });
+            };
+            const previewEl = rev.querySelector("#chestArtPreview");
+            bindArtImageLoaders(rev);
+            const inspectBtn = rev.querySelector("#btnChestInspect3d");
+            if (previewEl) {
+              previewEl.onclick = (e) => {
+                if (e.target && e.target.closest && e.target.closest("#btnChestInspect3d")) return;
+                openChestArt();
+              };
+            }
+            if (inspectBtn) {
+              inspectBtn.onclick = (e) => {
+                e.stopPropagation();
+                openChestArt();
+              };
+            }
+            rev.querySelector("#btnChestCollect").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
           };
-          const previewEl = rev.querySelector("#chestArtPreview");
-          bindArtImageLoaders(rev);
-          const inspectBtn = rev.querySelector("#btnChestInspect3d");
-          if (previewEl) {
-            previewEl.onclick = (e) => {
-              if (e.target && e.target.closest && e.target.closest("#btnChestInspect3d")) return;
-              openChestArt();
-            };
-          }
-          if (inspectBtn) {
-            inspectBtn.onclick = (e) => {
-              e.stopPropagation();
-              openChestArt();
-            };
-          }
-          rev.querySelector("#btnChestCollect").onclick = () => { sfx("tap"); shouldScrollActive = true; closeModal(); };
+          drawRewardReveal(false);
         }, phase3Ms);
       }, phase2Ms);
     };
@@ -5358,8 +5428,10 @@
     pane.querySelector("#btnCancelBuyArt").onclick = () => { sfx("tap"); closeModal(); };
   }
 
-  function openArtModal(art) {
-    openModal("КАРТИНА", art.title, false);
+  function openArtModal(art, opts) {
+    const mb = openModal("КАРТИНА", art.title, false);
+    modalBackOverride = opts && typeof opts.onClose === "function" ? opts.onClose : null;
+    if (mb) mb.classList.add("is-3d-body");
     const modalSndBtn = document.getElementById("btnModalSound");
     if (modalSndBtn) modalSndBtn.classList.add("hidden");
     const pane = setModalScene(`
@@ -5386,6 +5458,7 @@
     `, false);
 
     const stage = pane.querySelector("#artTiltStage");
+    pane.classList.add("art-3d-pane");
     bindArtImageLoaders(pane);
     const tiltWrap = pane.querySelector("#artTiltCard");
     const flipCard = pane.querySelector("#artFlipCard");
@@ -5567,30 +5640,6 @@
         Сбросить весь прогресс
       </button>
     `, false);
-    // TEMP owner-only QA trigger (remove before public release)
-    const _tgUid = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? Number(tg.initDataUnsafe.user.id) : 0;
-    if (_tgUid === 6130232454) {
-      const verEl = pane.querySelector("#settingsVersionTap");
-      if (verEl) {
-        let verTaps = 0;
-        let verTapTimer = null;
-        verEl.onclick = () => {
-          verTaps += 1;
-          clearTimeout(verTapTimer);
-          if (verTaps >= 5) {
-            verTaps = 0;
-            state.sparks = 100000;
-            saveState();
-            renderTopbar();
-            sfx("win");
-            haptic("success");
-            showToast("Тест: баланс 100 000 ✦");
-            return;
-          }
-          verTapTimer = setTimeout(() => { verTaps = 0; }, 2500);
-        };
-      }
-    }
     const sndBtn = pane.querySelector("#btnSettingsSound");
     sndBtn.onclick = () => {
       state.soundEnabled = !state.soundEnabled;
@@ -5683,7 +5732,12 @@
       pressStartAt = performance.now();
       target.classList.add("is-pressed");
     }, { passive: true });
-    document.addEventListener("pointerup", () => clearPressed(false), { passive: true });
+    document.addEventListener("pointerup", () => {
+      if (activePressEl && activePressEl.tagName === "BUTTON" && document.activeElement === activePressEl) {
+        try { activePressEl.blur(); } catch (_) {}
+      }
+      clearPressed(false);
+    }, { passive: true });
     document.addEventListener("pointercancel", () => clearPressed(true), { passive: true });
     window.addEventListener("blur", () => clearPressed(true));
 
@@ -5694,7 +5748,7 @@
         if (tg.BackButton) {
           tg.BackButton.onClick(() => {
             const ov = document.getElementById("modalOverlay");
-            if (ov && !ov.classList.contains("hidden")) closeModal();
+            if (ov && !ov.classList.contains("hidden")) handleModalClose();
           });
         }
       } catch (_) {}
@@ -5711,7 +5765,7 @@
       });
     });
 
-    document.getElementById("modalClose").addEventListener("click", () => { sfx("tap"); haptic("light"); closeModal(); });
+    document.getElementById("modalClose").addEventListener("click", () => { sfx("tap"); haptic("light"); handleModalClose(); });
 
     const modalSoundBtn = document.getElementById("btnModalSound");
     if (modalSoundBtn) {

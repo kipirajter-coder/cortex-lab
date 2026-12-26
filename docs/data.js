@@ -242,7 +242,7 @@ window.CORTEX_DATA = {
       correct: 1,
       passLine: "Живые деньги от сгораемых баллов отделил.",
       explain: "Если бонусы некуда тратить, их реальная ценность равна 0 ₽. Скидка сразу экономит 1 500 ₽ живыми деньгами.",
-      visual: { type: "scale", left: "8 500 ₽", leftSub: "Скидка −15% сразу", mid: "vs", right: "10 000 ₽", rightSub: "Баллы сгорят" }
+      visual: { type: "scale", left: "8 500 ₽", leftSub: "Скидка −15% сразу", mid: "vs", right: "10 000 ₽", rightSub: "Бонусы через 30 дн." }
     },
     {
       id: "calc-20",
@@ -563,7 +563,7 @@ window.CORTEX_DATA = {
       correct: 0,
       passLine: "Парадокс Симпсона разобрал безошибочно.",
       explain: "Когда один метод тестируют в основном на сложных пациентах, а второй — на лёгких, общая средняя переворачивает картину (парадокс Симпсона).",
-      explainVisual: { type: "bars", rows: [{ label: "Лёгкие: А vs Б", text: "90% > 85%", pct: 90, ok: true }, { label: "Тяжёлые: А vs Б", text: "40% > 30%", pct: 40, accent: true }, { label: "Смешали доли →", text: "перекос веса", pct: 62, err: true }] }
+      explainVisual: { type: "bars", rows: [{ label: "Лёгкие: А против Б", text: "90% > 85%", pct: 90, ok: true }, { label: "Тяжёлые: А против Б", text: "40% > 30%", pct: 40, accent: true }, { label: "Смешали доли →", text: "перекос веса", pct: 62, err: true }] }
     },
     {
       id: "fact-18",
@@ -1310,7 +1310,7 @@ window.CORTEX_DATA = {
     {
       id: "tt-5",
       tag: "ОТВЕТ НА ОШИБКУ",
-      prompt: "Оставь в извинении только признание сбоя и решение:",
+      prompt: "Оставь в извинении только возврат денег и продление доступа:",
       chunks: [
         { text: "Прежде всего приносим глубочайшие извинения", junk: true },
         { text: "за доставленные неудобства ввиду сбоя.", junk: true },
@@ -1485,7 +1485,7 @@ window.CORTEX_DATA = {
     },
     {
       id: "tt-19",
-      tag: "АПДЕЙТ",
+      tag: "СТАТУС ПРОЕКТА",
       prompt: "Оставь в статусе проекта только факты:",
       chunks: [
         { text: "Мы приложили максимум усилий в ходе работы,", junk: true },
@@ -2258,7 +2258,7 @@ window.CORTEX_DATA = {
       id: "art-37",
       rarity: "rare",
       img: "assets/art/art_37.jpg",
-      title: "Ave Caesar! Morituri te salutant",
+      title: "Ave Caesar! Morituri te salutant (Привет, Цезарь! Идущие на смерть приветствуют тебя)",
       author: "Жан-Леон Жером, 1859",
       insight: "Статус и аплодисменты с трибун не меняют расклад на песке арены — считаются только реальные навыки и подготовка."
     },

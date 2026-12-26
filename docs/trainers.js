@@ -140,6 +140,7 @@
       setModalProgress(1, false);
       const sec = Math.max(1, Math.min(60, Math.round((Date.now() - startedAt) / 1000)));
       const passed = hits >= Math.ceil(pool.length * 0.5);
+      const finalXp = passed ? awardBonusXp("calc", earned) : 0;
       let bonusSparks = passed ? 5 : 0;
       const isPerfect = hits === pool.length;
       if (passed && completeLessonId) {
@@ -148,7 +149,7 @@
       }
       if (passed) getState().sparks = (getState().sparks || 0) + 5;
       const streakRes = passed
-        ? markDailyExerciseDone({ xp: earned, correct: hits, perfect: isPerfect, isPolygon: !completeLessonId, isMetricTrainer: false })
+        ? markDailyExerciseDone({ xp: finalXp, correct: hits, perfect: isPerfect, isPolygon: !completeLessonId, isMetricTrainer: false })
         : { extended: false, prevStreak: getState().streak, newStreak: getState().streak, newlyDoneQuests: [], contractCompleted: null };
       saveState();
       const reviewHtml = blitzMistakes.length
@@ -169,7 +170,7 @@
         tag: passed ? `${isPerfect ? "👑 ЧИСТЫЙ БЛИЦ" : "БЛИЦ ЗАВЕРШЁН"} · +${bonusSparks} ✦` : "НУЖНО ПОТОЧНЕЕ",
         bigNumHtml: `${hits} <span style="font-size:18px;color:var(--text-2);">/ ${pool.length}</span>`,
         leadHtml: passed ? `Максимальное комбо в спринте: <strong>x${maxCombo}</strong>.` : `Для зачёта блица нужно минимум ${Math.ceil(pool.length * 0.5)}/${pool.length}.`,
-        metricsHtml: renderFinaleSpeed(earned, `${hits}/${pool.length}`, `${sec} с`, "ТЕМП"),
+        metricsHtml: renderFinaleSpeed(finalXp, `${hits}/${pool.length}`, `${sec} с`, "ТЕМП"),
         extraHtml: reviewHtml,
         streakRes,
         doneId: "blitzDone",
@@ -215,7 +216,7 @@
             triggerShake(btn);
           }
           setComboBadge(combo);
-          earned += awardStepXp("calc", ok, combo).gain;
+          if (ok) earned += 10 + Math.min(Math.max(0, combo - 1), 4) * 2;
           sfx(ok ? "ok" : "err", combo);
           haptic(ok ? "light" : "error");
           regTimeout(() => { idx++; nextCard(); }, 280);
@@ -299,6 +300,7 @@
         setComboBadge(0);
         const sec = ((Date.now() - startedAt) / 1000).toFixed(1);
         const passed = hits >= Math.ceil(rounds.length * 0.5);
+        const finalXp = passed ? awardBonusXp("focus", earned) : 0;
         let bonusSparks = passed ? 5 : 0;
         const isPerfect = hits === rounds.length;
         if (passed && completeLessonId) {
@@ -307,7 +309,7 @@
         }
         if (passed) getState().sparks = (getState().sparks || 0) + 5;
         const streakRes = passed
-          ? markDailyExerciseDone({ xp: earned, correct: hits, perfect: isPerfect, isPolygon: !completeLessonId, isMetricTrainer: false })
+          ? markDailyExerciseDone({ xp: finalXp, correct: hits, perfect: isPerfect, isPolygon: !completeLessonId, isMetricTrainer: false })
           : { extended: false, prevStreak: getState().streak, newStreak: getState().streak, newlyDoneQuests: [], contractCompleted: null };
         saveState();
         renderTrainerFinale({
@@ -315,7 +317,7 @@
           tag: passed ? `${isPerfect ? "👑 ИДЕАЛЬНО" : "СКАН ЗАВЕРШЁН"} · +${bonusSparks} ✦` : "НУЖНО ВНИМАТЕЛЬНЕЕ",
           bigNumHtml: `${hits} <span style="font-size:16px;color:var(--text-2);">/ ${rounds.length}</span>`,
           leadHtml: passed ? `Все ${rounds.length} сеток пройдены за ${sec} с — чем быстрее темп, тем выше концентрация.` : `Нужно минимум ${Math.ceil(rounds.length * 0.5)}/${rounds.length} верных сеток.`,
-          metricsHtml: renderFinaleSpeed(earned, `x${maxCombo}`, `${sec} с`, "КОМБО"),
+          metricsHtml: renderFinaleSpeed(finalXp, `x${maxCombo}`, `${sec} с`, "КОМБО"),
           streakRes,
           doneId: "oddDone",
           retryId: "oddRetry",
@@ -330,7 +332,7 @@
       const pane = setModalScene(`
         <div class="prompt-context">СЕТКА ${idx + 1} ИЗ ${rounds.length} · НАЙДИ 1 ЛИШНИЙ ЭЛЕМЕНТ</div>
         <div class="odd-grid">
-          ${r.cells.map((c, ci) => `<button type="button" class="odd-cell" data-ci="${ci}">${GEN.renderCellSvg(c)}</button>`).join("")}
+          ${r.cells.map((c, ci) => `<button type="button" class="odd-cell" data-ci="${ci}" aria-label="Клетка ${ci + 1}">${GEN.renderCellSvg(c)}</button>`).join("")}
         </div>
       `, idx > 0);
       pane.querySelectorAll("[data-ci]").forEach((btn) => {
@@ -351,11 +353,11 @@
             if (real) real.classList.add("flash-ok");
           }
           setComboBadge(combo);
-          earned += awardStepXp("focus", ok, combo).gain;
+          if (ok) earned += 10 + Math.min(Math.max(0, combo - 1), 4) * 2;
           btn.classList.add(ok ? "flash-ok" : "flash-err");
           sfx(ok ? "ok" : "err", combo);
           haptic(ok ? "light" : "error");
-          regTimeout(() => { idx++; renderGrid(); }, 460);
+          regTimeout(() => { idx++; renderGrid(); }, ok ? 460 : 900);
         };
       });
     }
@@ -387,7 +389,7 @@
         const targetsTotal = Math.max(1, hits + misses);
         const accPct = Math.max(0, Math.round(((hits - baitClicks) / targetsTotal) * 100));
         const passed = hits > 0 && accPct >= 50;
-        const xpGain = awardBonusXp("focus", Math.max(5, hits * 5 - baitClicks * 3));
+        const xpGain = passed ? awardBonusXp("focus", Math.max(5, hits * 5 - baitClicks * 3)) : 0;
         let bonusSparks = passed ? 5 : 0;
         const isPerfect = passed && baitClicks === 0 && misses === 0;
         if (passed && completeLessonId) {
@@ -421,10 +423,10 @@
 
       const pane = setModalScene(`
         <div class="prompt-context">СИГНАЛ ${step + 1} / ${total} · ПОПАДАНИЙ: ${hits} · СРЫВОВ: ${baitClicks}</div>
-        <div id="abPad" class="pvt-pad ${curKind}">
+        <button type="button" id="abPad" class="pvt-pad ${curKind}" aria-label="${isBait ? "Приманка — не нажимай" : "Цель — нажми"}">
           <div style="font-size:24px;font-weight:800;color:${isBait ? "var(--accent)" : "var(--ok)"};">${label}</div>
           <div style="font-size:12px;color:var(--text-2);margin-top:6px;">${isBait ? "Не нажимай — это приманка" : "Быстрое касание!"}</div>
-        </div>
+        </button>
       `, false);
 
       const pad = pane.querySelector("#abPad");
@@ -497,9 +499,9 @@
       phase = "wait";
       const pane = setModalScene(`
         <div class="prompt-context">ЗАМЕР ${trial + 1} ИЗ ${trialsTotal}</div>
-        <div id="pvtPad" class="pvt-pad waiting">
+        <button type="button" id="pvtPad" class="pvt-pad waiting" aria-label="Поле реакции">
           <div style="font-size:19px;font-weight:800;">Жди зелёного сигнала...</div>
-        </div>
+        </button>
       `, false);
       const pad = pane.querySelector("#pvtPad");
       pad.addEventListener("pointerdown", () => {
@@ -588,6 +590,12 @@
                 <button type="button" class="chip-opt ${entry.sleepBucket === k ? "active" : ""}" data-pvt-sleep="${k}">${lbl}</button>
               `).join("")}
             </div>
+            <div class="section-title" style="margin:12px 0 4px;">Экранное время</div>
+            <div class="chip-row">
+              ${[["<1", "<1 ч"], ["1-2", "1–2 ч"], ["2-4", "2–4 ч"], ["4+", "4+ ч"]].map(([k, lbl]) => `
+                <button type="button" class="chip-opt ${entry.screenBucket === k ? "active" : ""}" data-pvt-screen="${k}">${lbl}</button>
+              `).join("")}
+            </div>
           </div>
           <button class="btn-primary" id="pvtDone">Сохранить результат</button>
         `, animate);
@@ -596,6 +604,16 @@
             const val = b.getAttribute("data-pvt-sleep");
             entry.sleepBucket = val;
             getState().checkin.sleepBucket = val;
+            saveState();
+            sfx("tap");
+            drawFinish(false);
+          };
+        });
+        pane.querySelectorAll("[data-pvt-screen]").forEach((b) => {
+          b.onclick = () => {
+            const val = b.getAttribute("data-pvt-screen");
+            entry.screenBucket = val;
+            getState().checkin.screenBucket = val;
             saveState();
             sfx("tap");
             drawFinish(false);
@@ -642,11 +660,11 @@
     let step = 0, posHits = 0, posErr = 0, audHits = 0, audErr = 0, pickedPos = false, pickedAud = false;
     const noSpeechVoices = typeof speechSynthesis === "undefined" || (speechSynthesis.getVoices && speechSynthesis.getVoices().length === 0);
     let showLetters = !getState().soundEnabled || noSpeechVoices;
-    openModal("ВЫДЕРЖКА · SALA & GOBET 2019", `Dual ${N}-Back со звуком`, true);
+    openModal("ПАМЯТЬ · N-BACK", `Dual ${N}-Back со звуком`, true);
 
     const intro = setModalScene(`
       <div class="prompt-card">
-        <p class="prompt-main">Сравнивай текущую позицию или звук с тем, что было ровно <strong>${N} ${pluralRu(N, "шаг", "шага", "шагов")} назад</strong>. Первые ${N} ${pluralRu(N, "шаг", "шага", "шагов")} только запоминай.</p>
+        <p class="prompt-main">Сравнивай текущую позицию или звук с тем, что было ровно <strong>${N} ${pluralRu(N, "шаг", "шага", "шагов")} назад</strong>. ${N === 1 ? "Первый 1 шаг" : `Первые ${N} ${pluralRu(N, "шаг", "шага", "шагов")}`} только запоминай.</p>
         <label class="nback-toggle-row">
           <input type="checkbox" id="nbLettersToggle" ${showLetters ? "checked" : ""} />
           <span>Показывать буквы на клетках (подсказка без звука)</span>
@@ -718,12 +736,14 @@
             : { extended: false, prevStreak: getState().streak, newStreak: getState().streak, newlyDoneQuests: [], contractCompleted: null };
           saveState();
 
+          const nextN = getState().nbackLevel || N;
+          const lvlText = nextN !== N ? `Ур. ${N} → ${nextN}` : `Ур. ${N}`;
           renderTrainerFinale({
             passed,
             tag: passed ? `DUAL ${N}-BACK ЗАВЕРШЁН · +${bonusSparks} ✦` : "НУЖНО ХОТЯ БЫ 50%",
             bigNumHtml: `${hits} <span style="font-size:16px;color:var(--text-2);">${pluralRu(hits, "попадание", "попадания", "попаданий")}</span>`,
             leadHtml: `Ошибок: ${errs}. ${msg}`,
-            metricsHtml: renderFinaleAccuracy(xpGain, Math.min(100, acc), `Ур. ${N}`, passed, "УРОВЕНЬ"),
+            metricsHtml: renderFinaleAccuracy(xpGain, Math.min(100, acc), lvlText, passed, "УРОВЕНЬ"),
             streakRes,
             doneId: "nbDone",
             retryId: "nbRetry",
@@ -930,7 +950,7 @@
     let nextSwitchIn = 3 + Math.floor(Math.random() * 3);
     const switchRts = [];
     let activeTimeout = null;
-    openModal("КОНТРОЛЬ · TASK SWITCHING", "Струп-переключатель", true);
+    openModal("КОНТРОЛЬ · ПЕРЕКЛЮЧЕНИЕ ПРАВИЛ", "Струп-переключатель", true);
 
     function clearStepTimers() {
       if (activeTimeout) { cancelRegTimeout(activeTimeout); activeTimeout = null; }
@@ -1075,7 +1095,7 @@
     let mode = initMode === "4" || initMode === "gorbov" ? initMode : "5"; // "4" | "5" | "gorbov"
     let dimDone = false;
     let clockIv = null;
-    openModal("ПЕРИФЕРИЙНЫЙ СКАН", "Таблица Шульте", false);
+    openModal("ПЕРИФЕРИЙНЫЙ СКАН", "Шульте / Горбов", false);
 
     function stopClock() {
       if (clockIv) { cancelRegInterval(clockIv); clockIv = null; }
@@ -1085,7 +1105,7 @@
 
     function renderIntro() {
       const mTitle = document.getElementById("modalTitle");
-      if (mTitle) mTitle.textContent = mode === "gorbov" ? "Таблица Горбова (Ч↔К)" : "Таблица Шульте";
+      if (mTitle) mTitle.textContent = "Шульте / Горбов";
       const rec = mode === "4" ? getState().records.schulte4Ms : mode === "5" ? getState().records.schulte5Ms : getState().records.gorbovMs;
       if (mode !== "gorbov") dimDone = true;
       const pane = setModalScene(`
